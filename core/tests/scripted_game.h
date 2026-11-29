@@ -21,6 +21,10 @@ struct ScriptedOptions
 	bool canHire = false;
 	Resources hireCost;
 	int64_t hiredStrength = 200;
+	std::vector<RecruitOption> dwellingRecruits;
+	int64_t dwellingGuard = 0;
+	Resources salePrices;
+	Resources stillToBuild;
 };
 
 struct Command
@@ -31,7 +35,8 @@ struct Command
 		Build,
 		Recruit,
 		Garrison,
-		Hire
+		Hire,
+		Sell
 	};
 
 	Kind kind = Kind::Move;
@@ -50,19 +55,23 @@ public:
 	TileView tile(Tile at) const override;
 	int day() const override;
 	Resources purse() const override;
+	Resources salePrices() const override;
 	std::vector<Hero> heroes() const override;
 	std::vector<Town> towns() const override;
 	std::vector<Prize> prizes() const override;
 	std::vector<Guard> guards() const override;
+	std::vector<Dwelling> dwellings() const override;
 	std::optional<double> daysTo(ObjectId hero, Tile to) const override;
 
 	MoveResult moveToward(ObjectId hero, Tile to) override;
 	bool build(ObjectId town, int building) override;
 	int recruit(ObjectId town, int level, int count) override;
 	bool hire(ObjectId town) override;
+	bool sell(Res resource, int64_t amount) override;
 	bool takeGarrison(ObjectId hero, ObjectId town) override;
 
 	void endDay();
+	void refill(ObjectId dwelling, int level, int available);
 
 	ObjectId idAt(Tile at) const;
 	int seenCount() const;
@@ -87,6 +96,7 @@ private:
 	void reveal(Tile center);
 	std::optional<Route> route(const Hero & hero, Tile to) const;
 	void visit(Tile at);
+	bool enter(Hero & hero);
 
 	std::vector<std::string> terrain;
 	ScriptedOptions options;
@@ -95,6 +105,7 @@ private:
 	std::vector<Town> townList;
 	std::vector<Prize> prizeList;
 	std::vector<Guard> guardList;
+	std::vector<Dwelling> dwellingList;
 	std::vector<Command> commandLog;
 	std::map<Tile, ObjectId> placed;
 	Resources purseNow;

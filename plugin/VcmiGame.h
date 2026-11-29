@@ -1,12 +1,14 @@
 #pragma once
 
-#include "vanguard/game.h"
+#include "vanguard/intent.h"
 
 #include "lib/constants/EntityIdentifiers.h"
 #include "lib/int3.h"
 
 VCMI_LIB_NAMESPACE_BEGIN
 class CCallback;
+class CGDwelling;
+class ResourceSet;
 class CGHeroInstance;
 class CGObjectInstance;
 class CGTownInstance;
@@ -14,6 +16,8 @@ struct CPathsInfo;
 VCMI_LIB_NAMESPACE_END
 
 class Busy;
+
+std::vector<vanguard::Recruit> purchasesAt(const CGDwelling & dwelling, const ResourceSet & gold);
 
 class VcmiGame : public vanguard::Game
 {
@@ -27,16 +31,19 @@ public:
 	vanguard::TileView tile(vanguard::Tile at) const override;
 	int day() const override;
 	vanguard::Resources purse() const override;
+	vanguard::Resources salePrices() const override;
 	std::vector<vanguard::Hero> heroes() const override;
 	std::vector<vanguard::Town> towns() const override;
 	std::vector<vanguard::Prize> prizes() const override;
 	std::vector<vanguard::Guard> guards() const override;
+	std::vector<vanguard::Dwelling> dwellings() const override;
 	std::optional<double> daysTo(vanguard::ObjectId hero, vanguard::Tile to) const override;
 
 	vanguard::MoveResult moveToward(vanguard::ObjectId hero, vanguard::Tile to) override;
 	bool build(vanguard::ObjectId town, int building) override;
 	int recruit(vanguard::ObjectId town, int level, int count) override;
 	bool hire(vanguard::ObjectId town) override;
+	bool sell(vanguard::Res resource, int64_t amount) override;
 	bool takeGarrison(vanguard::ObjectId hero, vanguard::ObjectId town) override;
 
 private:
@@ -46,9 +53,11 @@ private:
 	std::unique_ptr<Look> read() const;
 	std::optional<vanguard::Prize> prizeOf(const CGObjectInstance * object) const;
 	vanguard::Town townOf(const CGTownInstance * town) const;
+	std::optional<vanguard::Dwelling> dwellingOf(const CGObjectInstance * object) const;
 	std::shared_ptr<CPathsInfo> pathsOf(const CGHeroInstance * hero) const;
 	const CGHeroInstance * ourHero(vanguard::ObjectId id) const;
 	const CGTownInstance * ourTown(vanguard::ObjectId id) const;
+	const CGTownInstance * marketTown() const;
 	bool monsterAt(const int3 & at) const;
 	void settle();
 

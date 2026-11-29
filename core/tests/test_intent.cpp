@@ -8,6 +8,8 @@ using namespace vanguard;
 namespace
 {
 
+const std::vector<Dwelling> NoDwellings;
+
 Aim aim(AimKind kind, ObjectId hero, ObjectId target, Tile tile, int days, double worth)
 {
 	Aim a;
@@ -310,7 +312,7 @@ TEST(Sources, OpenSkipsAGuardTheHeroLoses)
 	const StrengthForecast forecast;
 	const Yield yield;
 	const std::set<Ban> banned;
-	const Situation situation{game, land, prizes, guards, towns, heroes, liquid, forecast, yield, banned};
+	const Situation situation{game, land, prizes, guards, towns, NoDwellings, heroes, liquid, forecast, yield, banned};
 	const Hero hero = game.heroes().front();
 	EXPECT_TRUE(OpenSource().propose(hero, situation).empty());
 	EXPECT_TRUE(CollectSource().propose(hero, situation).empty());
@@ -336,7 +338,7 @@ TEST(Sources, GatherSkipsATinyGarrisonForAStrongHero)
 	const StrengthForecast forecast;
 	const Yield yield;
 	const std::set<Ban> banned;
-	const Situation situation{game, land, prizes, guards, towns, heroes, liquid, forecast, yield, banned};
+	const Situation situation{game, land, prizes, guards, towns, NoDwellings, heroes, liquid, forecast, yield, banned};
 	Hero hero = game.heroes().front();
 	EXPECT_TRUE(GatherSource().propose(hero, situation).empty());
 	hero.strength = 3600;
@@ -368,7 +370,7 @@ TEST(Sources, OnlyTheStrongestHeroGathers)
 	const StrengthForecast forecast;
 	const Yield yield;
 	const std::set<Ban> banned;
-	const Situation situation{game, land, prizes, guards, towns, heroes, liquid, forecast, yield, banned};
+	const Situation situation{game, land, prizes, guards, towns, NoDwellings, heroes, liquid, forecast, yield, banned};
 	EXPECT_EQ(GatherSource().propose(heroes[0], situation).size(), 1u);
 	EXPECT_TRUE(GatherSource().propose(heroes[1], situation).empty());
 }
@@ -397,7 +399,7 @@ TEST(Sources, AWeakerHeroGathersWhenTheStrongestIsDaysAway)
 	const StrengthForecast forecast;
 	const Yield yield;
 	const std::set<Ban> banned;
-	const Situation situation{game, land, prizes, guards, towns, heroes, liquid, forecast, yield, banned};
+	const Situation situation{game, land, prizes, guards, towns, NoDwellings, heroes, liquid, forecast, yield, banned};
 	EXPECT_TRUE(GatherSource().propose(heroes[0], situation).empty());
 	EXPECT_EQ(GatherSource().propose(heroes[1], situation).size(), 1u);
 }
@@ -425,7 +427,7 @@ double gatherWorth(char gate, int64_t garrison)
 	const StrengthForecast forecast;
 	const Yield yield;
 	const std::set<Ban> banned;
-	const Situation situation{game, land, prizes, guards, towns, heroes, liquid, forecast, yield, banned};
+	const Situation situation{game, land, prizes, guards, towns, NoDwellings, heroes, liquid, forecast, yield, banned};
 	const std::vector<Aim> aims = GatherSource().propose(heroes.front(), situation);
 	return aims.size() == 1 ? aims.front().worth : -1.0;
 }
@@ -465,13 +467,13 @@ TEST(Sources, GatherGainCountsOnlyRecruitsThePurseCanPay)
 	const std::set<Ban> banned;
 
 	const Resources poor = gold(500);
-	const Situation modest{game, land, prizes, guards, towns, heroes, poor, forecast, yield, banned};
+	const Situation modest{game, land, prizes, guards, towns, NoDwellings, heroes, poor, forecast, yield, banned};
 	const std::vector<Aim> aims = GatherSource().propose(heroes.front(), modest);
 	ASSERT_EQ(aims.size(), 1u);
 	EXPECT_DOUBLE_EQ(aims.front().worth, 5 * 400 * GoldPerStrength);
 
 	const Resources none;
-	const Situation broke{game, land, prizes, guards, towns, heroes, none, forecast, yield, banned};
+	const Situation broke{game, land, prizes, guards, towns, NoDwellings, heroes, none, forecast, yield, banned};
 	EXPECT_TRUE(GatherSource().propose(heroes.front(), broke).empty());
 }
 
@@ -538,4 +540,53 @@ TEST(Outlay, TroopsOnOfferInAnotherTownAreSetAsideToo)
 	purse.free = gold(1200);
 	const std::vector<Purchase> plan = Outlay::plan({first, second}, 6, purse, Yield{});
 	EXPECT_TRUE(plan.empty());
+}
+
+TEST(Outlay, SellsWhatTheTownsWillNeverSpend)
+{
+	Town town;
+	town.stillToBuild[Res::Wood] = 10;
+	Resources stock;
+	stock[Res::Wood] = 30;
+	stock[Res::Gems] = 4;
+	stock[Res::Gold] = 900;
+	Resources prices;
+	prices[Res::Wood] = 25;
+	prices[Res::Gems] = 50;
+
+	const std::vector<Sale> sales = Outlay::sales({town}, NoDwellings, stock, prices);
+
+	EXPECT_EQ(sales, (std::vector<Sale>{Sale{Res::Wood, 20}, Sale{Res::Gems, 4}}));
+}
+
+TEST(Outlay, SellsNothingWithoutAPrice)
+{
+	Town town;
+	Resources stock;
+	stock[Res::Wood] = 30;
+
+	EXPECT_TRUE(Outlay::sales({town}, NoDwellings, stock, Resources{}).empty());
+}
+
+TEST(Outlay, KeepsWhatTheCreaturesOnSaleCost)
+{
+	RecruitOption angel;
+	angel.available = 3;
+	angel.unitCost[Res::Gems] = 1;
+	angel.unitCost[Res::Gold] = 3000;
+	Town town;
+	town.recruits = {angel};
+	RecruitOption giant;
+	giant.available = 2;
+	giant.unitCost[Res::Gems] = 2;
+	Dwelling dwelling;
+	dwelling.recruits = {giant};
+	Resources stock;
+	stock[Res::Gems] = 10;
+	Resources prices;
+	prices[Res::Gems] = 50;
+
+	const std::vector<Sale> sales = Outlay::sales({town}, {dwelling}, stock, prices);
+
+	EXPECT_EQ(sales, (std::vector<Sale>{Sale{Res::Gems, 3}}));
 }

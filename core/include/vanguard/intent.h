@@ -20,6 +20,7 @@ enum class AimKind
 	Collect,
 	Open,
 	Gather,
+	Enlist,
 	Explore
 };
 
@@ -54,6 +55,7 @@ struct Situation
 	const std::vector<Prize> & prizes;
 	const std::vector<Guard> & guards;
 	const std::vector<Town> & towns;
+	const std::vector<Dwelling> & dwellings;
 	const std::vector<Hero> & heroes;
 	const Resources & liquid;
 	const Forecast & forecast;
@@ -81,6 +83,12 @@ public:
 };
 
 class GatherSource : public AimSource
+{
+public:
+	std::vector<Aim> propose(const Hero & hero, const Situation & situation) const override;
+};
+
+class EnlistSource : public AimSource
 {
 public:
 	std::vector<Aim> propose(const Hero & hero, const Situation & situation) const override;
@@ -121,6 +129,14 @@ struct Hire
 
 using Purchase = std::variant<Build, Recruit, Hire>;
 
+struct Sale
+{
+	Res resource = Res::Wood;
+	int64_t amount = 0;
+
+	friend bool operator==(const Sale &, const Sale &) = default;
+};
+
 struct Enlistment
 {
 	std::vector<Recruit> recruits;
@@ -130,7 +146,11 @@ struct Enlistment
 struct Outlay
 {
 	static std::vector<Purchase> plan(const std::vector<Town> & towns, int heroes, Purse & purse, const Yield & yield);
+	static std::vector<Purchase> hires(const std::vector<Town> & towns, int heroes, Purse & purse);
+	static std::vector<Purchase> builds(const std::vector<Town> & towns, Purse & purse, const Yield & yield);
 	static Enlistment enlist(const Town & town, Purse & purse);
+	static Enlistment enlist(ObjectId place, const std::vector<RecruitOption> & recruits, Purse & purse);
+	static std::vector<Sale> sales(const std::vector<Town> & towns, const std::vector<Dwelling> & dwellings, const Resources & stock, const Resources & prices);
 };
 
 }

@@ -1,6 +1,6 @@
 #include "scripted_game.h"
 
-#include "vanguard/judgement.h"
+#include "vanguard/intent.h"
 
 #include <algorithm>
 #include <queue>
@@ -48,6 +48,7 @@ ScriptedGame::ScriptedGame(const std::vector<std::string> & rows, const Scripted
 				town.tile = at;
 				town.garrisonStrength = options.garrison;
 				town.canBuildToday = true;
+				town.stillToBuild = options.stillToBuild;
 				town.builds = options.builds;
 				town.recruits = options.recruits;
 				townList.push_back(town);
@@ -68,6 +69,16 @@ ScriptedGame::ScriptedGame(const std::vector<std::string> & rows, const Scripted
 				prize.once[Res::Gold] = 1500;
 				prizeList.push_back(prize);
 				break;
+			case 'D':
+			{
+				Dwelling dwelling;
+				dwelling.id = id;
+				dwelling.tile = at;
+				dwelling.ownGuard = options.dwellingGuard;
+				dwelling.recruits = options.dwellingRecruits;
+				dwellingList.push_back(dwelling);
+				break;
+			}
 			case 'M':
 				prize.kind = PrizeKind::Mine;
 				prize.daily[Res::Ore] = 1;
@@ -159,6 +170,11 @@ Resources ScriptedGame::purse() const
 	return purseNow;
 }
 
+Resources ScriptedGame::salePrices() const
+{
+	return options.salePrices;
+}
+
 std::vector<Hero> ScriptedGame::heroes() const
 {
 	return heroList;
@@ -200,6 +216,51 @@ std::vector<Guard> ScriptedGame::guards() const
 		if(seenAt(g.tile))
 			visible.push_back(g);
 	return visible;
+}
+
+std::vector<Dwelling> ScriptedGame::dwellings() const
+{
+	std::vector<Dwelling> visible;
+	for(const Dwelling & d : dwellingList)
+		if(seenAt(d.tile))
+			visible.push_back(d);
+	return visible;
+}
+
+bool ScriptedGame::enter(Hero & hero)
+{
+	for(Dwelling & dwelling : dwellingList)
+	{
+		if(!(dwelling.tile == hero.tile))
+			continue;
+		if(dwelling.owner != Owner::Us)
+		{
+			const Outcome outcome = StrengthForecast(1.0).meet(hero.strength, dwelling.ownGuard);
+			if(!outcome.win)
+				return false;
+			hero.strength = static_cast<int64_t>(static_cast<double>(hero.strength) * (1.0 - outcome.lossShare));
+			dwelling.ownGuard = 0;
+			dwelling.owner = Owner::Us;
+		}
+		Purse purse{purseNow, {}};
+		const Enlistment bought = Outlay::enlist(dwelling.id, dwelling.recruits, purse);
+		for(const Recruit & recruit : bought.recruits)
+			for(RecruitOption & option : dwelling.recruits)
+				if(option.level == recruit.level)
+					option.available -= recruit.count;
+		purseNow = purse.free;
+		hero.strength += bought.strength;
+	}
+	return true;
+}
+
+void ScriptedGame::refill(ObjectId id, int level, int available)
+{
+	for(Dwelling & dwelling : dwellingList)
+		if(dwelling.id == id)
+			for(RecruitOption & option : dwelling.recruits)
+				if(option.level == level)
+					option.available = available;
 }
 
 std::optional<ScriptedGame::Route> ScriptedGame::route(const Hero & hero, Tile to) const
@@ -334,6 +395,11 @@ MoveResult ScriptedGame::moveToward(ObjectId id, Tile to)
 		return MoveResult::Arrived;
 	}
 	visit(hero->tile);
+	if(!enter(*hero))
+	{
+		heroList.erase(hero);
+		return MoveResult::HeroLost;
+	}
 	return MoveResult::Arrived;
 }
 
@@ -403,6 +469,17 @@ bool ScriptedGame::hire(ObjectId id)
 		return true;
 	}
 	return false;
+}
+
+bool ScriptedGame::sell(Res resource, int64_t amount)
+{
+	commandLog.push_back(Command{Command::Kind::Sell, NoObject, Tile{}, static_cast<int>(resource), static_cast<int>(amount)});
+	const int64_t price = options.salePrices[resource];
+	if(resource == Res::Gold || price <= 0 || amount <= 0 || amount > purseNow[resource])
+		return false;
+	purseNow[resource] -= amount;
+	purseNow[Res::Gold] += amount * price;
+	return true;
 }
 
 bool ScriptedGame::takeGarrison(ObjectId id, ObjectId townId)

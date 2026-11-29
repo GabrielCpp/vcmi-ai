@@ -156,7 +156,17 @@ struct Town
 	bool canBuildToday = false;
 	bool canHire = false;
 	Resources hireCost;
+	Resources stillToBuild;
 	std::vector<BuildOption> builds;
+	std::vector<RecruitOption> recruits;
+};
+
+struct Dwelling
+{
+	ObjectId id = NoObject;
+	Tile tile;
+	Owner owner = Owner::None;
+	int64_t ownGuard = 0;
 	std::vector<RecruitOption> recruits;
 };
 

@@ -271,6 +271,28 @@ Revision log:
   hero was allowed to gather. The strongest hero within two days of a town now gathers
   there. The median army at day 28 rose from 39,488 to 51,335 against 68,564, and the
   weakest seat from 26,246 to 34,235.
+- R14. Section 2 Verdict. Six-game medians moved by about 15% with no change in behaviour,
+  because the stock seats' armies differ from match to match. A rule is now judged by our
+  army as a share of the stock seats' median in the same match, averaged over the six
+  seats. One seat's share still moves by 0.2 to 0.3, so a mean difference near 0.1 is noise.
+  The baseline for R13 reads 0.63 at day 14, 0.75 at day 24 and 0.75 at day 28.
+- R15. Section 4 rules. Heroes now act before the town builds, so a hero at home buys troops
+  with the week's gold. The shares read 0.60, 0.75 and 0.71. The order changed nothing and
+  stays as structure.
+- R16. Section 2 Prize and Outlay. The stock AI held four creature dwellings on the map by
+  day 28 and we held none. A dwelling is now a place to capture and to buy from, paid from
+  the gold left after the town's troops. The shares rose to 0.81, 0.86 and 0.82.
+- R17. Section 4 rules. The kingdom had one or two heroes for the first week, because a hire
+  waited for the next day's turn. Hires now happen as soon as the gold allows, up to three
+  passes a turn, and three heroes walk on day 1. The shares read 1.08, 0.84 and 0.69.
+- R18. Section 2 Outlay and Purse. Troops stayed unbought for lack of gold while rare
+  resources piled up. Outlay now sells each resource beyond what the unbuilt buildings and
+  the creatures on sale cost. The shares read 0.99, 1.03 and 0.76, and troop gold at day 28
+  rose from 0.90 of the stock seats' to 1.03. The sales are mostly gems and crystal. The
+  kingdom still holds 150 wood and 150 ore at day 28 where the stock seats hold 45, because
+  the unbuilt buildings ask for them. Our army stops growing between day 24 and day 28: it
+  gains 800 strength on 7,000 gold of troops, where the stock seats gain 19,000 on 8,700.
+  The fights of those days are the likely cost. This is a reading, not a confirmed cause.
 
 Lookups resolved:
 

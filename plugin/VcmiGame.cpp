@@ -14,9 +14,11 @@
 #include "lib/entities/faction/CTown.h"
 #include "lib/gameState/CGameState.h"
 #include "lib/mapObjects/CGCreature.h"
+#include "lib/mapObjects/CGDwelling.h"
 #include "lib/mapObjects/CGHeroInstance.h"
 #include "lib/mapObjects/CGResource.h"
 #include "lib/mapObjects/CGTownInstance.h"
+#include "lib/mapObjects/IMarket.h"
 #include "lib/mapObjects/MiscObjects.h"
 #include "lib/mapping/TerrainTile.h"
 #include "lib/pathfinder/CGPathNode.h"
@@ -62,6 +64,30 @@ int64_t hostileStrength(const CCreatureSet & army)
 	return total;
 }
 
+std::vector<vanguard::RecruitOption> offersOf(const CGDwelling & dwelling)
+{
+	std::vector<vanguard::RecruitOption> offers;
+	for(size_t level = 0; level < dwelling.creatures.size(); ++level)
+	{
+		const auto & offer = dwelling.creatures[level];
+		const CCreature * creature = offer.second.empty() ? nullptr : offer.second.back().toCreature();
+		const bool joinsFree = level == 0 && creature && creature->getLevel() == 1;
+		if(creature && offer.first > 0)
+		{
+			vanguard::RecruitOption option;
+			option.level = static_cast<int>(level);
+			option.available = static_cast<int>(offer.first);
+			if(!joinsFree)
+				option.unitCost = resourcesOf(creature->getFullRecruitCost());
+			option.unitStrength = creature->getAIValue();
+			offers.push_back(option);
+		}
+		if(joinsFree)
+			break;
+	}
+	return offers;
+}
+
 int64_t hallGain(BuildingID building)
 {
 	if(building == BuildingID::VILLAGE_HALL || building == BuildingID::TOWN_HALL)
@@ -101,6 +127,12 @@ int64_t repeatGold(const CGObjectInstance * object)
 
 }
 
+std::vector<vanguard::Recruit> purchasesAt(const CGDwelling & dwelling, const ResourceSet & gold)
+{
+	vanguard::Purse purse{resourcesOf(gold), {}};
+	return vanguard::Outlay::enlist(dwelling.id.getNum(), offersOf(dwelling), purse).recruits;
+}
+
 struct VcmiGame::Look
 {
 	int3 size;
@@ -109,6 +141,7 @@ struct VcmiGame::Look
 	std::vector<vanguard::Town> towns;
 	std::vector<vanguard::Prize> prizes;
 	std::vector<vanguard::Guard> guards;
+	std::vector<vanguard::Dwelling> dwellings;
 	std::map<int3, vanguard::ObjectId> guardAt;
 	std::map<vanguard::ObjectId, std::shared_ptr<CPathsInfo>> paths;
 
@@ -182,6 +215,11 @@ std::unique_ptr<VcmiGame::Look> VcmiGame::read() const
 	{
 		if(object->ID == Obj::MONSTER)
 			addGuard(object);
+		else if(object->ID == Obj::CREATURE_GENERATOR1 || object->ID == Obj::CREATURE_GENERATOR4)
+		{
+			if(auto dwelling = dwellingOf(object))
+				out->dwellings.push_back(*dwelling);
+		}
 		else if(auto prize = prizeOf(object))
 			out->prizes.push_back(*prize);
 	}
@@ -227,6 +265,7 @@ std::unique_ptr<VcmiGame::Look> VcmiGame::read() const
 	std::sort(out->towns.begin(), out->towns.end(), byId);
 	std::sort(out->prizes.begin(), out->prizes.end(), byId);
 	std::sort(out->guards.begin(), out->guards.end(), byId);
+	std::sort(out->dwellings.begin(), out->dwellings.end(), byId);
 	return out;
 }
 
@@ -325,6 +364,31 @@ std::optional<vanguard::Prize> VcmiGame::prizeOf(const CGObjectInstance * object
 	return std::nullopt;
 }
 
+std::optional<vanguard::Dwelling> VcmiGame::dwellingOf(const CGObjectInstance * object) const
+{
+	const auto * dwelling = dynamic_cast<const CGDwelling *>(object);
+	if(!dwelling)
+		return std::nullopt;
+
+	vanguard::Dwelling out;
+	out.id = dwelling->id.getNum();
+	out.tile = tileOf(dwelling->visitablePos());
+
+	const PlayerColor owner = dwelling->getOwner();
+	if(owner == player)
+		out.owner = vanguard::Owner::Us;
+	else if(owner.isValidPlayer())
+	{
+		if(cb.getPlayerRelations(player, owner) == PlayerRelations::ALLIES)
+			return std::nullopt;
+		out.owner = vanguard::Owner::Other;
+	}
+	if(owner != player)
+		out.ownGuard = hostileStrength(*dwelling);
+	out.recruits = offersOf(*dwelling);
+	return out;
+}
+
 vanguard::Town VcmiGame::townOf(const CGTownInstance * town) const
 {
 	vanguard::Town out;
@@ -341,6 +405,9 @@ vanguard::Town VcmiGame::townOf(const CGTownInstance * town) const
 			closed = true;
 		if(state == EBuildingState::PREREQUIRES && (hallGain(id) > 0 || id.isDwelling()))
 			wanted.push_back(id);
+		if(state == EBuildingState::ALLOWED || state == EBuildingState::NO_RESOURCES || state == EBuildingState::CANT_BUILD_TODAY
+			|| state == EBuildingState::PREREQUIRES || state == EBuildingState::MISSING_BASE || state == EBuildingState::ADD_MAGES_GUILD)
+			out.stillToBuild += resourcesOf(building->resources);
 		if(state != EBuildingState::ALLOWED && state != EBuildingState::NO_RESOURCES)
 			continue;
 
@@ -480,6 +547,33 @@ vanguard::Resources VcmiGame::purse() const
 	return resourcesOf(cb.getResourceAmount());
 }
 
+const CGTownInstance * VcmiGame::marketTown() const
+{
+	for(const CGTownInstance * town : cb.getTownsInfo())
+		if(town->hasBuiltResourceMarketplace())
+			return town;
+	return nullptr;
+}
+
+vanguard::Resources VcmiGame::salePrices() const
+{
+	vanguard::Resources prices;
+	const CGTownInstance * town = marketTown();
+	if(!town)
+		return prices;
+
+	const IMarket & market = *town;
+	const int gold = static_cast<int>(vanguard::Res::Gold);
+	for(int resource = 0; resource < gold; ++resource)
+	{
+		int given = 0;
+		int got = 0;
+		if(market.getOffer(resource, gold, given, got, EMarketMode::RESOURCE_RESOURCE) && given == 1)
+			prices.amount[resource] = got;
+	}
+	return prices;
+}
+
 std::vector<vanguard::Hero> VcmiGame::heroes() const
 {
 	return look().heroes;
@@ -498,6 +592,11 @@ std::vector<vanguard::Prize> VcmiGame::prizes() const
 std::vector<vanguard::Guard> VcmiGame::guards() const
 {
 	return look().guards;
+}
+
+std::vector<vanguard::Dwelling> VcmiGame::dwellings() const
+{
+	return look().dwellings;
 }
 
 std::optional<double> VcmiGame::daysTo(vanguard::ObjectId hero, vanguard::Tile to) const
@@ -637,6 +736,23 @@ int VcmiGame::recruit(vanguard::ObjectId townId, int level, int count)
 	if(!town || level >= static_cast<int>(town->creatures.size()))
 		return 0;
 	return before - static_cast<int>(town->creatures[level].first);
+}
+
+bool VcmiGame::sell(vanguard::Res resource, int64_t amount)
+{
+	const CGTownInstance * town = marketTown();
+	if(!town || resource == vanguard::Res::Gold || amount <= 0)
+		return false;
+
+	const GameResID given(static_cast<int>(resource));
+	const int before = cb.getResourceAmount(given);
+	if(before < amount)
+		return false;
+
+	seen.reset();
+	cb.trade(town->id, EMarketMode::RESOURCE_RESOURCE, given, GameResID(EGameResID::GOLD), static_cast<ui32>(amount));
+	settle();
+	return cb.getResourceAmount(given) < before;
 }
 
 bool VcmiGame::hire(vanguard::ObjectId townId)

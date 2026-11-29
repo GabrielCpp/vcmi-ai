@@ -10,6 +10,7 @@
 #include "lib/battle/BattleAction.h"
 #include "lib/callback/CCallback.h"
 #include "lib/gameState/CGameState.h"
+#include "lib/mapObjects/CGDwelling.h"
 #include "lib/mapObjects/CGHeroInstance.h"
 #include "lib/networkPacks/Component.h"
 #include "lib/networkPacks/PacksForClient.h"
@@ -32,6 +33,8 @@ const char * name(vanguard::AimKind kind)
 		return "open";
 	case vanguard::AimKind::Gather:
 		return "gather";
+	case vanguard::AimKind::Enlist:
+		return "enlist";
 	case vanguard::AimKind::Explore:
 		return "explore";
 	}
@@ -131,6 +134,11 @@ void VanguardAI::takeTurn()
 					playerID.toString(), day, step->aim.hero, name(step->aim.kind), step->aim.target,
 					step->aim.tile.x, step->aim.tile.y, step->aim.tile.z,
 					static_cast<int>(step->aim.worth), step->aim.days, name(step->result));
+			}
+			else if(const auto * sold = std::get_if<vanguard::Sold>(&event))
+			{
+				logAi->info("Vanguard %s day %d: sells %d of resource %d: %d", playerID.toString(), day,
+					static_cast<int>(sold->sale.amount), static_cast<int>(sold->sale.resource), sold->done ? 1 : 0);
 			}
 			else
 			{
@@ -265,7 +273,25 @@ std::optional<BattleAction> VanguardAI::makeSurrenderRetreatDecision(const Battl
 void VanguardAI::showRecruitmentDialog(const CGDwelling * dwelling, const CArmedInstance * dst, int level, QueryID queryID)
 {
 	busy.queryOpened(queryID);
-	answerLater("showRecruitmentDialog", queryID, 0);
+	later("showRecruitmentDialog", [this, dwelling, dst, queryID]()
+	{
+		try
+		{
+			for(const vanguard::Recruit & recruit : purchasesAt(*dwelling, cb->getResourceAmount()))
+			{
+				const CreatureID creature = dwelling->creatures[recruit.level].second.back();
+				if(!dst->getSlotFor(creature).validSlot())
+					continue;
+				cb->recruitCreatures(dwelling, dst, creature, recruit.count, recruit.level);
+				logAi->info("Vanguard %s: dwelling %d sells %d of level %d", playerID.toString(), dwelling->id.getNum(), recruit.count, recruit.level);
+			}
+		}
+		catch(const std::exception & e)
+		{
+			logAi->error("Vanguard: recruiting at a dwelling failed: %s", e.what());
+		}
+		answer(queryID, 0);
+	});
 }
 
 void VanguardAI::showTavernWindow(const CGObjectInstance * object, const CGHeroInstance * visitor, QueryID queryID)

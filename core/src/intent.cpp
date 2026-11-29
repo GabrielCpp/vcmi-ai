@@ -178,6 +178,37 @@ std::vector<Aim> GatherSource::propose(const Hero & hero, const Situation & situ
 	return aims;
 }
 
+std::vector<Aim> EnlistSource::propose(const Hero & hero, const Situation & situation) const
+{
+	std::vector<Aim> aims;
+	for(const Dwelling & dwelling : situation.dwellings)
+	{
+		if(isBanned(hero, dwelling.id, dwelling.tile, situation))
+			continue;
+		Purse copy{situation.liquid, {}};
+		const int64_t gain = Outlay::enlist(dwelling.id, dwelling.recruits, copy).strength;
+		if(gain <= 0)
+			continue;
+		const int64_t guard = dwelling.owner == Owner::Us ? 0 : dwelling.ownGuard;
+		const Outcome fight = situation.forecast.meet(hero.strength, guard);
+		if(!fight.win)
+			continue;
+		const auto days = situation.view.daysTo(hero.id, dwelling.tile);
+		if(!days)
+			continue;
+		Aim aim;
+		aim.kind = AimKind::Enlist;
+		aim.hero = hero.id;
+		aim.target = dwelling.id;
+		aim.tile = dwelling.tile;
+		aim.days = *days;
+		aim.worth = static_cast<double>(gain) * GoldPerStrength;
+		aim.losses = fight.lossShare * static_cast<double>(hero.strength) * GoldPerStrength;
+		aims.push_back(aim);
+	}
+	return aims;
+}
+
 std::vector<Aim> ExploreSource::propose(const Hero & hero, const Situation & situation) const
 {
 	std::vector<Aim> aims;
@@ -350,7 +381,10 @@ const BuildOption * chooseBuild(const Town & town, const std::vector<const Town 
 
 }
 
-std::vector<Purchase> Outlay::plan(const std::vector<Town> & towns, int heroes, Purse & purse, const Yield & yield)
+namespace
+{
+
+std::vector<const Town *> byId(const std::vector<Town> & towns)
 {
 	std::vector<const Town *> order;
 	for(const Town & t : towns)
@@ -358,29 +392,53 @@ std::vector<Purchase> Outlay::plan(const std::vector<Town> & towns, int heroes, 
 	std::sort(order.begin(), order.end(), [](const Town * a, const Town * b) {
 		return a->id < b->id;
 	});
+	return order;
+}
 
+}
+
+std::vector<Purchase> Outlay::plan(const std::vector<Town> & towns, int heroes, Purse & purse, const Yield & yield)
+{
+	std::vector<Purchase> purchases = hires(towns, heroes, purse);
+	const std::vector<Purchase> built = builds(towns, purse, yield);
+	purchases.insert(purchases.end(), built.begin(), built.end());
+	return purchases;
+}
+
+std::vector<Purchase> Outlay::hires(const std::vector<Town> & towns, int heroes, Purse & purse)
+{
 	const int cap = HeroesBeyondTowns + HeroesPerTown * static_cast<int>(towns.size());
 	int count = heroes;
 	std::vector<Purchase> purchases;
-	for(const Town * town : order)
-	{
+	for(const Town * town : byId(towns))
 		if(town->canHire && count < cap && purse.pay(town->hireCost))
 		{
 			purchases.push_back(Hire{town->id});
 			++count;
 		}
+	return purchases;
+}
 
+std::vector<Purchase> Outlay::builds(const std::vector<Town> & towns, Purse & purse, const Yield & yield)
+{
+	const std::vector<const Town *> order = byId(towns);
+	std::vector<Purchase> purchases;
+	for(const Town * town : order)
 		if(town->canBuildToday)
 			if(const BuildOption * built = chooseBuild(*town, order, purse, yield))
 				purchases.push_back(Build{town->id, built->id});
-	}
 	return purchases;
 }
 
 Enlistment Outlay::enlist(const Town & town, Purse & purse)
 {
+	return enlist(town.id, town.recruits, purse);
+}
+
+Enlistment Outlay::enlist(ObjectId place, const std::vector<RecruitOption> & recruits, Purse & purse)
+{
 	std::vector<const RecruitOption *> levels;
-	for(const RecruitOption & r : town.recruits)
+	for(const RecruitOption & r : recruits)
 		levels.push_back(&r);
 	std::sort(levels.begin(), levels.end(), [](const RecruitOption * a, const RecruitOption * b) {
 		return a->level > b->level;
@@ -392,11 +450,38 @@ Enlistment Outlay::enlist(const Town & town, Purse & purse)
 		const int count = affordable(purse.free, option->unitCost, option->available);
 		if(count > 0 && purse.pay(scaled(option->unitCost, count)))
 		{
-			enlistment.recruits.push_back(Recruit{town.id, option->level, count});
+			enlistment.recruits.push_back(Recruit{place, option->level, count});
 			enlistment.strength += count * option->unitStrength;
 		}
 	}
 	return enlistment;
+}
+
+std::vector<Sale> Outlay::sales(const std::vector<Town> & towns, const std::vector<Dwelling> & dwellings, const Resources & stock, const Resources & prices)
+{
+	Resources kept;
+	const auto keep = [&](const std::vector<RecruitOption> & recruits) {
+		for(const RecruitOption & option : recruits)
+			for(int i = 0; i < ResCount; ++i)
+				kept.amount[i] += option.unitCost.amount[i] * option.available;
+	};
+	for(const Town & town : towns)
+	{
+		kept += town.stillToBuild;
+		keep(town.recruits);
+	}
+	for(const Dwelling & dwelling : dwellings)
+		keep(dwelling.recruits);
+
+	std::vector<Sale> sales;
+	for(int i = 0; i < ResCount; ++i)
+	{
+		const Res resource = static_cast<Res>(i);
+		const int64_t spare = stock.amount[i] - kept.amount[i];
+		if(resource != Res::Gold && prices.amount[i] > 0 && spare > 0)
+			sales.push_back(Sale{resource, spare});
+	}
+	return sales;
 }
 
 }

@@ -19,6 +19,29 @@ bool permitted(const Aim & aim, const Hero & hero, const Game & game, const std:
 	return true;
 }
 
+bool spend(Game & game, const std::vector<Purchase> & purchases, TurnReport & report)
+{
+	bool hired = false;
+	for(const Purchase & purchase : purchases)
+	{
+		int done = 0;
+		if(const Build * build = std::get_if<Build>(&purchase))
+			done = game.build(build->town, build->building) ? 1 : 0;
+		else if(const Hire * hire = std::get_if<Hire>(&purchase))
+		{
+			done = game.hire(hire->town) ? 1 : 0;
+			hired = hired || done > 0;
+		}
+		else
+		{
+			const Recruit & recruit = std::get<Recruit>(purchase);
+			done = game.recruit(recruit.town, recruit.level, recruit.count);
+		}
+		report.events.push_back(Spent{purchase, done});
+	}
+	return hired;
+}
+
 }
 
 Kingdom::Kingdom(std::unique_ptr<Forecast> forecast, Yield yield, std::vector<std::unique_ptr<AimSource>> sources)
@@ -31,24 +54,29 @@ Kingdom::Kingdom(std::unique_ptr<Forecast> forecast, Yield yield, std::vector<st
 TurnReport Kingdom::takeTurn(Game & game)
 {
 	TurnReport report;
-
-	Purse purse{game.purse(), {}};
-	for(const Purchase & purchase : Outlay::plan(game.towns(), static_cast<int>(game.heroes().size()), purse, yield))
+	trade(game, report);
+	for(int pass = 0; pass < MaxPasses; ++pass)
 	{
-		int done = 0;
-		if(const Build * build = std::get_if<Build>(&purchase))
-			done = game.build(build->town, build->building) ? 1 : 0;
-		else if(const Hire * hire = std::get_if<Hire>(&purchase))
-			done = game.hire(hire->town) ? 1 : 0;
-		else
-		{
-			const Recruit & recruit = std::get<Recruit>(purchase);
-			done = game.recruit(recruit.town, recruit.level, recruit.count);
-		}
-		report.events.push_back(Spent{purchase, done});
+		Purse purse{game.purse(), {}};
+		const bool hired = spend(game, Outlay::hires(game.towns(), static_cast<int>(game.heroes().size()), purse), report);
+		if(pass > 0 && !hired)
+			break;
+		march(game, report);
 	}
-	const Resources held = purse.held;
+	trade(game, report);
+	Purse purse{game.purse(), {}};
+	spend(game, Outlay::builds(game.towns(), purse, yield), report);
+	return report;
+}
 
+void Kingdom::trade(Game & game, TurnReport & report) const
+{
+	for(const Sale & sale : Outlay::sales(game.towns(), game.dwellings(), game.purse(), game.salePrices()))
+		report.events.push_back(Sold{sale, game.sell(sale.resource, sale.amount)});
+}
+
+void Kingdom::march(Game & game, TurnReport & report) const
+{
 	std::set<ObjectId> excluded;
 	std::set<Ban> banned;
 	for(int round = 0; round < MaxRounds; ++round)
@@ -58,13 +86,13 @@ TurnReport Kingdom::takeTurn(Game & game)
 		const std::vector<Prize> prizes = game.prizes();
 		const std::vector<Guard> guards = game.guards();
 		const std::vector<Town> towns = game.towns();
+		const std::vector<Dwelling> dwellings = game.dwellings();
 		std::vector<Hero> heroes = game.heroes();
 		std::sort(heroes.begin(), heroes.end(), [](const Hero & a, const Hero & b) {
 			return a.id < b.id;
 		});
 		Purse liquid{game.purse(), {}};
-		liquid.hold(held);
-		const Situation situation{game, land, prizes, guards, towns, heroes, liquid.free, *forecast, yield, banned};
+		const Situation situation{game, land, prizes, guards, towns, dwellings, heroes, liquid.free, *forecast, yield, banned};
 
 		std::vector<Aim> aims;
 		for(const Hero & hero : heroes)
@@ -114,7 +142,7 @@ TurnReport Kingdom::takeTurn(Game & game)
 					if(!step.garrisonTaken)
 						banned.insert(Ban{aim.hero, aim.target, aim.tile});
 				}
-				if(aim.kind == AimKind::Explore)
+				if(aim.kind == AimKind::Explore || aim.kind == AimKind::Enlist)
 					banned.insert(Ban{aim.hero, aim.target, aim.tile});
 				break;
 			case MoveResult::OnTheWay:
@@ -133,7 +161,6 @@ TurnReport Kingdom::takeTurn(Game & game)
 		if(everyoneExcluded)
 			break;
 	}
-	return report;
 }
 
 Kingdom makeKingdom()
@@ -142,6 +169,7 @@ Kingdom makeKingdom()
 	sources.push_back(std::make_unique<CollectSource>());
 	sources.push_back(std::make_unique<OpenSource>());
 	sources.push_back(std::make_unique<GatherSource>());
+	sources.push_back(std::make_unique<EnlistSource>());
 	sources.push_back(std::make_unique<ExploreSource>());
 	Yield yield;
 	yield.horizonDays = 28;

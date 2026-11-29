@@ -401,3 +401,257 @@ TEST(Kingdom, ALostHeroIsReplacedByAHireAtTheStartOfTheTurn)
 	EXPECT_EQ(game.heroes().front().strength, 300);
 	EXPECT_EQ(game.purse()[Res::Gold], 500);
 }
+
+TEST(Kingdom, AHeroAtTheTownBuysTroopsBeforeTheIncomeBuildingTakesTheGold)
+{
+	ScriptedOptions options;
+	options.tilesPerDay = 4;
+	options.sight = 20;
+	options.heroStrength = 500;
+	options.purse[Res::Gold] = 1000;
+	RecruitOption recruit;
+	recruit.level = 1;
+	recruit.available = 10;
+	recruit.unitCost[Res::Gold] = 100;
+	recruit.unitStrength = 400;
+	options.recruits = {recruit};
+	BuildOption hall;
+	hall.id = 11;
+	hall.kind = BuildKind::Income;
+	hall.cost[Res::Gold] = 1000;
+	hall.dailyGold = 500;
+	options.builds = {hall};
+	ScriptedGame game({
+		"#######",
+		"#H..T.#",
+		"#######",
+	}, options);
+	const ObjectId hero = game.idAt({1, 1, 0});
+
+	Kingdom kingdom = makeKingdom();
+	play(kingdom, game, 1);
+
+	const auto & commands = game.commands();
+	EXPECT_TRUE(std::none_of(commands.begin(), commands.end(), [](const Command & c) {
+		return c.kind == Command::Kind::Build;
+	}));
+	EXPECT_EQ(game.strengthOf(hero), 500 + 10 * 400);
+}
+
+TEST(Kingdom, WithNoHeroToCarryTroopsTheIncomeBuildingTakesTheGold)
+{
+	ScriptedOptions options;
+	options.sight = 20;
+	options.purse[Res::Gold] = 1000;
+	RecruitOption recruit;
+	recruit.level = 1;
+	recruit.available = 10;
+	recruit.unitCost[Res::Gold] = 100;
+	recruit.unitStrength = 400;
+	options.recruits = {recruit};
+	BuildOption hall;
+	hall.id = 11;
+	hall.kind = BuildKind::Income;
+	hall.cost[Res::Gold] = 1000;
+	hall.dailyGold = 500;
+	options.builds = {hall};
+	ScriptedGame game({
+		"#####",
+		"#.T.#",
+		"#####",
+	}, options);
+
+	Kingdom kingdom = makeKingdom();
+	play(kingdom, game, 1);
+
+	const auto & commands = game.commands();
+	EXPECT_TRUE(std::any_of(commands.begin(), commands.end(), [](const Command & c) {
+		return c.kind == Command::Kind::Build && c.a == 11;
+	}));
+	EXPECT_TRUE(std::none_of(commands.begin(), commands.end(), [](const Command & c) {
+		return c.kind == Command::Kind::Recruit;
+	}));
+}
+
+namespace
+{
+
+ScriptedOptions dwellingOptions()
+{
+	ScriptedOptions options;
+	options.tilesPerDay = 4;
+	options.sight = 20;
+	options.heroStrength = 500;
+	options.purse[Res::Gold] = 1000;
+	RecruitOption recruit;
+	recruit.level = 0;
+	recruit.available = 5;
+	recruit.unitCost[Res::Gold] = 100;
+	recruit.unitStrength = 300;
+	options.dwellingRecruits = {recruit};
+	return options;
+}
+
+}
+
+TEST(Kingdom, AHeroWalksToADwellingFlagsItAndBuysItsCreatures)
+{
+	ScriptedGame game({
+		"#######",
+		"#H..D.#",
+		"#######",
+	}, dwellingOptions());
+	const ObjectId hero = game.idAt({1, 1, 0});
+
+	Kingdom kingdom = makeKingdom();
+	play(kingdom, game, 1);
+
+	EXPECT_EQ(game.strengthOf(hero), 500 + 5 * 300);
+	EXPECT_EQ(game.purse()[Res::Gold], 500);
+	ASSERT_EQ(game.dwellings().size(), 1u);
+	EXPECT_EQ(game.dwellings().front().owner, Owner::Us);
+}
+
+TEST(Kingdom, ADwellingWithFreeCreaturesIsWorthTheWalkWithAnEmptyPurse)
+{
+	ScriptedOptions options = dwellingOptions();
+	options.purse = Resources{};
+	options.dwellingRecruits.front().unitCost = Resources{};
+	ScriptedGame game({
+		"#######",
+		"#H..D.#",
+		"#######",
+	}, options);
+	const ObjectId hero = game.idAt({1, 1, 0});
+
+	Kingdom kingdom = makeKingdom();
+	play(kingdom, game, 1);
+
+	EXPECT_EQ(game.strengthOf(hero), 500 + 5 * 300);
+}
+
+TEST(Kingdom, ADwellingTheGoldCannotBuyFromDrawsNoHero)
+{
+	ScriptedOptions options = dwellingOptions();
+	options.purse = Resources{};
+	ScriptedGame game({
+		"#######",
+		"#H..D.#",
+		"#######",
+	}, options);
+
+	Kingdom kingdom = makeKingdom();
+	play(kingdom, game, 1);
+
+	EXPECT_TRUE(game.commands().empty());
+	EXPECT_EQ(game.dwellings().front().owner, Owner::None);
+}
+
+TEST(Kingdom, ADwellingWhoseGuardWouldWinIsLeftAlone)
+{
+	ScriptedOptions options = dwellingOptions();
+	options.dwellingGuard = 5000;
+	ScriptedGame game({
+		"#######",
+		"#H..D.#",
+		"#######",
+	}, options);
+	const ObjectId hero = game.idAt({1, 1, 0});
+
+	Kingdom kingdom = makeKingdom();
+	play(kingdom, game, 1);
+
+	EXPECT_TRUE(game.heroAlive(hero));
+	EXPECT_EQ(game.strengthOf(hero), 500);
+	EXPECT_EQ(game.dwellings().front().owner, Owner::None);
+}
+
+TEST(Kingdom, AnOwnedDwellingIsVisitedAgainOnceItRefills)
+{
+	ScriptedGame game({
+		"#######",
+		"#H..D.#",
+		"#######",
+	}, dwellingOptions());
+	const ObjectId hero = game.idAt({1, 1, 0});
+	const ObjectId dwelling = game.idAt({4, 1, 0});
+
+	Kingdom kingdom = makeKingdom();
+	play(kingdom, game, 2);
+	EXPECT_EQ(game.strengthOf(hero), 500 + 5 * 300);
+
+	game.refill(dwelling, 0, 2);
+	play(kingdom, game, 1);
+
+	EXPECT_EQ(game.strengthOf(hero), 500 + 7 * 300);
+}
+
+TEST(Kingdom, ASecondHeroIsHiredTheSameDayOnceTheFirstHasLeftTheTown)
+{
+	std::vector<std::string> rows(7, "#" + std::string(38, '.') + "#");
+	rows[0] = std::string(40, '#');
+	rows[6] = std::string(40, '#');
+	rows[3][2] = 'T';
+
+	ScriptedOptions options;
+	options.tilesPerDay = 3;
+	options.sight = 4;
+	options.canHire = true;
+	options.hireCost[Res::Gold] = 500;
+	options.hiredStrength = 300;
+	options.purse[Res::Gold] = 1000;
+	ScriptedGame game(rows, options);
+	ASSERT_TRUE(game.heroes().empty());
+
+	Kingdom kingdom = makeKingdom();
+	kingdom.takeTurn(game);
+
+	EXPECT_EQ(game.heroes().size(), 2u);
+	EXPECT_EQ(game.purse()[Res::Gold], 0);
+}
+
+TEST(Kingdom, SpareResourcesAreSoldAndTheGoldHiresAHeroTheSameDay)
+{
+	std::vector<std::string> rows(7, "#" + std::string(38, '.') + "#");
+	rows[0] = std::string(40, '#');
+	rows[6] = std::string(40, '#');
+	rows[3][2] = 'T';
+
+	ScriptedOptions options;
+	options.tilesPerDay = 3;
+	options.sight = 4;
+	options.canHire = true;
+	options.hireCost[Res::Gold] = 500;
+	options.salePrices[Res::Wood] = 25;
+	options.stillToBuild[Res::Wood] = 10;
+	options.purse[Res::Wood] = 30;
+	ScriptedGame game(rows, options);
+
+	Kingdom kingdom = makeKingdom();
+	const TurnReport report = kingdom.takeTurn(game);
+
+	EXPECT_EQ(game.purse()[Res::Wood], 10);
+	EXPECT_EQ(game.heroes().size(), 1u);
+	ASSERT_FALSE(report.events.empty());
+	const Event sold = Sold{Sale{Res::Wood, 20}, true};
+	EXPECT_EQ(report.events.front(), sold);
+}
+
+TEST(Kingdom, NothingIsSoldWithoutAMarket)
+{
+	std::vector<std::string> rows(7, "#" + std::string(38, '.') + "#");
+	rows[0] = std::string(40, '#');
+	rows[6] = std::string(40, '#');
+	rows[3][2] = 'T';
+
+	ScriptedOptions options;
+	options.purse[Res::Wood] = 30;
+	ScriptedGame game(rows, options);
+
+	Kingdom kingdom = makeKingdom();
+	kingdom.takeTurn(game);
+
+	EXPECT_EQ(game.purse()[Res::Wood], 30);
+	for(const Command & command : game.commands())
+		EXPECT_NE(command.kind, Command::Kind::Sell);
+}
