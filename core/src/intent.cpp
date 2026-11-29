@@ -260,7 +260,7 @@ int affordable(const Resources & free, const Resources & unit, int available)
 	return static_cast<int>(std::max<int64_t>(0, count));
 }
 
-const BuildOption * chooseBuild(const Town & town, Purse & purse, const Yield & yield)
+const BuildOption * chooseBuild(const Town & town, const std::vector<const Town *> & towns, Purse & purse, const Yield & yield)
 {
 	std::vector<const BuildOption *> listed;
 	for(const BuildOption & b : town.builds)
@@ -303,12 +303,16 @@ const BuildOption * chooseBuild(const Town & town, Purse & purse, const Yield & 
 		purse.hold(pick->cost);
 	}
 
+	Purse spare{purse.free, {}};
+	for(const Town * each : towns)
+		Outlay::enlist(*each, spare);
+
 	const BuildOption * dwelling = nullptr;
 	const BuildOption * opener = nullptr;
 	const BuildOption * fort = nullptr;
 	for(const BuildOption * b : listed)
 	{
-		if(!purse.free.covers(b->cost))
+		if(!spare.free.covers(b->cost))
 			continue;
 		if(b->kind == BuildKind::Dwelling && (!dwelling || b->level > dwelling->level))
 			dwelling = b;
@@ -346,7 +350,7 @@ std::vector<Purchase> Outlay::plan(const std::vector<Town> & towns, int heroes, 
 		}
 
 		if(town->canBuildToday)
-			if(const BuildOption * built = chooseBuild(*town, purse, yield))
+			if(const BuildOption * built = chooseBuild(*town, order, purse, yield))
 				purchases.push_back(Build{town->id, built->id});
 	}
 	return purchases;

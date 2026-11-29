@@ -176,7 +176,8 @@ Rules the plain functions follow (added, R4 to R9):
   a guard counts toward beating that guard (R5).
 - Outlay spends each day's gold on buildings and heroes only. It buys troops at the moment
   a hero arrives to fetch them. Gold spent on troops that stay in town buys nothing, from
-  F5 (R6).
+  F5 (R6). Before it pays for a dwelling it sets aside the price of the troops on offer in
+  every town, so the gold is there at pickup (R12).
 - An aim to gather is worth the strength gained, plus what lies behind every gate the hero
   loses to alone and beats with the muster. Only the kingdom's strongest hero gathers,
   from F5 (R6).
@@ -258,6 +259,11 @@ Revision log:
 - R11. Section 3 and section 4 rules. Against the stock AI the kingdom held two heroes for
   ten days because buildings took the gold first. The stock AI fields four to six. The cap
   is now two plus two per town, and hiring comes before building while under it.
+- R12. Section 4 rules. At every pickup the kingdom had 4 to 32 gold left, because
+  dwellings had taken it. Over six matches against five stock seats its median army at day
+  28 was 27,483 against 65,680. With the troop gold set aside before a dwelling is paid
+  for, the median rose to 39,488 against 67,371. One match swings by a factor of two, so a
+  rule is judged on a series with each AI in each seat.
 
 Lookups resolved:
 

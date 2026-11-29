@@ -445,3 +445,68 @@ TEST(Sources, GatherGainCountsOnlyRecruitsThePurseCanPay)
 	const Situation broke{game, land, prizes, guards, towns, heroes, none, forecast, yield, banned};
 	EXPECT_TRUE(GatherSource().propose(heroes.front(), broke).empty());
 }
+
+TEST(Outlay, TroopsOnOfferAreSetAsideBeforeADwelling)
+{
+	Town town = townWith(1);
+	RecruitOption pikes;
+	pikes.level = 0;
+	pikes.available = 10;
+	pikes.unitCost = gold(100);
+	pikes.unitStrength = 80;
+	town.recruits = {pikes};
+	BuildOption dwelling;
+	dwelling.id = 20;
+	dwelling.kind = BuildKind::Dwelling;
+	dwelling.cost = gold(500);
+	town.builds = {dwelling};
+	Purse purse;
+	purse.free = gold(1200);
+	const std::vector<Purchase> plan = Outlay::plan({town}, 4, purse, Yield{});
+	EXPECT_TRUE(plan.empty());
+	EXPECT_EQ(purse.free[Res::Gold], 1200);
+}
+
+TEST(Outlay, ADwellingIsBuiltFromWhatTheTroopsOnOfferLeave)
+{
+	Town town = townWith(1);
+	RecruitOption pikes;
+	pikes.level = 0;
+	pikes.available = 10;
+	pikes.unitCost = gold(100);
+	pikes.unitStrength = 80;
+	town.recruits = {pikes};
+	BuildOption dwelling;
+	dwelling.id = 20;
+	dwelling.kind = BuildKind::Dwelling;
+	dwelling.cost = gold(500);
+	town.builds = {dwelling};
+	Purse purse;
+	purse.free = gold(1500);
+	const std::vector<Purchase> plan = Outlay::plan({town}, 4, purse, Yield{});
+	ASSERT_EQ(plan.size(), 1u);
+	EXPECT_EQ(plan[0], Purchase(Build{1, 20}));
+	EXPECT_EQ(purse.free[Res::Gold], 1000);
+}
+
+TEST(Outlay, TroopsOnOfferInAnotherTownAreSetAsideToo)
+{
+	Town first = townWith(1);
+	BuildOption dwelling;
+	dwelling.id = 20;
+	dwelling.kind = BuildKind::Dwelling;
+	dwelling.cost = gold(500);
+	first.builds = {dwelling};
+	Town second = townWith(2);
+	second.canBuildToday = false;
+	RecruitOption pikes;
+	pikes.level = 0;
+	pikes.available = 10;
+	pikes.unitCost = gold(100);
+	pikes.unitStrength = 80;
+	second.recruits = {pikes};
+	Purse purse;
+	purse.free = gold(1200);
+	const std::vector<Purchase> plan = Outlay::plan({first, second}, 6, purse, Yield{});
+	EXPECT_TRUE(plan.empty());
+}
