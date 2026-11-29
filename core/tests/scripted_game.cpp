@@ -1,5 +1,6 @@
 #include "scripted_game.h"
 
+#include "vanguard/books.h"
 #include "vanguard/intent.h"
 
 #include <algorithm>
@@ -38,6 +39,7 @@ ScriptedGame::ScriptedGame(const std::vector<std::string> & rows, const Scripted
 				hero.tile = at;
 				hero.strength = options.heroStrength;
 				hero.movePoints = options.tilesPerDay;
+				hero.traits.pace = options.tilesPerDay;
 				heroList.push_back(hero);
 				break;
 			}
@@ -242,14 +244,7 @@ bool ScriptedGame::enter(Hero & hero)
 			dwelling.ownGuard = 0;
 			dwelling.owner = Owner::Us;
 		}
-		Purse purse{purseNow, {}};
-		const Enlistment bought = Outlay::enlist(dwelling.id, dwelling.recruits, purse);
-		for(const Recruit & recruit : bought.recruits)
-			for(RecruitOption & option : dwelling.recruits)
-				if(option.level == recruit.level)
-					option.available -= recruit.count;
-		purseNow = purse.free;
-		hero.strength += bought.strength;
+		hero.strength += books::enlist(dwelling, purseNow);
 	}
 	return true;
 }
@@ -298,9 +293,7 @@ std::optional<ScriptedGame::Route> ScriptedGame::route(const Hero & hero, Tile t
 	const ObjectId watcher = tile(to).guard;
 	if(watcher != NoObject)
 	{
-		const bool ownTile = std::any_of(guardList.begin(), guardList.end(), [&](const Guard & g) {
-			return g.id == watcher && g.tile == to;
-		});
+		const bool ownTile = books::standsOn(guardList, watcher, to);
 		if(!ownTile)
 			return std::nullopt;
 		bool found = false;
@@ -428,24 +421,8 @@ int ScriptedGame::recruit(ObjectId id, int level, int count)
 {
 	commandLog.push_back(Command{Command::Kind::Recruit, id, Tile{}, level, count});
 	for(Town & town : townList)
-	{
-		if(town.id != id)
-			continue;
-		for(RecruitOption & option : town.recruits)
-		{
-			if(option.level != level || count <= 0 || count > option.available)
-				continue;
-			Resources cost;
-			for(int i = 0; i < ResCount; ++i)
-				cost.amount[i] = option.unitCost.amount[i] * count;
-			if(!purseNow.covers(cost))
-				return 0;
-			purseNow -= cost;
-			option.available -= count;
-			town.garrisonStrength += count * option.unitStrength;
-			return count;
-		}
-	}
+		if(town.id == id)
+			return books::recruit(town, level, count, purseNow);
 	return 0;
 }
 
@@ -464,6 +441,7 @@ bool ScriptedGame::hire(ObjectId id)
 		hero.tile = town.tile;
 		hero.strength = options.hiredStrength;
 		hero.movePoints = options.tilesPerDay;
+		hero.traits.pace = options.tilesPerDay;
 		heroList.push_back(hero);
 		reveal(hero.tile);
 		return true;
@@ -474,12 +452,7 @@ bool ScriptedGame::hire(ObjectId id)
 bool ScriptedGame::sell(Res resource, int64_t amount)
 {
 	commandLog.push_back(Command{Command::Kind::Sell, NoObject, Tile{}, static_cast<int>(resource), static_cast<int>(amount)});
-	const int64_t price = options.salePrices[resource];
-	if(resource == Res::Gold || price <= 0 || amount <= 0 || amount > purseNow[resource])
-		return false;
-	purseNow[resource] -= amount;
-	purseNow[Res::Gold] += amount * price;
-	return true;
+	return books::sell(purseNow, options.salePrices, resource, amount);
 }
 
 bool ScriptedGame::takeGarrison(ObjectId id, ObjectId townId)

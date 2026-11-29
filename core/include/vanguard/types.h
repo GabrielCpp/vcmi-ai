@@ -113,12 +113,19 @@ struct Guard
 	int64_t strength = 0;
 };
 
+struct Traits
+{
+	double pace = 0.0;
+	double might = 1.0;
+};
+
 struct Hero
 {
 	ObjectId id = NoObject;
 	Tile tile;
 	int64_t strength = 0;
 	int movePoints = 0;
+	Traits traits;
 };
 
 enum class BuildKind

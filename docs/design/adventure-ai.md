@@ -5,6 +5,11 @@ headers. I also read a week of the stock AI's turn log. The design decisions the
 listed in section 1b as claims. Each part and concept below passed the test "would I have
 named this without having seen that AI".
 
+Disclosure for Foresight, added 2026-11-29. That part was designed after the whole of our
+own AI was built and after the stock AI's level-up answer was read. The decision our own
+code carried is claim 7. Foresight's concepts are named for what a player weighs at a
+level-up, not after any file.
+
 ## 1. Problem
 
 A player who wants a harder computer opponent on the adventure map has one choice today.
@@ -21,10 +26,16 @@ fight against a guard and seen more of the map than the stock AI did from the sa
 (revised, R1). At weeks 4 and 8 it holds more towns and mines than the stock AI did from
 that seat.
 
+The same player also meets an opponent that wastes what the rules give it (added, R19). Its
+heroes take the first skill offered. A spell that needs a skill and a building is never
+prepared for. A set of artifacts is never completed. Done, for this part of the problem:
+each such choice is made by comparing where the kingdom stands some days later with it and
+without it. No choice has a rule of its own that says when to take it.
+
 Out of scope:
 
 - Battle play. Our AI hands battles to an existing battle AI.
-- Water travel, the underground and adventure-map spells, until the land game is won.
+- Water travel and the underground, until the land game is won.
 - Team play with allies.
 - Delivery through the mod list, and the proposal to VCMI upstream.
 - Campaigns and scripted maps.
@@ -41,6 +52,10 @@ From VCMI's `docs/developers/AI.md` and the stock AI's log.
 5. Heroes split into one main army carrier and scouts.
 6. An adventure AI hands battles to a separate battle AI.
 
+From our own revision log, R4 to R18.
+
+7. Each new ability enters as a rule that says when to use it.
+
 ## 2. Parts and concepts
 
 ### Level 1: parts
@@ -51,6 +66,7 @@ From VCMI's `docs/developers/AI.md` and the stock AI's log.
 | Judgement | What a fight, a building or a day is worth | Which hero goes where | Intent |
 | Intent | What the kingdom tries to do in the coming days | How a command reaches the game | Hands |
 | Hands | Carrying one piece of intent out in the game | Why it was chosen | Sight (what changed) |
+| Foresight | What the coming days bring if the kingdom plays on from here (added, R19) | The real game's commands | Hands (the worth of each offer) |
 | Arena | Fair games between AIs and their score | How any AI decides | The person reading the score |
 
 Flow. When the game gives the player its turn, Sight is brought up to date. Intent asks
@@ -58,6 +74,10 @@ Judgement what each possible aim is worth and picks aims for the heroes and the 
 carries out one step. The map has changed, so Sight is updated and Intent looks again. The
 turn ends when no aim left is worth a step. Outside its turn the game still asks the player
 questions: a level-up, a dialog, a retreat. Hands answers each one from the current intent.
+When a question offers lasting changes to a hero, Hands asks Foresight first. Foresight
+copies what Sight knows, plays the kingdom forward some days once per offer, and hands back
+what each offer leaves the kingdom worth. It plays with Intent's own way of deciding and
+Judgement's own prices, so an offer is worth what the kingdom would do with it (added, R19).
 The Arena acts at other moments altogether. Before a game it seats the AIs. At each week's
 end it reads the score. After a series it gives the verdict.
 
@@ -104,6 +124,16 @@ referee keeps score. Two different code bases could fit that.
 | Answer | The reply to one question the game asks | Other questions |
 | Turn | The loop from "your turn" to "end turn", on a thread of its own, with its time budget (revised, R2) | What is decided inside |
 
+**Foresight** (added, R19)
+
+| Concept | Owns | Never knows |
+|---|---|---|
+| Traits | What one hero can do, in the units a day is played in: tiles walked a day, the factor on its army's strength | Which skill, artifact or spell gave it |
+| Boon | One lasting change on offer, stated as its effect on a hero's traits and on the daily gold | Whether it is worth taking |
+| Sketch | A copy of what the player knows that can be played forward: heroes walk, fights follow the forecast, prizes are taken, days pass | The real game, and what the unseen land holds |
+| Projection | What the kingdom is worth after some days played on a sketch | Which offer is being weighed |
+| Choice | Which of the offers leaves the kingdom worth most | How a day is played |
+
 **Arena**
 
 | Concept | Owns | Never knows |
@@ -114,7 +144,10 @@ referee keeps score. Two different code bases could fit that.
 | Verdict | Which AI won the series, and by how much | The moves played |
 
 A Territory, a Gate and a Prize are shared value types. Sight builds them. Every other part
-reads them.
+reads them. Traits is a shared value type too. Sight fills it for each hero, and Foresight
+changes it by a boon. Books is a shared reference: what a purchase, a sale and a guard's
+post do to a purse and a stock. Every game that keeps its own accounts consults it (added,
+R19).
 
 ## 3. Invariants
 
@@ -129,6 +162,12 @@ reads them.
 | A kingdom under its hero cap hires before it buys anything else (added, R7, revised, R11). | Outlay |
 | Troops are paid for only when a hero stands in the town to take them (added, R6). | Outlay |
 | The same game state and seed give the same decisions. | Ranking |
+| A sketch never sends a command to the real game (added, R19). | Sketch |
+| A projection plays by the live kingdom's way of deciding and its prices, so no offer has a rule of its own (added, R19). | Projection |
+| An effect the traits cannot state changes no projection. It is worth nothing, never a guess (added, R19). | Boon |
+| Offers of equal worth keep the first one offered (added, R19). | Choice |
+| The strength the live kingdom reads for a hero counts every trait a projection counts (added, R19). | Traits |
+| A lasting change to a hero is credited for the projected days only, whatever its kind. What the hero takes with it, a mine or a town, pays to the horizon (added, R19). | Projection |
 | Each AI sits in each seat the same number of times in a series. | Series |
 | A match gives no AI resources, sight or bonuses the others lack, unless the match names it as the handicap under test. | Match |
 
@@ -145,6 +184,11 @@ Forces:
 - F6. Aims of different kinds compete for the same hero-days and the same gold.
 - F7. The AI under test changes from match to match.
 - F8. A turn must stay short. The stock AI takes 1 to 18 seconds.
+- F9. Some choices pay only days later and only together with other things. A skill pays
+  through the roads and fights ahead of that hero. A spell pays once its skill, its
+  building and its mana are there. A set pays once its last part is held (added, R19).
+- F10. The things on offer grow with every mod. The mechanisms they act through stay few:
+  how far a hero walks, how hard its army hits, what a day pays (added, R19).
 
 Between parts:
 
@@ -153,8 +197,18 @@ Between parts:
   VCMI. One is a scripted map for tests.
 - Look, decide, act one step, look again, from F2. Intent never plans past the next step of
   each hero, because the step may change what is known.
+- A third variant of the `Game` role, from F9. The Sketch is a game the kingdom can play
+  with no real game behind it. Foresight runs the unchanged kingdom on it, as the tests run
+  it on the scripted map. Intent never learns that a day was only projected.
 
 Inside parts:
+
+- Boon is a plain value stated per mechanism, from F10. A skill, an artifact or a mod's own
+  skill each become the same few numbers. Adding a mechanism adds one field to Traits or
+  Boon and one line where the Sketch plays it.
+- Projection and Choice are plain functions. The worth is Yield's unit: the gold in the
+  purse, the daily income over the days left in the horizon, the hero's strength at the
+  price Ranking uses for losses, and each tile revealed at Yield's price for unseen land.
 
 - Aim is a role with one variant per kind of aim, from F3. Ranking sees only the role.
   The assembly of the AI lists the variants.
@@ -204,6 +258,14 @@ Claims:
 4. Rejected. No force asks for it. F6 asks for one unit.
 5. Re-derived from F5 as a result of Ranking and Muster. It is no fixed role on a hero.
 6. Kept. Battles are out of scope.
+7. Kept for what pays at once: collecting, hiring, selling. Rejected for what F9 names. A
+   rule for each skill, spell and set would have to restate the kingdom's whole way of
+   deciding inside itself, and a mod's skill would have none. Foresight weighs those by
+   projection.
+
+SOLID check for Foresight. Each Owns reads without "and". A new mechanism adds one field and
+one line in the Sketch. The Sketch is a kind of `Game` only, never a kind of the scripted
+map. Choice asks Projection for a worth and names no mechanism.
 
 SOLID check. Each Owns reads without "and". A new kind of aim adds one variant and one line
 in the assembly. Each aim variant is a kind of Aim only. The `Game` role lists only what
@@ -293,6 +355,19 @@ Revision log:
   the unbuilt buildings ask for them. Our army stops growing between day 24 and day 28: it
   gains 800 strength on 7,000 gold of troops, where the stock seats gain 19,000 on 8,700.
   The fights of those days are the likely cost. This is a reading, not a confirmed cause.
+- R19. Section 1, claim 7, section 2 Foresight, section 3, section 4 F9 and F10, section 5
+  "what the design lacks", 5b, slices S7 to S10 and A8 to A12. R4 to R18 each added a rule
+  that says when to do one thing. A hero still took the first skill offered at every level,
+  and no rule could say when a skill, a spell that needs a skill and a building, or a set
+  of artifacts pays. Their worth depends on everything else the kingdom will do. The design
+  gains one part, Foresight, that plays the kingdom forward on a copy and compares the
+  results. The earlier line "None is a missing concept" was wrong for these choices.
+- R20. Section 5b. The rules of R15 to R18 were played on a second generated map against
+  the rules before them, six matches each. The army share went from 0.57, 0.84 and 0.61
+  at days 14, 24 and 28 to 0.79, 0.71 and 0.59. The first two weeks gain a fifth of a
+  stock army on both maps. Day 28 does not move on either map. The day 24 fall is one
+  seat in six that ends at 0.17, so it is inside the noise of a series. The rules stay.
+  The late stall is the open gap, and it is the same on both maps.
 
 Lookups resolved:
 
@@ -334,12 +409,18 @@ Concepts:
 | Match | Reshape | VCMI's test-map start plus the patch |
 | Scoreboard | Exists | VCMI's daily records |
 | Series, Verdict | New | A script over matches |
+| Traits | Reshape | The hero record held a strength and the move points left. It gains the tiles a day and the factor on army strength (`core/include/vanguard/types.h`) |
+| Boon, Projection, Choice | New | `core/foresight` |
+| Books | New | `core/books`. What a purchase, a sale and a guard's post do to a purse and a stock. The sketch and the scripted map of the tests both keep their accounts by it, so the two cannot drift |
+| Sketch | New | `core/foresight`. The scripted map of the tests is a second game with its own rules. The Sketch is not built on it, because a test map invents its facts and a sketch copies them |
 
 What the existing system has that the design lacks:
 
 - A battle AI. Out of scope by decision.
-- Hero levelling choices, artifacts, spells, markets. Each is an Answer or a later kind of
-  Aim. None is a missing concept.
+- Markets. Outlay sells through them since R18.
+- Hero levelling choices, artifacts and spells. Revised by R19: the design missed a concept
+  here. Each is weighed by Foresight. The stock AI scores each skill from a table per hero
+  role. That table is the rule-per-case shape claim 7 rejects.
 - The stock AI's danger cache and its tile-by-tile path store. Waste here, by F8's pattern.
 
 Claims against the existing system: the stock AI follows claims 1 to 6. The design follows
@@ -354,7 +435,12 @@ Claims against the existing system: the stock AI follows claims 1 to 6. The desi
 | The person waiting on a turn | A stock turn takes 1 to 18 seconds | The Turn's budget | 1 to 18 s | Our turn stays under 18 s |
 | The machine's other work | Cores and memory | Nothing | Slice 0 measures a match's time and memory | One match at a time, under 4 GB |
 
-The second row is kept on purpose: the patch reads only its own options.
+| The kingdom's standing against the stock seats | Army share 0.99, 1.03 and 0.76 at days 14, 24 and 28 (R18) | Nothing | Measured, `runs/series-sell-surplus` | No share falls by more than 0.1, the noise of a series (added, R19) |
+
+The second row is kept on purpose: the patch reads only its own options. Foresight spends
+from the third row. Each projection is timed, and the time is written to the log beside the
+pick. The fifth row is kept on purpose too: counting skills in a hero's strength changes
+which fights the live kingdom takes, so S7 re-reads it.
 
 ## 6. Slices
 
@@ -375,6 +461,16 @@ The second row is kept on purpose: the patch reads only its own options.
 - S5. Verdict. A series with seats swapped against the stock AI, then against the stock AI
   with Boost AI.
 - S6. Defend. Threat and the answer to it.
+- S7. Level-up. A hero offered two skills takes the one whose projection leaves the kingdom
+  worth more. Touches Traits, Boon, Sketch, Projection, Choice and Answer. Done when the
+  core's tests show a hero with a long free road ahead taking pace and a hero just short of
+  a rich guard taking might, and a series logs each pick with its time.
+- S8. Spell. Town Portal is one more way to travel in the Sketch, open only when the hero
+  knows the spell and has the mana. Wisdom, the magic school and the mage guild then gain
+  worth through projections that reach it.
+- S9. Set. A boon that applies once every part of a set is held. A part then has worth
+  before the set is complete.
+- S10. Build order. The town's next building is chosen by projecting the whole kingdom.
 
 Each done-when also re-reads the rows of 5b: the mounts stay read-only, the longest turn of
 our AI stays under 18 seconds, and the match stays under 4 GB.
@@ -398,3 +494,24 @@ our AI stays under 18 seconds, and the match stays under 4 GB.
   over maps and seats. Basis: none. If wrong: one match per pairing is enough.
 - A7. The build made from source does not crash at headless start as the installed one
   did. Basis: none until S0. If wrong: S0 debugs the crash first.
+- A8. Seven projected days separate a good offer from a poor one. Decided: S7 projects
+  seven days per offer. Basis: none. A hero levels about once every three days in the
+  first month. If wrong: Projection takes more days, and the turn budget sets the limit.
+- A9. One hero played alone on the sketch ranks its offers as the whole kingdom would.
+  Decided: S7 leaves the other heroes out, so every offer is over-credited alike. Basis:
+  none. If wrong: the Sketch carries every hero, at several times the cost.
+- A10. An effect the traits cannot state is worth nothing in S7: luck, morale, sight,
+  rough ground, spell power, the magic schools. Decided: such an offer wins only a tie.
+  Basis: the invariant that a boon is never a guess. If wrong: each effect waits for the
+  slice that plays its mechanism, as S8 does for spells.
+- A11. A projection may price the unseen land as Yield does, per tile revealed. Decided:
+  the sketch reveals open ground around the hero and Projection credits it. Basis: the
+  live kingdom explores at the same price. If wrong: pace is over-credited on maps whose
+  fog hides little.
+- A12. A projection starts the hero on a full day. Decided: the day's leftover steps are
+  not copied. Basis: the two offers start alike. If wrong: Traits carries the steps left.
+- A13. A hero's pace is its day of movement on plain ground, in tiles. Decided: the
+  plugin reads the land movement limit and divides by the cost of one plain step.
+  Basis: the sketch walks one tile per step and knows no terrain. If wrong: rough ground
+  is over-walked in every offer alike, and a terrain skill needs the sketch to carry
+  the ground's cost.

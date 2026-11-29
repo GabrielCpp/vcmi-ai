@@ -1,0 +1,169 @@
+#include "scripted_game.h"
+#include "vanguard/foresight.h"
+
+#include <gtest/gtest.h>
+
+using namespace vanguard;
+
+namespace
+{
+
+const std::vector<std::string> Road = {
+	"########################################",
+	"#H..g..g..g..g..g..g..g..g..g..g..g..g.#",
+	"########################################",
+};
+
+const std::vector<std::string> GuardedHoard = {
+	"##########",
+	"#H..1.ccc#",
+	"##########",
+};
+
+const std::vector<std::string> EmptyRoom = {
+	"#####",
+	"#H..#",
+	"#####",
+};
+
+ScriptedOptions allSeen(int tilesPerDay, int64_t heroStrength)
+{
+	ScriptedOptions options;
+	options.sight = 50;
+	options.tilesPerDay = tilesPerDay;
+	options.heroStrength = heroStrength;
+	return options;
+}
+
+Foresight foresight(int days)
+{
+	return Foresight(makeKingdom(), std::make_unique<StrengthForecast>(), Yield{}, days);
+}
+
+Boon pace(double factor)
+{
+	Boon boon;
+	boon.pace = factor;
+	return boon;
+}
+
+Boon might(double factor)
+{
+	Boon boon;
+	boon.might = factor;
+	return boon;
+}
+
+Boon gold(int64_t daily)
+{
+	Boon boon;
+	boon.dailyGold = daily;
+	return boon;
+}
+
+}
+
+TEST(Foresight, ProjectionSendsNoCommandToTheGame)
+{
+	ScriptedGame game(Road, allSeen(4, 1000));
+	const ObjectId hero = game.heroes().front().id;
+	Foresight planner = foresight(3);
+
+	planner.choose(game, hero, {pace(1.5), might(1.5)});
+
+	EXPECT_TRUE(game.commands().empty());
+	EXPECT_EQ(game.day(), 0);
+	EXPECT_EQ(game.purse(), Resources{});
+}
+
+TEST(Foresight, WorthGrowsWithPaceOnALongRoad)
+{
+	ScriptedGame game(Road, allSeen(4, 1000));
+	const ObjectId hero = game.heroes().front().id;
+	Foresight planner = foresight(3);
+
+	const double slow = planner.worth(game, hero, Boon{});
+	const double fast = planner.worth(game, hero, pace(1.5));
+
+	EXPECT_DOUBLE_EQ(slow, 4 * 1000 + 1000 * GoldPerStrength);
+	EXPECT_DOUBLE_EQ(fast, 6 * 1000 + 1000 * GoldPerStrength);
+}
+
+TEST(Foresight, HeroWithAFreeRoadAheadTakesPace)
+{
+	ScriptedGame game(Road, allSeen(4, 1000));
+	const ObjectId hero = game.heroes().front().id;
+	Foresight planner = foresight(3);
+
+	EXPECT_EQ(planner.choose(game, hero, {might(1.5), pace(1.5)}), 1u);
+	EXPECT_EQ(planner.choose(game, hero, {pace(1.5), might(1.5)}), 0u);
+}
+
+TEST(Foresight, HeroJustShortOfARichGuardTakesMight)
+{
+	ScriptedGame game(GuardedHoard, allSeen(8, 1400));
+	const ObjectId hero = game.heroes().front().id;
+	Foresight planner = foresight(3);
+
+	EXPECT_EQ(planner.choose(game, hero, {pace(1.1), might(1.1)}), 1u);
+	EXPECT_GT(planner.worth(game, hero, might(1.1)), 3 * 1500.0);
+	EXPECT_DOUBLE_EQ(planner.worth(game, hero, pace(1.1)), 1400 * GoldPerStrength);
+}
+
+TEST(Foresight, MightBeyondTheGuardAddsOnlyItsStrength)
+{
+	ScriptedGame game(GuardedHoard, allSeen(8, 3000));
+	const ObjectId hero = game.heroes().front().id;
+	Foresight planner = foresight(3);
+
+	const double plain = planner.worth(game, hero, Boon{});
+	const double stronger = planner.worth(game, hero, might(1.1));
+
+	EXPECT_GT(plain, 3 * 1500.0);
+	EXPECT_LT(stronger - plain, 3000 * 0.1 * GoldPerStrength + 200);
+}
+
+TEST(Foresight, DailyGoldIsWorthTheProjectedDays)
+{
+	ScriptedGame game(EmptyRoom, allSeen(8, 1000));
+	const ObjectId hero = game.heroes().front().id;
+	Foresight planner = foresight(3);
+
+	EXPECT_DOUBLE_EQ(planner.worth(game, hero, gold(125)) - planner.worth(game, hero, Boon{}), 3 * 125.0);
+}
+
+TEST(Foresight, EqualOffersKeepTheFirst)
+{
+	ScriptedGame game(Road, allSeen(4, 1000));
+	const ObjectId hero = game.heroes().front().id;
+	Foresight planner = foresight(3);
+
+	EXPECT_EQ(planner.choose(game, hero, {Boon{}, Boon{}}), 0u);
+	EXPECT_EQ(planner.choose(game, hero, {Boon{}, pace(1.5)}), 1u);
+}
+
+TEST(Foresight, FasterHeroLiftsMoreFog)
+{
+	std::vector<std::string> field(30, "#" + std::string(28, '.') + "#");
+	field.front() = std::string(30, '#');
+	field.back() = std::string(30, '#');
+	field[15][15] = 'H';
+	ScriptedOptions options;
+	options.sight = 2;
+	options.tilesPerDay = 4;
+	ScriptedGame game(field, options);
+	const ObjectId hero = game.heroes().front().id;
+	Foresight planner = foresight(3);
+
+	EXPECT_GT(planner.worth(game, hero, pace(2.0)), planner.worth(game, hero, Boon{}));
+}
+
+TEST(Foresight, MineTakenInProjectionPaysToTheHorizon)
+{
+	ScriptedGame game({"#####", "#H.M#", "#####"}, allSeen(8, 1000));
+	const ObjectId hero = game.heroes().front().id;
+	Foresight planner = foresight(3);
+	Yield yield;
+
+	EXPECT_DOUBLE_EQ(planner.worth(game, hero, Boon{}), 250.0 * 3 + 250.0 * (yield.horizonDays - 3) + 1000 * GoldPerStrength);
+}
