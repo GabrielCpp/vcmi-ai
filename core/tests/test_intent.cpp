@@ -1,0 +1,447 @@
+#include "scripted_game.h"
+#include "vanguard/intent.h"
+
+#include <gtest/gtest.h>
+
+using namespace vanguard;
+
+namespace
+{
+
+Aim aim(AimKind kind, ObjectId hero, ObjectId target, Tile tile, int days, double worth)
+{
+	Aim a;
+	a.kind = kind;
+	a.hero = hero;
+	a.target = target;
+	a.tile = tile;
+	a.days = days;
+	a.worth = worth;
+	return a;
+}
+
+Resources gold(int64_t amount)
+{
+	Resources r;
+	r[Res::Gold] = amount;
+	return r;
+}
+
+Town townWith(ObjectId id)
+{
+	Town town;
+	town.id = id;
+	town.canBuildToday = true;
+	return town;
+}
+
+BuildOption income(int id, int64_t cost, int64_t daily)
+{
+	BuildOption b;
+	b.id = id;
+	b.kind = BuildKind::Income;
+	b.cost = gold(cost);
+	b.dailyGold = daily;
+	return b;
+}
+
+}
+
+TEST(Ranking, OrdersByRateAndDropsNonPositive)
+{
+	const Aim slow = aim(AimKind::Collect, 1, 5, {0, 0, 0}, 3, 400);
+	const Aim quick = aim(AimKind::Collect, 1, 6, {1, 0, 0}, 0, 300);
+	const Aim useless = aim(AimKind::Collect, 1, 7, {2, 0, 0}, 0, 0);
+	const std::vector<Aim> ranked = rank({slow, useless, quick});
+	ASSERT_EQ(ranked.size(), 2u);
+	EXPECT_EQ(ranked[0].target, 6);
+	EXPECT_EQ(ranked[1].target, 5);
+}
+
+TEST(Ranking, TiesGoToTheSmallerTargetThenTileThenHero)
+{
+	const Aim a = aim(AimKind::Collect, 2, 9, {0, 0, 0}, 0, 100);
+	const Aim b = aim(AimKind::Collect, 2, 4, {5, 5, 0}, 0, 100);
+	const Aim c = aim(AimKind::Collect, 2, 4, {1, 5, 0}, 0, 100);
+	const Aim d = aim(AimKind::Collect, 1, 4, {1, 5, 0}, 0, 100);
+	const std::vector<Aim> ranked = rank({a, b, c, d});
+	ASSERT_EQ(ranked.size(), 4u);
+	EXPECT_EQ(ranked[0], d);
+	EXPECT_EQ(ranked[1], c);
+	EXPECT_EQ(ranked[2], b);
+	EXPECT_EQ(ranked[3], a);
+}
+
+TEST(Posting, OneAimPerHeroAndNoSharedTarget)
+{
+	const Aim first = aim(AimKind::Collect, 1, 5, {3, 3, 0}, 0, 900);
+	const Aim sameHero = aim(AimKind::Collect, 1, 6, {4, 3, 0}, 0, 800);
+	const Aim sameTarget = aim(AimKind::Collect, 2, 5, {3, 3, 0}, 0, 700);
+	const Aim other = aim(AimKind::Collect, 2, 7, {6, 6, 0}, 0, 600);
+	const std::vector<Aim> posted = post(rank({first, sameHero, sameTarget, other}));
+	ASSERT_EQ(posted.size(), 2u);
+	EXPECT_EQ(posted[0], first);
+	EXPECT_EQ(posted[1], other);
+}
+
+TEST(Outlay, BuysOnlyOneOfTwoBuildsTheGoldCovers)
+{
+	Town a = townWith(1);
+	a.builds = {income(10, 1000, 200)};
+	Town b = townWith(2);
+	b.builds = {income(10, 1000, 200)};
+	Purse purse;
+	purse.free = gold(1500);
+	const std::vector<Purchase> plan = Outlay::plan({b, a}, 1, purse, Yield{});
+	ASSERT_EQ(plan.size(), 1u);
+	EXPECT_EQ(plan[0], Purchase(Build{1, 10}));
+	EXPECT_EQ(purse.free[Res::Gold], 0);
+	EXPECT_EQ(purse.held[Res::Gold], 500);
+}
+
+TEST(Outlay, EnlistCapsEachLevelByThePurseHighestLevelFirst)
+{
+	Town town = townWith(3);
+	RecruitOption low;
+	low.level = 1;
+	low.available = 10;
+	low.unitCost = gold(100);
+	low.unitStrength = 50;
+	RecruitOption high;
+	high.level = 2;
+	high.available = 5;
+	high.unitCost = gold(300);
+	high.unitStrength = 200;
+	town.recruits = {low, high};
+	Purse purse;
+	purse.free = gold(1000);
+	const Enlistment enlistment = Outlay::enlist(town, purse);
+	ASSERT_EQ(enlistment.recruits.size(), 2u);
+	EXPECT_EQ(enlistment.recruits[0], (Recruit{3, 2, 3}));
+	EXPECT_EQ(enlistment.recruits[1], (Recruit{3, 1, 1}));
+	EXPECT_EQ(enlistment.strength, 3 * 200 + 50);
+	EXPECT_EQ(purse.free[Res::Gold], 0);
+}
+
+TEST(Outlay, PlanNeverRecruits)
+{
+	Town town = townWith(3);
+	RecruitOption option;
+	option.available = 10;
+	option.unitCost = gold(100);
+	option.unitStrength = 50;
+	town.recruits = {option};
+	Purse purse;
+	purse.free = gold(1000);
+	EXPECT_TRUE(Outlay::plan({town}, 1, purse, Yield{}).empty());
+	EXPECT_EQ(purse.free[Res::Gold], 1000);
+}
+
+TEST(Outlay, UncoveredIncomeBuildIsHeldAndTheDwellingComesFromTheRest)
+{
+	Town town = townWith(1);
+	BuildOption bigIncome = income(10, 1000, 200);
+	bigIncome.cost[Res::Wood] = 5;
+	BuildOption dwelling;
+	dwelling.id = 20;
+	dwelling.kind = BuildKind::Dwelling;
+	dwelling.cost = gold(500);
+	town.builds = {bigIncome, dwelling};
+	Purse purse;
+	purse.free = gold(1500);
+	purse.free[Res::Wood] = 2;
+	const std::vector<Purchase> plan = Outlay::plan({town}, 1, purse, Yield{});
+	ASSERT_EQ(plan.size(), 1u);
+	EXPECT_EQ(plan[0], Purchase(Build{1, 20}));
+	EXPECT_EQ(purse.held[Res::Gold], 1000);
+	EXPECT_EQ(purse.held[Res::Wood], 2);
+	EXPECT_EQ(purse.free[Res::Gold], 0);
+}
+
+TEST(Outlay, UncoveredIncomeBuildLeavesTooLittleForTheDwelling)
+{
+	Town town = townWith(1);
+	BuildOption bigIncome = income(10, 1000, 200);
+	bigIncome.cost[Res::Wood] = 5;
+	BuildOption dwelling;
+	dwelling.id = 20;
+	dwelling.kind = BuildKind::Dwelling;
+	dwelling.cost = gold(600);
+	town.builds = {bigIncome, dwelling};
+	Purse purse;
+	purse.free = gold(1500);
+	purse.free[Res::Wood] = 2;
+	EXPECT_TRUE(Outlay::plan({town}, 1, purse, Yield{}).empty());
+}
+
+TEST(Outlay, BuildThatOpensIncomeBeatsADwellingWhenNoIncomeBuildIsListed)
+{
+	Town town = townWith(1);
+	BuildOption dwelling;
+	dwelling.id = 20;
+	dwelling.kind = BuildKind::Dwelling;
+	dwelling.level = 3;
+	dwelling.cost = gold(500);
+	BuildOption opener;
+	opener.id = 30;
+	opener.cost = gold(1000);
+	opener.opensDailyGold = 100;
+	town.builds = {dwelling, opener};
+	Purse purse;
+	purse.free = gold(5000);
+	const std::vector<Purchase> plan = Outlay::plan({town}, 1, purse, Yield{});
+	ASSERT_EQ(plan.size(), 1u);
+	EXPECT_EQ(plan[0], Purchase(Build{1, 30}));
+}
+
+TEST(Outlay, HighestOpensLevelBeatsAFortWhenNoDwellingIsAffordable)
+{
+	Town town = townWith(1);
+	BuildOption fort;
+	fort.id = 22;
+	fort.kind = BuildKind::Fort;
+	fort.cost = gold(100);
+	BuildOption low;
+	low.id = 31;
+	low.cost = gold(200);
+	low.opensLevel = 2;
+	BuildOption high = low;
+	high.id = 32;
+	high.opensLevel = 4;
+	BuildOption dwelling;
+	dwelling.id = 20;
+	dwelling.kind = BuildKind::Dwelling;
+	dwelling.cost = gold(5000);
+	town.builds = {fort, low, high, dwelling};
+	Purse purse;
+	purse.free = gold(1000);
+	const std::vector<Purchase> plan = Outlay::plan({town}, 1, purse, Yield{});
+	ASSERT_EQ(plan.size(), 1u);
+	EXPECT_EQ(plan[0], Purchase(Build{1, 32}));
+}
+
+TEST(Outlay, HiresWhileTheHeroCountIsUnderTheCap)
+{
+	Town town = townWith(1);
+	town.canBuildToday = false;
+	town.canHire = true;
+	town.hireCost = gold(500);
+	Purse purse;
+	purse.free = gold(2000);
+	const std::vector<Purchase> plan = Outlay::plan({town}, 2, purse, Yield{});
+	ASSERT_EQ(plan.size(), 1u);
+	EXPECT_EQ(plan[0], Purchase(Hire{1}));
+	EXPECT_EQ(purse.free[Res::Gold], 1500);
+}
+
+TEST(Outlay, DoesNotHireAtTheCap)
+{
+	Town town = townWith(1);
+	town.canBuildToday = false;
+	town.canHire = true;
+	town.hireCost = gold(500);
+	Purse purse;
+	purse.free = gold(2000);
+	EXPECT_TRUE(Outlay::plan({town}, 4, purse, Yield{}).empty());
+	EXPECT_EQ(purse.free[Res::Gold], 2000);
+}
+
+TEST(Outlay, ASeatUnderTheCapHiresBeforeItBuilds)
+{
+	Town town = townWith(1);
+	town.canHire = true;
+	town.hireCost = gold(1000);
+	town.builds = {income(10, 1000, 200)};
+	Purse purse;
+	purse.free = gold(1000);
+	const std::vector<Purchase> plan = Outlay::plan({town}, 3, purse, Yield{});
+	ASSERT_EQ(plan.size(), 1u);
+	EXPECT_EQ(plan[0], Purchase(Hire{1}));
+}
+
+TEST(Outlay, IncomeBuildBeatsDwellingOnlyWhenItPaysBackInTheHorizon)
+{
+	Town town = townWith(1);
+	BuildOption dwelling;
+	dwelling.id = 20;
+	dwelling.kind = BuildKind::Dwelling;
+	dwelling.level = 3;
+	dwelling.cost = gold(500);
+	BuildOption lowerDwelling = dwelling;
+	lowerDwelling.id = 21;
+	lowerDwelling.level = 1;
+	BuildOption fort;
+	fort.id = 22;
+	fort.kind = BuildKind::Fort;
+	fort.cost = gold(100);
+
+	town.builds = {income(10, 5000, 100), dwelling, lowerDwelling, fort};
+	Purse rich;
+	rich.free = gold(6000);
+	EXPECT_EQ(Outlay::plan({town}, 1, rich, Yield{})[0], Purchase(Build{1, 20}));
+
+	town.builds = {income(10, 2000, 100), dwelling, lowerDwelling, fort};
+	Purse again;
+	again.free = gold(6000);
+	EXPECT_EQ(Outlay::plan({town}, 1, again, Yield{})[0], Purchase(Build{1, 10}));
+
+	town.builds = {fort};
+	Purse poor;
+	poor.free = gold(100);
+	EXPECT_EQ(Outlay::plan({town}, 1, poor, Yield{})[0], Purchase(Build{1, 22}));
+}
+
+TEST(Sources, OpenSkipsAGuardTheHeroLoses)
+{
+	ScriptedOptions options;
+	options.sight = 20;
+	options.heroStrength = 1000;
+	ScriptedGame game({
+		"##########",
+		"#H..3..M.#",
+		"##########",
+	}, options);
+	const Land land = survey(game);
+	const std::vector<Prize> prizes = game.prizes();
+	const std::vector<Guard> guards = game.guards();
+	const std::vector<Town> towns = game.towns();
+	const std::vector<Hero> heroes = game.heroes();
+	const Resources liquid;
+	const StrengthForecast forecast;
+	const Yield yield;
+	const std::set<Ban> banned;
+	const Situation situation{game, land, prizes, guards, towns, heroes, liquid, forecast, yield, banned};
+	const Hero hero = game.heroes().front();
+	EXPECT_TRUE(OpenSource().propose(hero, situation).empty());
+	EXPECT_TRUE(CollectSource().propose(hero, situation).empty());
+}
+
+TEST(Sources, GatherSkipsATinyGarrisonForAStrongHero)
+{
+	ScriptedOptions options;
+	options.sight = 20;
+	options.heroStrength = 4000;
+	options.garrison = 900;
+	ScriptedGame game({
+		"#####",
+		"#HT.#",
+		"#####",
+	}, options);
+	const Land land = survey(game);
+	const std::vector<Prize> prizes = game.prizes();
+	const std::vector<Guard> guards = game.guards();
+	const std::vector<Town> towns = game.towns();
+	const std::vector<Hero> heroes = game.heroes();
+	const Resources liquid;
+	const StrengthForecast forecast;
+	const Yield yield;
+	const std::set<Ban> banned;
+	const Situation situation{game, land, prizes, guards, towns, heroes, liquid, forecast, yield, banned};
+	Hero hero = game.heroes().front();
+	EXPECT_TRUE(GatherSource().propose(hero, situation).empty());
+	hero.strength = 3600;
+	EXPECT_EQ(GatherSource().propose(hero, situation).size(), 1u);
+	hero.strength = 0;
+	EXPECT_EQ(GatherSource().propose(hero, situation).size(), 1u);
+}
+
+TEST(Sources, OnlyTheStrongestHeroGathers)
+{
+	ScriptedOptions options;
+	options.sight = 20;
+	options.heroStrength = 1000;
+	options.garrison = 900;
+	ScriptedGame game({
+		"#######",
+		"#HT..H#",
+		"#######",
+	}, options);
+	const Land land = survey(game);
+	const std::vector<Prize> prizes = game.prizes();
+	const std::vector<Guard> guards = game.guards();
+	const std::vector<Town> towns = game.towns();
+	std::vector<Hero> heroes = game.heroes();
+	ASSERT_EQ(heroes.size(), 2u);
+	heroes[0].strength = 1000;
+	heroes[1].strength = 800;
+	const Resources liquid;
+	const StrengthForecast forecast;
+	const Yield yield;
+	const std::set<Ban> banned;
+	const Situation situation{game, land, prizes, guards, towns, heroes, liquid, forecast, yield, banned};
+	EXPECT_EQ(GatherSource().propose(heroes[0], situation).size(), 1u);
+	EXPECT_TRUE(GatherSource().propose(heroes[1], situation).empty());
+}
+
+namespace
+{
+
+double gatherWorth(char gate, int64_t garrison)
+{
+	ScriptedOptions options;
+	options.sight = 20;
+	options.heroStrength = 1000;
+	options.garrison = garrison;
+	ScriptedGame game({
+		"###########",
+		std::string("#HT.") + gate + "..g.#",
+		"###########",
+	}, options);
+	const Land land = survey(game);
+	const std::vector<Prize> prizes = game.prizes();
+	const std::vector<Guard> guards = game.guards();
+	const std::vector<Town> towns = game.towns();
+	const std::vector<Hero> heroes = game.heroes();
+	const Resources liquid;
+	const StrengthForecast forecast;
+	const Yield yield;
+	const std::set<Ban> banned;
+	const Situation situation{game, land, prizes, guards, towns, heroes, liquid, forecast, yield, banned};
+	const std::vector<Aim> aims = GatherSource().propose(heroes.front(), situation);
+	return aims.size() == 1 ? aims.front().worth : -1.0;
+}
+
+}
+
+TEST(Sources, GatherWorthRisesWhenTheMusterOpensAGate)
+{
+	const double opens = gatherWorth('2', 2000);
+	const double tooStrong = gatherWorth('9', 2000);
+	EXPECT_DOUBLE_EQ(tooStrong, 1000.0);
+	EXPECT_GT(opens, tooStrong);
+}
+
+TEST(Sources, GatherGainCountsOnlyRecruitsThePurseCanPay)
+{
+	ScriptedOptions options;
+	options.sight = 20;
+	options.heroStrength = 1000;
+	RecruitOption recruit;
+	recruit.available = 10;
+	recruit.unitCost = gold(100);
+	recruit.unitStrength = 400;
+	options.recruits = {recruit};
+	ScriptedGame game({
+		"#####",
+		"#HT.#",
+		"#####",
+	}, options);
+	const Land land = survey(game);
+	const std::vector<Prize> prizes = game.prizes();
+	const std::vector<Guard> guards = game.guards();
+	const std::vector<Town> towns = game.towns();
+	const std::vector<Hero> heroes = game.heroes();
+	const StrengthForecast forecast;
+	const Yield yield;
+	const std::set<Ban> banned;
+
+	const Resources poor = gold(500);
+	const Situation modest{game, land, prizes, guards, towns, heroes, poor, forecast, yield, banned};
+	const std::vector<Aim> aims = GatherSource().propose(heroes.front(), modest);
+	ASSERT_EQ(aims.size(), 1u);
+	EXPECT_DOUBLE_EQ(aims.front().worth, 5 * 400 * GoldPerStrength);
+
+	const Resources none;
+	const Situation broke{game, land, prizes, guards, towns, heroes, none, forecast, yield, banned};
+	EXPECT_TRUE(GatherSource().propose(heroes.front(), broke).empty());
+}

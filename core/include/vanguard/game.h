@@ -1,0 +1,43 @@
+#pragma once
+
+#include "types.h"
+
+#include <optional>
+#include <vector>
+
+namespace vanguard
+{
+
+class View
+{
+public:
+	virtual ~View() = default;
+
+	virtual Tile mapSize() const = 0;
+	virtual TileView tile(Tile at) const = 0;
+	virtual int day() const = 0;
+	virtual Resources purse() const = 0;
+	virtual std::vector<Hero> heroes() const = 0;
+	virtual std::vector<Town> towns() const = 0;
+	virtual std::vector<Prize> prizes() const = 0;
+	virtual std::vector<Guard> guards() const = 0;
+	virtual std::optional<double> daysTo(ObjectId hero, Tile to) const = 0;
+};
+
+class Commands
+{
+public:
+	virtual ~Commands() = default;
+
+	virtual MoveResult moveToward(ObjectId hero, Tile to) = 0;
+	virtual bool build(ObjectId town, int building) = 0;
+	virtual int recruit(ObjectId town, int level, int count) = 0;
+	virtual bool hire(ObjectId town) = 0;
+	virtual bool takeGarrison(ObjectId hero, ObjectId town) = 0;
+};
+
+class Game : public View, public Commands
+{
+};
+
+}

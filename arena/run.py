@@ -1,0 +1,183 @@
+#!/usr/bin/env python3
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+IMAGE = "vcmi-ai-build"
+FLATPAK = Path.home() / ".var/app/eu.vcmi.VCMI"
+GAME_FOLDERS = ("Data", "Mods", "Mp3")
+CONFIG_FILES = ("settings.json", "modSettings.json")
+COLOURS = ("red", "blue", "tan", "green", "orange", "purple", "teal", "pink")
+COLUMNS = (
+    ("NumberHeroes", "heroes"),
+    ("NumberTowns", "towns"),
+    ("ArmyStrength", "army"),
+    ("Income", "income"),
+    ("MapExploredRatio", "explored"),
+    ("MovementPointsUsed", "walked"),
+    ("NumWinBattlesNeutral", "guards beaten"),
+    ("Status", "status"),
+)
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Play one AI-only VCMI game without a window and score it.")
+    parser.add_argument("--map", type=Path, required=True, help="the .vmap or .h3m file to play")
+    parser.add_argument("--ai", nargs="+", required=True, help="one adventure AI per seat, in player order")
+    parser.add_argument("--days", type=int, default=28, help="the day the game stops on")
+    parser.add_argument("--out", type=Path, required=True, help="the folder this run writes to")
+    parser.add_argument("--game-data", type=Path, default=FLATPAK / "data/vcmi", help="the folder with Data, Mods and Mp3")
+    parser.add_argument("--game-config", type=Path, default=FLATPAK / "config/vcmi", help="the folder with settings.json")
+    parser.add_argument("--source", type=Path, default=REPO.parent / "vcmi", help="the VCMI source the build links its config to")
+    parser.add_argument("--debug", action="store_true", help="run under gdb and print the stack when the game crashes")
+    parser.add_argument("--gdb", nargs="+", default=["run", "thread apply all bt 18"], help="the gdb commands a --debug run executes")
+    parser.add_argument("--timeout", type=int, default=3600, help="seconds before the game is stopped")
+    return parser.parse_args()
+
+
+def prepare(args: argparse.Namespace) -> tuple[Path, str]:
+    run = args.out.resolve()
+    if run.exists():
+        shutil.rmtree(run)
+    data = run / "data/vcmi"
+    for folder in (*GAME_FOLDERS, "Maps/arena", "Saves"):
+        (data / folder).mkdir(parents=True)
+    (run / "cache").mkdir()
+    config = run / "config/vcmi"
+    config.mkdir(parents=True)
+    for name in CONFIG_FILES:
+        source = args.game_config / name
+        if source.exists():
+            shutil.copy(source, config / name)
+    hide_window(config / "settings.json")
+    shutil.copy(args.map, data / "Maps/arena" / args.map.name)
+    return run, f"Maps/arena/{args.map.stem}"
+
+
+def hide_window(path: Path) -> None:
+    try:
+        settings = json.loads(path.read_text())
+    except (OSError, ValueError):
+        settings = {}
+    video = settings.setdefault("video", {})
+    video.update({"driver": "software", "fullscreen": False, "realFullscreen": False, "vsync": False})
+    general = settings.setdefault("general", {})
+    general.update({"music": 0, "sound": 0})
+    path.write_text(json.dumps(settings, indent=2) + "\n")
+
+
+def command(args: argparse.Namespace, run: Path, map_name: str) -> list[str]:
+    docker = [
+        "docker", "run", "--rm",
+        "--name", f"vcmi-arena-{run.name}",
+        "-u", f"{os.getuid()}:{os.getgid()}",
+        "-e", "HOME=/tmp",
+        "-e", "XDG_DATA_HOME=/arena/data",
+        "-e", "XDG_CONFIG_HOME=/arena/config",
+        "-e", "XDG_CACHE_HOME=/arena/cache",
+        "-e", "SDL_VIDEODRIVER=dummy",
+        "-e", "SDL_AUDIODRIVER=dummy",
+        "-v", f"{REPO / 'build'}:/work/build:ro",
+        "-v", f"{args.source.resolve()}:/vcmi:ro",
+        "-v", f"{run}:/arena",
+    ]
+    for folder in GAME_FOLDERS:
+        docker += ["-v", f"{args.game_data / folder}:/arena/data/vcmi/{folder}:ro"]
+    docker += ["-w", "/work/build/bin", IMAGE]
+
+    client = ["./vcmiclient", "--headless", "--nointro", "--testmap", map_name]
+    for name in args.ai:
+        client += ["--ai", name]
+    client += ["--arena-days", str(args.days), "--arena-out", "/arena/stats.csv"]
+    if args.debug:
+        steps = [part for step in args.gdb for part in ("-ex", step)]
+        client = ["gdb", "-batch", *steps, "--args", *client]
+    return docker + client
+
+
+def last_day(stats: Path) -> list[dict[str, str]]:
+    with stats.open(newline="") as handle:
+        rows = list(csv.DictReader(handle, delimiter=";"))
+    if not rows:
+        return []
+    final = max(int(row["Day"]) for row in rows)
+    return [row for row in rows if int(row["Day"]) == final]
+
+
+def colour_rank(row: dict[str, str]) -> int:
+    colour = row.get("Player", "").lower()
+    return COLOURS.index(colour) if colour in COLOURS else len(COLOURS)
+
+
+def report(args: argparse.Namespace, rows: list[dict[str, str]]) -> list[dict[str, str]]:
+    seats = []
+    for seat, row in enumerate(sorted(rows, key=colour_rank)):
+        entry = {"seat": str(seat), "player": row.get("Player", ""), "ai": args.ai[seat] if seat < len(args.ai) else "default"}
+        for column, label in COLUMNS:
+            if column in row:
+                entry[label] = row[column]
+        seats.append(entry)
+    return seats
+
+
+def show(seats: list[dict[str, str]]) -> None:
+    if not seats:
+        return
+    labels = list(seats[0])
+    widths = [max(len(label), *(len(seat.get(label, "")) for seat in seats)) for label in labels]
+    print("  ".join(label.ljust(width) for label, width in zip(labels, widths)))
+    for seat in seats:
+        print("  ".join(seat.get(label, "").ljust(width) for label, width in zip(labels, widths)))
+
+
+def main() -> int:
+    args = parse_args()
+    run, map_name = prepare(args)
+    started = time.monotonic()
+    container = f"vcmi-arena-{run.name}"
+    with (run / "client.out").open("w") as output:
+        game = subprocess.Popen(command(args, run, map_name), stdout=output, stderr=subprocess.STDOUT)
+        try:
+            code = game.wait(timeout=args.timeout)
+        except subprocess.TimeoutExpired:
+            code = -1
+            if args.debug:
+                subprocess.run(["docker", "exec", container, "pkill", "-INT", "vcmiclient"], capture_output=True, check=False)
+                try:
+                    game.wait(timeout=60)
+                except subprocess.TimeoutExpired:
+                    pass
+            subprocess.run(["docker", "stop", "-t", "2", container], capture_output=True, check=False)
+            game.wait()
+    seconds = round(time.monotonic() - started)
+
+    stats = run / "stats.csv"
+    rows = last_day(stats) if stats.exists() else []
+    seats = report(args, rows)
+    result = {
+        "map": str(args.map),
+        "ai": args.ai,
+        "days": args.days,
+        "exit": code,
+        "seconds": seconds,
+        "lastDay": int(rows[0]["Day"]) if rows else 0,
+        "seats": seats,
+    }
+    (run / "result.json").write_text(json.dumps(result, indent=2) + "\n")
+
+    print(f"exit {code} after {seconds} s, last day {result['lastDay']}, run folder {run}")
+    show(seats)
+    return 0 if rows and result["lastDay"] >= args.days else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

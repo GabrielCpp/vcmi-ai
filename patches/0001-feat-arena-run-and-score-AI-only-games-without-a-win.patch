@@ -1,0 +1,362 @@
+From 32cd58a680d820e13ab8c7e2783db82f27383ce8 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Gabriel=20Cot=C3=A9?= <gabcpp@outlook.fr>
+Date: Sun, 29 Nov 2026 13:57:28 -0500
+Subject: [PATCH] feat(arena): run and score AI-only games without a window
+
+The client takes one adventure AI per seat with --ai, stops the game on
+--arena-days and writes the server statistics to --arena-out. The
+headless mode no longer dereferences the absent window engine, and it
+builds the map handler the packet visitors call. EXTRA_AI_DIR adds an
+out-of-tree AI to the build.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+---
+ AI/CMakeLists.txt              |  4 ++++
+ client/CServerHandler.cpp      | 29 +++++++++++++++++++----------
+ client/Client.cpp              | 19 ++++++++++++-------
+ client/InterfaceMutex.h        |  9 +++++++++
+ client/NetPacksClient.cpp      |  7 +++++--
+ client/NetPacksLobbyClient.cpp |  3 +++
+ clientapp/EntryPoint.cpp       | 12 +++++++++++-
+ server/CGameHandler.cpp        | 23 +++++++++++++++++++++++
+ 8 files changed, 86 insertions(+), 20 deletions(-)
+ create mode 100644 client/InterfaceMutex.h
+
+diff --git a/AI/CMakeLists.txt b/AI/CMakeLists.txt
+index 65642db..c3216ef 100644
+--- a/AI/CMakeLists.txt
++++ b/AI/CMakeLists.txt
+@@ -58,3 +58,7 @@ endif()
+ if(ENABLE_NULLKILLER2_AI)
+ 	add_subdirectory(Nullkiller2)
+ endif()
++
++if(EXTRA_AI_DIR)
++	add_subdirectory(${EXTRA_AI_DIR} ${CMAKE_BINARY_DIR}/extra-ai)
++endif()
+diff --git a/client/CServerHandler.cpp b/client/CServerHandler.cpp
+index 3a6928a..9fcb1ab 100644
+--- a/client/CServerHandler.cpp
++++ b/client/CServerHandler.cpp
+@@ -14,6 +14,7 @@
+ #include "Client.h"
+ #include "GameChatHandler.h"
+ #include "GameEngine.h"
++#include "InterfaceMutex.h"
+ #include "GameInstance.h"
+ #include "LobbyClientNetPackVisitors.h"
+ #include "ServerRunner.h"
+@@ -80,7 +81,7 @@ CServerHandler::~CServerHandler()
+ 	serverRunner.reset();
+ 	if (threadNetwork.joinable())
+ 	{
+-		auto unlockInterface = vstd::makeUnlockGuard(ENGINE->interfaceMutex);
++		auto unlockInterface = vstd::makeUnlockGuard(uiMutex());
+ 		threadNetwork.join();
+ 	}
+ }
+@@ -93,7 +94,7 @@ void CServerHandler::endNetwork()
+ 
+ 	if (threadNetwork.joinable())
+ 	{
+-		auto unlockInterface = vstd::makeUnlockGuard(ENGINE->interfaceMutex);
++		auto unlockInterface = vstd::makeUnlockGuard(uiMutex());
+ 		threadNetwork.join();
+ 	}
+ }
+@@ -231,7 +232,7 @@ void CServerHandler::connectToServer(const std::string & addr, const ui16 port)
+ void CServerHandler::onConnectionFailed(const std::string & errorMessage)
+ {
+ 	assert(getState() == EClientState::CONNECTING);
+-	std::scoped_lock interfaceLock(ENGINE->interfaceMutex);
++	std::scoped_lock interfaceLock(uiMutex());
+ 
+ 	if (isServerLocal())
+ 	{
+@@ -249,14 +250,14 @@ void CServerHandler::onConnectionFailed(const std::string & errorMessage)
+ 
+ void CServerHandler::onTimer()
+ {
+-	std::scoped_lock interfaceLock(ENGINE->interfaceMutex);
++	std::scoped_lock interfaceLock(uiMutex());
+ 
+ 	if(getState() == EClientState::CONNECTION_CANCELLED)
+ 	{
+ 		logNetwork->info("Connection aborted by player!");
+ 		serverRunner->wait();
+ 		serverRunner.reset();
+-		if (ENGINE->windows().topWindow<CSimpleJoinScreen>() != nullptr)
++		if (ENGINE && ENGINE->windows().topWindow<CSimpleJoinScreen>() != nullptr)
+ 			ENGINE->windows().popWindows(1);
+ 		return;
+ 	}
+@@ -269,7 +270,7 @@ void CServerHandler::onConnectionEstablished(const NetworkConnectionPtr & netCon
+ {
+ 	assert(getState() == EClientState::CONNECTING);
+ 
+-	std::scoped_lock interfaceLock(ENGINE->interfaceMutex);
++	std::scoped_lock interfaceLock(uiMutex());
+ 
+ 	networkConnection = netConnection;
+ 
+@@ -672,7 +673,8 @@ void CServerHandler::startGameplay(std::shared_ptr<CGameState> gameState)
+ 		throw std::runtime_error("Invalid mode");
+ 	}
+ 
+-	ENGINE->discord().setPlayingStatus(si, &gameState->getMap(), howManyPlayerInterfaces());
++	if(ENGINE)
++		ENGINE->discord().setPlayingStatus(si, &gameState->getMap(), howManyPlayerInterfaces());
+ 
+ 	// After everything initialized we can accept CPackToClient netpacks
+ 	setState(EClientState::GAMEPLAY);
+@@ -718,7 +720,8 @@ void CServerHandler::endGameplay()
+ 		GAME->mainmenu()->makeActiveInterface();
+ 	}
+ 
+-	ENGINE->discord().setStatus("", "", {0, 0});
++	if(ENGINE)
++		ENGINE->discord().setStatus("", "", {0, 0});
+ }
+ 
+ std::optional<std::string> CServerHandler::canQuickLoadGame(const std::string & path) const
+@@ -834,6 +837,12 @@ void CServerHandler::startCampaignScenario(HighScoreParameter param, std::shared
+ 
+ void CServerHandler::showServerError(const std::string & txt) const
+ {
++	if(!ENGINE)
++	{
++		logNetwork->error("%s", txt);
++		return;
++	}
++
+ 	if(auto w = ENGINE->windows().topWindow<CLoadingScreen>())
+ 		ENGINE->windows().popWindow(w);
+ 	
+@@ -946,7 +955,7 @@ public:
+ 
+ void CServerHandler::onPacketReceived(const std::shared_ptr<INetworkConnection> &, const std::vector<std::byte> & message)
+ {
+-	std::scoped_lock interfaceLock(ENGINE->interfaceMutex);
++	std::scoped_lock interfaceLock(uiMutex());
+ 
+ 	if(getState() == EClientState::DISCONNECTING)
+ 		return;
+@@ -958,7 +967,7 @@ void CServerHandler::onPacketReceived(const std::shared_ptr<INetworkConnection>
+ 
+ void CServerHandler::onDisconnected(const std::shared_ptr<INetworkConnection> & connection, const std::string & errorMessage)
+ {
+-	std::scoped_lock interfaceLock(ENGINE->interfaceMutex);
++	std::scoped_lock interfaceLock(uiMutex());
+ 
+ 	if (connection != networkConnection)
+ 	{
+diff --git a/client/Client.cpp b/client/Client.cpp
+index adad66c..c5b12fa 100644
+--- a/client/Client.cpp
++++ b/client/Client.cpp
+@@ -18,6 +18,7 @@
+ #include "adventureMap/AdventureMapInterface.h"
+ #include "battle/BattleInterface.h"
+ #include "GameEngine.h"
++#include "InterfaceMutex.h"
+ #include "GameInstance.h"
+ #include "gui/WindowHandler.h"
+ #include "mapView/mapHandler.h"
+@@ -208,11 +209,8 @@ void CClient::initMapHandler()
+ 	// TODO: CMapHandler initialization can probably go somewhere else
+ 	// It's can't be before initialization of interfaces
+ 	// During loading CPlayerInterface from serialized state it's depend on MH
+-	if(!settings["session"]["headless"].Bool())
+-	{
+-		GAME->setMapInstance(std::make_unique<CMapHandler>(&gameState().getMap()));
+-		logNetwork->trace("Creating mapHandler: %d ms", GAME->server().th->getDiff());
+-	}
++	GAME->setMapInstance(std::make_unique<CMapHandler>(&gameState().getMap()));
++	logNetwork->trace("Creating mapHandler: %d ms", GAME->server().th->getDiff());
+ }
+ 
+ void CClient::initPlayerEnvironments()
+@@ -251,9 +249,13 @@ void CClient::initPlayerEnvironments()
+ 
+ void CClient::initPlayerInterfaces()
+ {
++	const auto & seatAIs = settings["session"]["ai"].Vector();
++	size_t nextSeat = 0;
++
+ 	for(const auto & playerInfo : gameState().getStartInfo()->playerInfos)
+ 	{
+ 		PlayerColor color = playerInfo.first;
++		const size_t seat = nextSeat++;
+ 		if(!vstd::contains(GAME->server().getAllClientPlayers(GAME->server().logicConnection->connectionID), color))
+ 			continue;
+ 
+@@ -268,6 +270,8 @@ void CClient::initPlayerInterfaces()
+ 						alliedToHuman = true;
+ 
+ 				auto AiToGive = aiNameForPlayer(playerInfo.second, false, alliedToHuman);
++				if(seat < seatAIs.size() && !seatAIs[seat].String().empty())
++					AiToGive = seatAIs[seat].String();
+ 				logNetwork->info("Player %s will be lead by %s", color.toString(), AiToGive);
+ 				installNewPlayerInterface(CDynLibHandler::getNewAI(AiToGive), color);
+ 			}
+@@ -498,7 +502,7 @@ void CClient::startPlayerBattleAction(const BattleID & battleID, PlayerColor col
+ 	if (!battleint->human)
+ 	{
+ 		// we want to avoid locking gamestate and causing UI to freeze while AI is making turn
+-		auto unlockInterface = vstd::makeUnlockGuard(ENGINE->interfaceMutex);
++		auto unlockInterface = vstd::makeUnlockGuard(uiMutex());
+ 		battleint->activeStack(battleID, gameState().getBattle(battleID)->battleGetStackByID(gameState().getBattle(battleID)->activeStack, false));
+ 	}
+ 	else
+@@ -518,7 +522,8 @@ void CClient::reinitScripting()
+ void CClient::removeGUI() const
+ {
+ 	// CClient::endGame
+-	ENGINE->windows().clear();
++	if(ENGINE)
++		ENGINE->windows().clear();
+ 	adventureInt.reset();
+ 	logGlobal->info("Removed GUI.");
+ 
+diff --git a/client/InterfaceMutex.h b/client/InterfaceMutex.h
+new file mode 100644
+index 0000000..afa7dc4
+--- /dev/null
++++ b/client/InterfaceMutex.h
+@@ -0,0 +1,9 @@
++#pragma once
++
++#include "GameEngine.h"
++
++inline std::mutex & uiMutex()
++{
++	static std::mutex headless;
++	return ENGINE ? ENGINE->interfaceMutex : headless;
++}
+diff --git a/client/NetPacksClient.cpp b/client/NetPacksClient.cpp
+index 295572d..5ddc3da 100644
+--- a/client/NetPacksClient.cpp
++++ b/client/NetPacksClient.cpp
+@@ -186,6 +186,9 @@ void ApplyClientNetPackVisitor::visitSetMovePoints(SetMovePoints & pack)
+ 
+ void ApplyClientNetPackVisitor::visitSetResearchedSpells(SetResearchedSpells & pack)
+ {
++	if(!ENGINE)
++		return;
++
+ 	for(const auto & win : ENGINE->windows().findWindows<CMageGuildScreen>())
+ 		win->updateSpells(pack.tid);
+ }
+@@ -404,7 +407,7 @@ void ApplyClientNetPackVisitor::visitPlayerEndsGame(PlayerEndsGame & pack)
+ 	if(lastHumanEndsGame || localHumanWinsGame || pack.silentEnd)
+ 	{
+ 		assert(adventureInt);
+-		if(adventureInt)
++		if(adventureInt && ENGINE)
+ 		{
+ 			ENGINE->windows().popWindows(ENGINE->windows().count());
+ 			adventureInt.reset();
+@@ -420,7 +423,7 @@ void ApplyClientNetPackVisitor::visitPlayerEndsGame(PlayerEndsGame & pack)
+ 	}
+ 
+ 	// In auto testing pack.mode we always close client if red pack.player won or lose
+-	if(!settings["session"]["testmap"].isNull() && pack.player == PlayerColor(0))
++	if(!settings["session"]["testmap"].isNull() && pack.player == PlayerColor(0) && settings["session"]["arenaDays"].Integer() <= 0)
+ 	{
+ 		logAi->info("Red player %s. Ending game.", pack.victoryLossCheckResult.victory() ? "won" : "lost");
+ 
+diff --git a/client/NetPacksLobbyClient.cpp b/client/NetPacksLobbyClient.cpp
+index f34f40f..8704dbd 100644
+--- a/client/NetPacksLobbyClient.cpp
++++ b/client/NetPacksLobbyClient.cpp
+@@ -109,6 +109,9 @@ void ApplyOnLobbyScreenNetPackVisitor::visitLobbyClientConnected(LobbyClientConn
+ 
+ void ApplyOnLobbyScreenNetPackVisitor::visitLobbyClientDisconnected(LobbyClientDisconnected & pack)
+ {
++	if(!ENGINE)
++		return;
++
+ 	if(pack.clientId == handler.logicConnection->connectionID)
+ 	{
+ 		if(auto w = ENGINE->windows().topWindow<CLoadingScreen>())
+diff --git a/clientapp/EntryPoint.cpp b/clientapp/EntryPoint.cpp
+index 6adc6de..a6b4878 100644
+--- a/clientapp/EntryPoint.cpp
++++ b/clientapp/EntryPoint.cpp
+@@ -159,7 +159,9 @@ int main(int argc, char * argv[])
+ 		("nointro,i", "skips intro movies")
+ 		("donotstartserver,d","do not attempt to start server and just connect to it instead server")
+ 		("serverport", po::value<si64>(), "override port specified in config file")
+-		("savefrequency", po::value<si64>(), "limit auto save creation to each N days");
++		("savefrequency", po::value<si64>(), "limit auto save creation to each N days")
++		("arena-days", po::value<si64>(), "end the game after N days and write the statistics")
++		("arena-out", po::value<std::string>(), "file the arena statistics are written to");
+ 
+ 	if(argc > 1)
+ 	{
+@@ -351,6 +353,14 @@ int main(int argc, char * argv[])
+ 		session["autoSkip"].Bool()  = vm.count("autoSkip");
+ 		session["oneGoodAI"].Bool() = vm.count("oneGoodAI");
+ 		session["aiSolo"].Bool() = false;
++
++		if(vm.count("ai"))
++			for(const auto & aiName : vm["ai"].as<std::vector<std::string>>())
++				session["ai"].Vector().emplace_back(aiName);
++		if(vm.count("arena-days"))
++			session["arenaDays"].Integer() = vm["arena-days"].as<si64>();
++		if(vm.count("arena-out"))
++			session["arenaOut"].String() = vm["arena-out"].as<std::string>();
+ 	
+ 		if(vm.count("testmap"))
+ 		{
+diff --git a/server/CGameHandler.cpp b/server/CGameHandler.cpp
+index ca0afc7..d331427 100644
+--- a/server/CGameHandler.cpp
++++ b/server/CGameHandler.cpp
+@@ -676,6 +676,22 @@ void CGameHandler::onAdvInterfaceReady(PlayerColor player)
+ 	top->onExposure(top);
+ }
+ 
++[[noreturn]] static void finishArena(const StatisticDataSet & statistics, const std::string & reason)
++{
++	const std::string arenaOut = settings["session"]["arenaOut"].String();
++	if(arenaOut.empty())
++	{
++		statistics.writeCsv();
++	}
++	else
++	{
++		std::ofstream file(arenaOut);
++		file << statistics.toCsv(";");
++	}
++	logGlobal->info("Arena: %s, statistics written", reason);
++	std::_Exit(0);
++}
++
+ void CGameHandler::addStatistics(StatisticDataSet &stat) const
+ {
+ 	for (const auto & elem : gameState().players)
+@@ -716,6 +732,10 @@ void CGameHandler::onNewTurn()
+ 	else
+ 	{
+ 		addStatistics(*statistics); // write at end of turn
++
++		const si64 arenaDays = settings["session"]["arenaDays"].Integer();
++		if(arenaDays > 0 && gameState().day >= arenaDays)
++			finishArena(*statistics, "day limit reached");
+ 	}
+ 
+ 	const auto & currentDaySelector = [day = gameState().day+1](const Bonus * bonus)
+@@ -3725,6 +3745,9 @@ void CGameHandler::checkVictoryLossConditionsForPlayer(PlayerColor player)
+ 			{
+ 				gameServer().setState(EServerState::SHUTDOWN);
+ 			}
++
++			if(settings["session"]["arenaDays"].Integer() > 0)
++				finishArena(peg.statistic, "a player won");
+ 		}
+ 		else
+ 		{
+-- 
+2.43.0
+

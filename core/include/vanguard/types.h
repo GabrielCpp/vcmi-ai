@@ -1,0 +1,171 @@
+#pragma once
+
+#include <array>
+#include <compare>
+#include <cstdint>
+#include <vector>
+
+namespace vanguard
+{
+
+struct Tile
+{
+	int x = 0;
+	int y = 0;
+	int z = 0;
+
+	friend auto operator<=>(const Tile &, const Tile &) = default;
+};
+
+using ObjectId = int;
+inline constexpr ObjectId NoObject = -1;
+
+enum class Res
+{
+	Wood,
+	Mercury,
+	Ore,
+	Sulfur,
+	Crystal,
+	Gems,
+	Gold
+};
+
+inline constexpr int ResCount = 7;
+
+struct Resources
+{
+	std::array<int64_t, ResCount> amount{};
+
+	int64_t & operator[](Res r) { return amount[static_cast<int>(r)]; }
+	int64_t operator[](Res r) const { return amount[static_cast<int>(r)]; }
+
+	bool covers(const Resources & cost) const
+	{
+		for(int i = 0; i < ResCount; ++i)
+			if(amount[i] < cost.amount[i])
+				return false;
+		return true;
+	}
+
+	Resources & operator+=(const Resources & other)
+	{
+		for(int i = 0; i < ResCount; ++i)
+			amount[i] += other.amount[i];
+		return *this;
+	}
+
+	Resources & operator-=(const Resources & other)
+	{
+		for(int i = 0; i < ResCount; ++i)
+			amount[i] -= other.amount[i];
+		return *this;
+	}
+
+	friend bool operator==(const Resources &, const Resources &) = default;
+};
+
+enum class Ground
+{
+	Unseen,
+	Blocked,
+	Open
+};
+
+struct TileView
+{
+	Ground ground = Ground::Unseen;
+	ObjectId guard = NoObject;
+};
+
+enum class Owner
+{
+	None,
+	Us,
+	Other
+};
+
+enum class PrizeKind
+{
+	Pile,
+	Mine,
+	Treasure,
+	Artifact,
+	Boost,
+	Town
+};
+
+struct Prize
+{
+	ObjectId id = NoObject;
+	Tile tile;
+	PrizeKind kind = PrizeKind::Pile;
+	Owner owner = Owner::None;
+	Resources once;
+	Resources daily;
+	int64_t ownGuard = 0;
+};
+
+struct Guard
+{
+	ObjectId id = NoObject;
+	Tile tile;
+	int64_t strength = 0;
+};
+
+struct Hero
+{
+	ObjectId id = NoObject;
+	Tile tile;
+	int64_t strength = 0;
+	int movePoints = 0;
+};
+
+enum class BuildKind
+{
+	Income,
+	Dwelling,
+	Fort,
+	Other
+};
+
+struct BuildOption
+{
+	int id = 0;
+	BuildKind kind = BuildKind::Other;
+	Resources cost;
+	int64_t dailyGold = 0;
+	int level = 0;
+	int64_t opensDailyGold = 0;
+	int opensLevel = -1;
+};
+
+struct RecruitOption
+{
+	int level = 0;
+	int available = 0;
+	Resources unitCost;
+	int64_t unitStrength = 0;
+};
+
+struct Town
+{
+	ObjectId id = NoObject;
+	Tile tile;
+	int64_t garrisonStrength = 0;
+	bool canBuildToday = false;
+	bool canHire = false;
+	Resources hireCost;
+	std::vector<BuildOption> builds;
+	std::vector<RecruitOption> recruits;
+};
+
+enum class MoveResult
+{
+	Arrived,
+	OnTheWay,
+	Stuck,
+	HeroLost
+};
+
+}

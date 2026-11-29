@@ -1,0 +1,365 @@
+# An adventure AI that needs no boost
+
+Disclosure. Before this note I read VCMI's `docs/developers/AI.md` and the AI interface
+headers. I also read a week of the stock AI's turn log. The design decisions they carry are
+listed in section 1b as claims. Each part and concept below passed the test "would I have
+named this without having seen that AI".
+
+## 1. Problem
+
+A player who wants a harder computer opponent on the adventure map has one choice today.
+They turn on a mod that hands the computer resources, experience and cheats. On a generated
+180 map the stock opponents sat at home for eight weeks. Each held 2 of 26 towns and no gold
+mine, with the guards on their own exits still alive.
+
+Done, as that player sees it: an opponent that plays with the same rules, the same starting
+resources and the same view of the map as they do, and still spreads over the map and comes
+for them. Measured: over a series of AI-only games with seats swapped, our AI with no
+advantage wins more games than the stock AI running Boost AI. The first observable step is
+smaller. By the end of week 4 our AI has opened an exit of its home on every arena map: it has won a
+fight against a guard and seen more of the map than the stock AI did from the same seat
+(revised, R1). At weeks 4 and 8 it holds more towns and mines than the stock AI did from
+that seat.
+
+Out of scope:
+
+- Battle play. Our AI hands battles to an existing battle AI.
+- Water travel, the underground and adventure-map spells, until the land game is won.
+- Team play with allies.
+- Delivery through the mod list, and the proposal to VCMI upstream.
+- Campaigns and scripted maps.
+
+## 1b. Claims
+
+From VCMI's `docs/developers/AI.md` and the stock AI's log.
+
+1. The AI is one root object the game calls back, and it runs its turn on a thread of its own.
+2. A turn is a loop of passes: refresh the state, gather and rank goals, run the best one.
+3. Map objects are grouped by the monster that blocks the way to them, and a blocker is
+   worth the objects seen behind it.
+4. Goals are ranked with fuzzy logic.
+5. Heroes split into one main army carrier and scouts.
+6. An adventure AI hands battles to a separate battle AI.
+
+## 2. Parts and concepts
+
+### Level 1: parts
+
+| Part | Owns | Never knows | Hands to |
+|---|---|---|---|
+| Sight | What this player knows of the map now | What the kingdom wants | Judgement, Intent |
+| Judgement | What a fight, a building or a day is worth | Which hero goes where | Intent |
+| Intent | What the kingdom tries to do in the coming days | How a command reaches the game | Hands |
+| Hands | Carrying one piece of intent out in the game | Why it was chosen | Sight (what changed) |
+| Arena | Fair games between AIs and their score | How any AI decides | The person reading the score |
+
+Flow. When the game gives the player its turn, Sight is brought up to date. Intent asks
+Judgement what each possible aim is worth and picks aims for the heroes and the gold. Hands
+carries out one step. The map has changed, so Sight is updated and Intent looks again. The
+turn ends when no aim left is worth a step. Outside its turn the game still asks the player
+questions: a level-up, a dialog, a retreat. Hands answers each one from the current intent.
+The Arena acts at other moments altogether. Before a game it seats the AIs. At each week's
+end it reads the score. After a series it gives the verdict.
+
+In plain words: one part looks, one part weighs, one part decides, one part acts, and a
+referee keeps score. Two different code bases could fit that.
+
+### Level 2: concepts
+
+**Sight**
+
+| Concept | Owns | Never knows |
+|---|---|---|
+| Territory | One stretch of land a hero can cross without a fight | What lies in another territory |
+| Gate | One thing that stands between two territories: a guard, a garrison, a locked border | Whether we can beat it |
+| Frontier | The edge where seen land meets unseen land | What the unseen land holds |
+| Prize | One thing worth a visit, with its kind, its owner and its place | What it is worth to us |
+| Journey | The days one hero needs to reach one place | Why the hero would go |
+| Threat | One enemy army with the places of ours it can reach, and when | How we answer it |
+
+**Judgement**
+
+| Concept | Owns | Never knows |
+|---|---|---|
+| Forecast | The outcome of one army meeting another: who wins, at what loss | Why the fight is wanted |
+| Muster | The army the kingdom can put on one hero by a given day | Where that hero goes |
+| Yield | What a prize, a building or an opened gate pays, in gold a day | Who collects it |
+| Purse | The gold and resources free to spend, after what is promised | What they buy |
+
+**Intent**
+
+| Concept | Owns | Never knows |
+|---|---|---|
+| Aim | One thing to achieve, with its price in hero-days and losses | The other aims |
+| Ranking | The order of aims by what they pay over the days left to count | How an aim is carried out |
+| Posting | Which hero carries which aim | The orders it becomes |
+| Outlay | What the purse buys at each moment it can buy (revised, R6) | The map |
+
+**Hands**
+
+| Concept | Owns | Never knows |
+|---|---|---|
+| Errand | The chain of orders one hero follows for one aim | The aim's worth |
+| Order | One command to the game with the result it expects | The errand it serves |
+| Answer | The reply to one question the game asks | Other questions |
+| Turn | The loop from "your turn" to "end turn", on a thread of its own, with its time budget (revised, R2) | What is decided inside |
+
+**Arena**
+
+| Concept | Owns | Never knows |
+|---|---|---|
+| Match | One game: a map, who sits where, a day limit | The other matches |
+| Scoreboard | Each seat's towns, mines, share of the map seen, fights won against guards and army at each week's end (revised, R1) | Which AI sat there |
+| Series | The matches that give every AI every seat | How a match runs |
+| Verdict | Which AI won the series, and by how much | The moves played |
+
+A Territory, a Gate and a Prize are shared value types. Sight builds them. Every other part
+reads them.
+
+## 3. Invariants
+
+| Rule | Owner |
+|---|---|
+| The AI reads the game only through the view the game gives its seat (revised, R3). | Sight |
+| No command is sent from inside a call the game makes to the AI (added, R2). | Turn |
+| Every question the game asks gets an answer. | Answer |
+| A turn ends inside its time budget, whatever happened in it. | Turn |
+| No hero starts a fight the forecast says it loses. | Ranking |
+| The same gold is never promised twice. | Purse |
+| A kingdom under its hero cap hires before it buys anything else (added, R7, revised, R11). | Outlay |
+| Troops are paid for only when a hero stands in the town to take them (added, R6). | Outlay |
+| The same game state and seed give the same decisions. | Ranking |
+| Each AI sits in each seat the same number of times in a series. | Series |
+| A match gives no AI resources, sight or bonuses the others lack, unless the match names it as the handicap under test. | Match |
+
+## 4. Forces and patterns
+
+Forces:
+
+- F1. The game behind the AI changes with every VCMI version, and a full game takes minutes.
+  The decisions must be tested in seconds without a game.
+- F2. The map changes after every step. Fog lifts, a guard dies, an enemy moves.
+- F3. The kinds of aim grow: collect, open a gate, take a town, explore, defend, gather.
+- F4. The way to forecast a fight will improve, from a strength ratio to a played-out battle.
+- F5. An army's power grows faster than its size, so armies concentrate.
+- F6. Aims of different kinds compete for the same hero-days and the same gold.
+- F7. The AI under test changes from match to match.
+- F8. A turn must stay short. The stock AI takes 1 to 18 seconds.
+
+Between parts:
+
+- Ports and adapters, from F1. Sight and Hands are the two places that touch the game. The
+  rest depends on a narrow `Game` role that states only what they ask. One variant speaks to
+  VCMI. One is a scripted map for tests.
+- Look, decide, act one step, look again, from F2. Intent never plans past the next step of
+  each hero, because the step may change what is known.
+
+Inside parts:
+
+- Aim is a role with one variant per kind of aim, from F3. Ranking sees only the role.
+  The assembly of the AI lists the variants.
+- Forecast is a role, from F4. The first variant compares strengths. A later one plays the
+  battle out.
+- Yield uses one unit for everything, gold a day over a counted horizon, from F6. A plain
+  function. Fuzzy sets answer no force here.
+- Journey and Territory are computed once per look and kept until the next look, from F8.
+- The Arena names a contestant by its library name and settings, from F7. A plain value.
+- Everything else is a plain value type or a plain function.
+
+Rules the plain functions follow (added, R4 to R9):
+
+- Ranking orders aims by gold a day: worth less losses, over the days the aim takes. Days
+  are fractions of a day, with a floor of one tile of walking, so two prizes in reach on
+  the same day still rank by distance (R4).
+- Yield prices a prize we own at nothing. It prices unseen land at a floor per tile. An
+  aim to explore pays one tile of walking for each tile it reveals. The loot lying beside
+  a guard counts toward beating that guard (R5).
+- Outlay spends each day's gold on buildings and heroes only. It buys troops at the moment
+  a hero arrives to fetch them. Gold spent on troops that stay in town buys nothing, from
+  F5 (R6).
+- An aim to gather is worth the strength gained, plus what lies behind every gate the hero
+  loses to alone and beats with the muster. Only the kingdom's strongest hero gathers,
+  from F5 (R6).
+- Outlay hires heroes up to two plus two per town. A kingdom under that cap hires before
+  it builds (R7, R11).
+- Outlay picks the income building that pays back inside the horizon, or the building that
+  stands between the town and one. When the purse cannot pay for it yet, Purse holds the
+  gold for it, and troops are bought from the rest. A building that stands between the
+  town and a dwelling counts as the dwelling it leads to (R8).
+- Forecast's first variant asks for one and a half times the enemy's strength. It reads
+  the loss from Lanchester's square law: the share lost is one less the root of one less
+  the squared ratio of strengths (R9).
+- Sight reads an enemy stack's strength as its count times the larger of the game's two
+  creature values, the one the AI is given and the one battles use (R10).
+
+Claims:
+
+1. Kept as a domain fact. The game owns when it calls. The thread is an open lookup.
+2. Re-derived from F2, with one change: a pass ends after one step per hero.
+3. Rejected. A gate's worth is what lies behind it, seen or not. Yield prices the unseen
+   land behind a gate from the land already seen. A gate that hides everything behind it is
+   the usual case on a map where every home is closed, and it is worth the most.
+4. Rejected. No force asks for it. F6 asks for one unit.
+5. Re-derived from F5 as a result of Ranking and Muster. It is no fixed role on a hero.
+6. Kept. Battles are out of scope.
+
+SOLID check. Each Owns reads without "and". A new kind of aim adds one variant and one line
+in the assembly. Each aim variant is a kind of Aim only. The `Game` role lists only what
+Sight and Hands call. Ranking never names an aim variant.
+
+Open lookups:
+
+- L1. From where does VCMI load an AI library, and can two computer players in one game run
+  different adventure AIs? The Arena's Match waits on it.
+- L2. Does VCMI already record each player's towns, mines and army per day? The Scoreboard
+  waits on it.
+- L3. Can a game run with no window and stop at a day limit? The Match waits on it.
+- L4. Which thread calls the AI, and may the AI command the game from inside a callback?
+  The Turn waits on it.
+- L5. Does VCMI's pathfinder give days-to-reach for a hero and name the guard on the way?
+  Journey, Territory and Gate wait on it.
+
+## 5. Mapping onto the existing system
+
+The existing system is VCMI 1.7.5 with its AI interface, and an empty `vcmi-ai` repository.
+
+Revision log:
+
+- R1. Section 1 done-statement and section 2 Scoreboard. VCMI records per player per day
+  the towns, mines, army strength, share of the map explored and fights won against
+  neutrals. It records no "exit opened". An opened exit is now read as one fight won against
+  a guard plus a larger explored share.
+- R2. Section 2 Turn and section 3. The game calls the AI on the thread that applies game
+  changes. A command that waits for its result from inside such a call waits on itself. The
+  turn therefore runs on its own thread, and every answer is sent from that thread.
+- R3. Section 3. The game gives an AI seat the exact size of a neutral army. A human sees a
+  word such as "pack". The rule of fairness is now the seat's own view of the game, the same
+  one the stock AI has (A3).
+
+- R4. Section 4 rules. Whole days ranked every prize in a day's reach the same, and the
+  hero zigzagged. Days are now fractions with a one-tile floor.
+- R5. Section 4 rules. The hero walked back to mines it already held and spent days
+  lifting single tiles of fog. Owned prizes are worth nothing, and exploring pays per tile.
+  A guard whose only reward was the pile beside it was never fought, so that pile counts.
+- R6. Section 2 Outlay, section 3 and section 4 rules. In a 14-day match the kingdom spent
+  all its gold on troops that stayed in town. Its hero's army never grew. Troops are now
+  bought on pickup, and a gather is worth the gates it opens.
+- R7. Section 3 and section 4 rules. The only hero died on day 12 and the seat sat idle to
+  the end. Outlay now hires, and hires first when no hero is left.
+- R8. Section 4 rules. Income stayed at the starting level because the game lists a
+  building only once its requirements stand. Outlay now sees the requirement chain and
+  saves for the income building.
+- R9. Section 4 rules. Fights won at a strength ratio of 0.70 cost about a fifth of the
+  army, and battle outcomes vary between runs. The margin went from 1.3 to 1.5.
+- R10. Section 4 rules. A hero with 2,815 strength lost to a guard listed at 323. The guard
+  was a creature from an installed mod whose AI value is a typo, 17 where its battle value
+  is 135. Of 57 mod creatures it is the only one out of line. Sight now takes the larger
+  of the two values for every stack it does not own.
+- R11. Section 3 and section 4 rules. Against the stock AI the kingdom held two heroes for
+  ten days because buildings took the gold first. The stock AI fields four to six. The cap
+  is now two plus two per town, and hiring comes before building while under it.
+
+Lookups resolved:
+
+- L1. VCMI loads an AI only from its own `AI` library folder. A mod cannot carry one. The
+  `--ai` option is declared and never read (`clientapp/EntryPoint.cpp:155`). The arena patch
+  wires it to seats, so two AIs can share a game.
+- L2. Yes. The server keeps one record per player per day and can write them as CSV
+  (`lib/gameState/GameStatistics.cpp`). Only a chat command triggered the write.
+- L3. A game runs with no window. It never stops: nothing sets the flag the headless loop
+  waits on (`clientapp/EntryPoint.cpp:394`). The arena patch ends the process at a day limit
+  or at the first win and writes the CSV.
+- L4. See R2. The stock AI does the same (`AI/Nullkiller2/AIGateway.cpp:524-540`).
+- L5. The game's pathfinder gives, per hero and tile, the days to reach it. A path ends on
+  the guard's tile, marked as a battle. Land behind the guard is not reached through it
+  (`lib/pathfinder/PathfindingRules.cpp:300-310`).
+
+Parts:
+
+| Part | Verdict | Where |
+|---|---|---|
+| Sight | New. The game's view arrives through one adapter | `core/sight`, `plugin/` |
+| Judgement | New | `core/judgement` |
+| Intent | New | `core/intent` |
+| Hands | New. The game's commands leave through the same adapter | `core/hands`, `plugin/` |
+| Arena | Reshape. VCMI has the game, the seats and the daily records. It lacks the day limit, the seat choice and the series | patch on VCMI branch `arena`, `arena/` |
+
+Concepts:
+
+| Concept | Verdict | Note |
+|---|---|---|
+| Territory, Gate, Frontier | New | Built by a flood over the seen tiles. The game gives each tile's state and its guard |
+| Prize | New | From the game's list of visible objects |
+| Journey | Exists | The game's pathfinder. The test variant counts steps |
+| Threat | New | Later slice |
+| Forecast | Exists as a formula | The stock AI compares hero strength times army strength with the guard's strength. It is the first variant |
+| Muster, Yield, Purse | New | |
+| Aim, Ranking, Posting, Outlay | New | |
+| Errand, Order, Answer, Turn | New | The stock AI's query pattern is the domain fact behind R2 |
+| Match | Reshape | VCMI's test-map start plus the patch |
+| Scoreboard | Exists | VCMI's daily records |
+| Series, Verdict | New | A script over matches |
+
+What the existing system has that the design lacks:
+
+- A battle AI. Out of scope by decision.
+- Hero levelling choices, artifacts, spells, markets. Each is an Answer or a later kind of
+  Aim. None is a missing concept.
+- The stock AI's danger cache and its tile-by-tile path store. Waste here, by F8's pattern.
+
+Claims against the existing system: the stock AI follows claims 1 to 6. The design follows
+1, 2 as revised and 6, and rejects 3 and 4.
+
+## 5b. What must not move
+
+| Receiver | Gets today | Enforced by | Before | Holds when |
+|---|---|---|---|---|
+| The player's installed game, saves and settings | Untouched files | The arena mounts them read-only | No write | No write |
+| A stock AI in the patched build | Plays as in 1.7.5 | Nothing | Slice 0 measures its scoreboard | The patch acts only when an arena option is given |
+| The person waiting on a turn | A stock turn takes 1 to 18 seconds | The Turn's budget | 1 to 18 s | Our turn stays under 18 s |
+| The machine's other work | Cores and memory | Nothing | Slice 0 measures a match's time and memory | One match at a time, under 4 GB |
+
+The second row is kept on purpose: the patch reads only its own options.
+
+## 6. Slices
+
+- S0. Referee. Two stock AIs play to day 28 with no window, and the scoreboard prints.
+  Touches Match and Scoreboard. Done when a match on the generated 180 map and on one
+  corpus map each print weekly rows per seat, and the match's time and memory are known.
+- S1. Seat. Our AI sits in a seat, ends each turn and answers every question. Touches Turn
+  and Answer. Done when a 28-day match with our AI in one seat ends with no hang.
+- S2. Collect. A hero walks to the free prizes of its home land. Touches Territory, Prize,
+  Journey, Yield, Ranking, Posting, Errand and Order. Done when our seat's resources and
+  mines at week 2 exceed the same seat under the empty AI, and the core's tests pass with
+  no game.
+- S3. Open. The kingdom buys troops and buildings, and a hero fights the guards the forecast
+  says it beats. Touches Gate, Frontier, Forecast, Muster, Purse and Outlay. Done when by
+  week 4 our seat has won a fight against a guard and seen more of the map than the stock AI
+  from the same seat, on both maps.
+- S4. Spread. More heroes, town captures, exploration past the first gate.
+- S5. Verdict. A series with seats swapped against the stock AI, then against the stock AI
+  with Boost AI.
+- S6. Defend. Threat and the answer to it.
+
+Each done-when also re-reads the rows of 5b: the mounts stay read-only, the longest turn of
+our AI stays under 18 seconds, and the match stays under 4 GB.
+
+## 7. Assumptions
+
+- A1. Boost AI's advantage can be given to some seats only. Decided: S5 plans a mixed match.
+  Basis: none. VCMI has a per-player handicap, and the mod edits the difficulty table for
+  every AI. If wrong: Verdict compares two matches against the same third opponent.
+- A2. A 56-day match on a 180 map ends within half an hour. Decided: one match at a time.
+  Basis: none until S0. If wrong: Series uses smaller maps or fewer days.
+- A3. The seat's view of the game is the rule of fairness. Decided: R3. Basis: the stock AI
+  has the same view. If wrong: Forecast must work from the size words a human sees.
+- A4. The stock battle AI wins the fights a strength comparison says it wins. Decided:
+  Forecast's first variant. Basis: the stock AI uses the same comparison. If wrong: the
+  played-out variant moves forward from F4.
+- A5. A day-limited score stands in for a win. Decided: Scoreboard and Verdict before S5 use
+  weekly rows. Basis: the eight-week reading that started this work. If wrong: S5 plays to
+  the end.
+- A6. The game is not repeatable from a seed in an arena match. Decided: Series averages
+  over maps and seats. Basis: none. If wrong: one match per pairing is enough.
+- A7. The build made from source does not crash at headless start as the installed one
+  did. Basis: none until S0. If wrong: S0 debugs the crash first.

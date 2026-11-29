@@ -1,0 +1,35 @@
+cmake_minimum_required(VERSION 3.16)
+
+set(VANGUARD_TOP_LEVEL OFF)
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+	set(VANGUARD_TOP_LEVEL ON)
+	project(vanguard_core LANGUAGES CXX)
+endif()
+
+add_library(vanguard_core STATIC
+	src/sight.cpp
+	src/judgement.cpp
+	src/intent.cpp
+	src/kingdom.cpp
+)
+target_include_directories(vanguard_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_compile_features(vanguard_core PUBLIC cxx_std_20)
+set_target_properties(vanguard_core PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_EXTENSIONS OFF)
+target_compile_options(vanguard_core PRIVATE -Wall -Wextra -Werror)
+
+if(VANGUARD_TOP_LEVEL)
+	set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
+	add_subdirectory(${GTEST_DIR} gtest EXCLUDE_FROM_ALL)
+	add_executable(vanguard_core_tests
+		tests/scripted_game.cpp
+		tests/test_sight.cpp
+		tests/test_judgement.cpp
+		tests/test_intent.cpp
+		tests/test_kingdom.cpp
+	)
+	target_link_libraries(vanguard_core_tests PRIVATE vanguard_core gtest gtest_main)
+	target_include_directories(vanguard_core_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+	target_compile_options(vanguard_core_tests PRIVATE -Wall -Wextra -Werror)
+	enable_testing()
+	add_test(NAME vanguard_core_tests COMMAND vanguard_core_tests)
+endif()

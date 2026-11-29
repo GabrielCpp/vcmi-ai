@@ -1,0 +1,106 @@
+#pragma once
+
+#include "vanguard/game.h"
+
+#include <map>
+#include <string>
+#include <vector>
+
+namespace vanguard
+{
+
+struct ScriptedOptions
+{
+	int64_t heroStrength = 1000;
+	int tilesPerDay = 8;
+	int sight = 3;
+	Resources purse;
+	int64_t garrison = 0;
+	std::vector<BuildOption> builds;
+	std::vector<RecruitOption> recruits;
+	bool canHire = false;
+	Resources hireCost;
+	int64_t hiredStrength = 200;
+};
+
+struct Command
+{
+	enum class Kind
+	{
+		Move,
+		Build,
+		Recruit,
+		Garrison,
+		Hire
+	};
+
+	Kind kind = Kind::Move;
+	ObjectId subject = NoObject;
+	Tile tile;
+	int a = 0;
+	int b = 0;
+};
+
+class ScriptedGame : public Game
+{
+public:
+	ScriptedGame(const std::vector<std::string> & rows, const ScriptedOptions & options);
+
+	Tile mapSize() const override;
+	TileView tile(Tile at) const override;
+	int day() const override;
+	Resources purse() const override;
+	std::vector<Hero> heroes() const override;
+	std::vector<Town> towns() const override;
+	std::vector<Prize> prizes() const override;
+	std::vector<Guard> guards() const override;
+	std::optional<double> daysTo(ObjectId hero, Tile to) const override;
+
+	MoveResult moveToward(ObjectId hero, Tile to) override;
+	bool build(ObjectId town, int building) override;
+	int recruit(ObjectId town, int level, int count) override;
+	bool hire(ObjectId town) override;
+	bool takeGarrison(ObjectId hero, ObjectId town) override;
+
+	void endDay();
+
+	ObjectId idAt(Tile at) const;
+	int seenCount() const;
+	const std::vector<Command> & commands() const;
+	bool guardAlive(ObjectId guard) const;
+	int64_t strengthOf(ObjectId hero) const;
+	int64_t garrisonOf(ObjectId town) const;
+	bool heroAlive(ObjectId hero) const;
+
+private:
+	struct Route
+	{
+		std::vector<Tile> path;
+		int steps = 0;
+	};
+
+	bool canHireAt(const Town & town) const;
+	bool blocked(Tile at) const;
+	bool inside(Tile at) const;
+	bool seenAt(Tile at) const;
+	ObjectId guardWatching(Tile at) const;
+	void reveal(Tile center);
+	std::optional<Route> route(const Hero & hero, Tile to) const;
+	void visit(Tile at);
+
+	std::vector<std::string> terrain;
+	ScriptedOptions options;
+	std::vector<bool> seen;
+	std::vector<Hero> heroList;
+	std::vector<Town> townList;
+	std::vector<Prize> prizeList;
+	std::vector<Guard> guardList;
+	std::vector<Command> commandLog;
+	std::map<Tile, ObjectId> placed;
+	Resources purseNow;
+	Resources income;
+	ObjectId nextId = 0;
+	int today = 0;
+};
+
+}

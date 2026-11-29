@@ -1,0 +1,360 @@
+#include "StdInc.h"
+#include "VanguardAI.h"
+
+#include "VcmiGame.h"
+
+#include "lib/AsyncRunner.h"
+#include "lib/CConfigHandler.h"
+#include "lib/CPlayerState.h"
+#include "lib/UnlockGuard.h"
+#include "lib/battle/BattleAction.h"
+#include "lib/callback/CCallback.h"
+#include "lib/gameState/CGameState.h"
+#include "lib/mapObjects/CGHeroInstance.h"
+#include "lib/networkPacks/Component.h"
+#include "lib/networkPacks/PacksForClient.h"
+#include "lib/networkPacks/PacksForClientBattle.h"
+#include "lib/networkPacks/PacksForServer.h"
+#include "lib/serializer/CTypeList.h"
+
+#include "vanguard/kingdom.h"
+
+namespace
+{
+
+const char * name(vanguard::AimKind kind)
+{
+	switch(kind)
+	{
+	case vanguard::AimKind::Collect:
+		return "collect";
+	case vanguard::AimKind::Open:
+		return "open";
+	case vanguard::AimKind::Gather:
+		return "gather";
+	case vanguard::AimKind::Explore:
+		return "explore";
+	}
+	return "?";
+}
+
+const char * name(vanguard::MoveResult result)
+{
+	switch(result)
+	{
+	case vanguard::MoveResult::Arrived:
+		return "arrived";
+	case vanguard::MoveResult::OnTheWay:
+		return "on the way";
+	case vanguard::MoveResult::Stuck:
+		return "stuck";
+	case vanguard::MoveResult::HeroLost:
+		return "hero lost";
+	}
+	return "?";
+}
+
+}
+
+VanguardAI::VanguardAI()
+	: tasks(std::make_unique<AsyncRunner>())
+{
+}
+
+VanguardAI::~VanguardAI()
+{
+	finish();
+}
+
+std::string VanguardAI::getBattleAIName() const
+{
+	if(settings["ai"]["combatEnemyAI"].getType() == JsonNode::JsonType::DATA_STRING)
+		return settings["ai"]["combatEnemyAI"].String();
+	return "BattleAI";
+}
+
+void VanguardAI::initGameInterface(std::shared_ptr<Environment> environment, std::shared_ptr<CCallback> callback)
+{
+	env = environment;
+	cb = callback;
+	cbc = callback;
+	playerID = *cb->getPlayerID();
+	cb->waitTillRealize = true;
+}
+
+void VanguardAI::yourTurn(QueryID queryID)
+{
+	busy.queryOpened(queryID);
+	answerLater("yourTurn", queryID, 0);
+	busy.turnStarted();
+	tasks->run([this]()
+	{
+		takeTurn();
+	});
+}
+
+void VanguardAI::finish()
+{
+	busy.stop();
+	if(tasks)
+		tasks->wait();
+}
+
+void VanguardAI::takeTurn()
+{
+	try
+	{
+		busy.waitTillFree();
+	}
+	catch(const TurnStopped &)
+	{
+		return;
+	}
+
+	std::shared_lock gsLock(CGameState::mutex);
+	const int day = cb->getDate(Date::DAY);
+	try
+	{
+		VcmiGame game(*cb, playerID, busy, [this](ObjectInstanceID id)
+		{
+			std::lock_guard lock(visitedMx);
+			return visited.count(id) > 0;
+		});
+		vanguard::Kingdom kingdom = vanguard::makeKingdom();
+		const vanguard::TurnReport report = kingdom.takeTurn(game);
+
+		for(const vanguard::Event & event : report.events)
+		{
+			if(const auto * step = std::get_if<vanguard::Step>(&event))
+			{
+				logAi->info("Vanguard %s day %d: hero %d %s %d at %d,%d,%d worth %d in %.2f days: %s",
+					playerID.toString(), day, step->aim.hero, name(step->aim.kind), step->aim.target,
+					step->aim.tile.x, step->aim.tile.y, step->aim.tile.z,
+					static_cast<int>(step->aim.worth), step->aim.days, name(step->result));
+			}
+			else
+			{
+				const auto & spent = std::get<vanguard::Spent>(event);
+				if(const auto * build = std::get_if<vanguard::Build>(&spent.purchase))
+					logAi->info("Vanguard %s day %d: town %d builds %d: %d", playerID.toString(), day, build->town, build->building, spent.done);
+				else if(const auto * hire = std::get_if<vanguard::Hire>(&spent.purchase))
+					logAi->info("Vanguard %s day %d: town %d hires a hero: %d", playerID.toString(), day, hire->town, spent.done);
+				else
+				{
+					const auto & recruit = std::get<vanguard::Recruit>(spent.purchase);
+					logAi->info("Vanguard %s day %d: town %d recruits %d of level %d: %d", playerID.toString(), day, recruit.town, recruit.count, recruit.level, spent.done);
+				}
+			}
+		}
+		logAi->info("Vanguard %s day %d: turn done in %d rounds", playerID.toString(), day, report.rounds);
+		endTurn();
+	}
+	catch(const TurnStopped &)
+	{
+		logAi->info("Vanguard %s day %d: turn stopped", playerID.toString(), day);
+	}
+	catch(const std::exception & e)
+	{
+		logAi->error("Vanguard %s day %d: turn failed: %s", playerID.toString(), day, e.what());
+		try
+		{
+			endTurn();
+		}
+		catch(const std::exception &)
+		{
+		}
+	}
+}
+
+void VanguardAI::endTurn()
+{
+	do
+	{
+		{
+			auto unlock = vstd::makeUnlockSharedGuard(CGameState::mutex);
+			busy.waitTillFree();
+		}
+		if(cb->getPlayerStatus(playerID) != EPlayerStatus::INGAME)
+			return;
+		cb->endTurn();
+	}
+	while(busy.haveTurn());
+}
+
+void VanguardAI::later(const std::string & what, std::function<void()> task)
+{
+	tasks->run([what, task = std::move(task)]() noexcept
+	{
+		std::shared_lock gsLock(CGameState::mutex);
+		try
+		{
+			task();
+		}
+		catch(const std::exception & e)
+		{
+			logAi->error("Vanguard: %s failed: %s", what, e.what());
+		}
+	});
+}
+
+void VanguardAI::answerLater(const std::string & what, QueryID query, int selection)
+{
+	later(what, [this, query, selection]()
+	{
+		answer(query, selection);
+	});
+}
+
+void VanguardAI::answer(QueryID query, int selection)
+{
+	if(query != QueryID::NONE)
+		cb->selectionMade(selection, query);
+}
+
+void VanguardAI::heroGotLevel(const CGHeroInstance * hero, PrimarySkill pskill, std::vector<SecondarySkill> & skills, QueryID queryID)
+{
+	busy.queryOpened(queryID);
+	answerLater("heroGotLevel", queryID, 0);
+}
+
+void VanguardAI::commanderGotLevel(const CCommanderInstance * commander, std::vector<ui32> skills, QueryID queryID)
+{
+	busy.queryOpened(queryID);
+	answerLater("commanderGotLevel", queryID, 0);
+}
+
+void VanguardAI::showBlockingDialog(const std::string & text, const std::vector<Component> & components, QueryID askID, const int soundID, bool selection, bool cancel, bool safeToAutoaccept)
+{
+	busy.queryOpened(askID);
+
+	int choice = 0;
+	if(selection)
+	{
+		const bool goldOrExperience = components.size() == 2 && components.front().type == ComponentType::RESOURCE;
+		choice = goldOrExperience ? 1 : static_cast<int>(components.size());
+	}
+	else if(cancel)
+		choice = 1;
+
+	answerLater("showBlockingDialog", askID, choice);
+}
+
+void VanguardAI::showGarrisonDialog(const CArmedInstance * up, const CGHeroInstance * down, bool removableUnits, QueryID queryID, const MetaString & customTitle)
+{
+	busy.queryOpened(queryID);
+	answerLater("showGarrisonDialog", queryID, 0);
+}
+
+void VanguardAI::showTeleportDialog(const CGHeroInstance * hero, TeleportChannelID channel, TTeleportExitsList exits, bool impassable, QueryID askID)
+{
+	busy.queryOpened(askID);
+	answerLater("showTeleportDialog", askID, -1);
+}
+
+void VanguardAI::showMapObjectSelectDialog(QueryID askID, const Component & icon, const MetaString & title, const MetaString & description, const std::vector<ObjectInstanceID> & objects)
+{
+	busy.queryOpened(askID);
+	answerLater("showMapObjectSelectDialog", askID, objects.empty() ? 0 : objects.front().getNum());
+}
+
+std::optional<BattleAction> VanguardAI::makeSurrenderRetreatDecision(const BattleID & battleID, const BattleStateInfoForRetreat & battleState)
+{
+	return std::nullopt;
+}
+
+void VanguardAI::showRecruitmentDialog(const CGDwelling * dwelling, const CArmedInstance * dst, int level, QueryID queryID)
+{
+	busy.queryOpened(queryID);
+	answerLater("showRecruitmentDialog", queryID, 0);
+}
+
+void VanguardAI::showTavernWindow(const CGObjectInstance * object, const CGHeroInstance * visitor, QueryID queryID)
+{
+	busy.queryOpened(queryID);
+	answerLater("showTavernWindow", queryID, 0);
+}
+
+void VanguardAI::showMarketWindow(const IMarket * market, const CGHeroInstance * visitor, QueryID queryID)
+{
+	busy.queryOpened(queryID);
+	answerLater("showMarketWindow", queryID, 0);
+}
+
+void VanguardAI::showUniversityWindow(const IMarket * market, const CGHeroInstance * visitor, QueryID queryID)
+{
+	busy.queryOpened(queryID);
+	answerLater("showUniversityWindow", queryID, 0);
+}
+
+void VanguardAI::heroExchangeStarted(ObjectInstanceID hero1, ObjectInstanceID hero2, QueryID queryID)
+{
+	busy.queryOpened(queryID);
+	answerLater("heroExchangeStarted", queryID, 0);
+}
+
+void VanguardAI::battleStart(const BattleID & battleID, const CCreatureSet * army1, const CCreatureSet * army2, int3 tile, const CGHeroInstance * hero1, const CGHeroInstance * hero2, BattleSide side, bool replayAllowed)
+{
+	busy.battleOngoing();
+	logAi->info("Vanguard %s battle at %d,%d,%d: attacker army %d hero %d, defender army %d, we are side %d",
+		playerID.toString(), tile.x, tile.y, tile.z,
+		army1->getArmyStrength(), hero1 ? hero1->getTotalStrength() : 0, army2->getArmyStrength(), static_cast<int>(side));
+	CAdventureAI::battleStart(battleID, army1, army2, tile, hero1, hero2, side, replayAllowed);
+}
+
+void VanguardAI::battleEnd(const BattleID & battleID, const BattleResult * br, QueryID queryID)
+{
+	busy.battleEnding();
+	logAi->info("Vanguard %s battle over: side %d won", playerID.toString(), static_cast<int>(br->winner));
+	CAdventureAI::battleEnd(battleID, br, queryID);
+
+	if(queryID != QueryID::NONE && cb->getPlayerState(playerID)->isHuman())
+	{
+		busy.queryOpened(queryID);
+		answerLater("battleEnd", queryID, 0);
+	}
+}
+
+void VanguardAI::battleEnded()
+{
+	busy.battleOver();
+}
+
+void VanguardAI::playerBlocked(int reason, bool start)
+{
+	if(start && reason == PlayerBlocked::UPCOMING_BATTLE)
+		busy.battleUpcoming();
+
+	if(reason == PlayerBlocked::ONGOING_MOVEMENT)
+		busy.moving(start);
+}
+
+void VanguardAI::heroVisit(const CGHeroInstance * visitor, const CGObjectInstance * visitedObj, bool start)
+{
+	busy.visit(start);
+	if(start && visitedObj && visitor && visitor->getOwner() == playerID)
+	{
+		std::lock_guard lock(visitedMx);
+		visited.insert(visitedObj->id);
+	}
+}
+
+void VanguardAI::requestSent(const CPackForServer * pack, int requestID)
+{
+	if(const auto * reply = dynamic_cast<const QueryReply *>(pack))
+		busy.replySent(reply->qid, requestID);
+}
+
+void VanguardAI::requestRealized(PackageApplied * pa)
+{
+	if(busy.haveTurn() && pa->packType == CTypeList::getInstance().getTypeID<EndTurn>(nullptr) && pa->result)
+		busy.turnEnded();
+
+	if(pa->packType == CTypeList::getInstance().getTypeID<QueryReply>(nullptr))
+		busy.replyConfirmed(pa->requestID, pa->result);
+}
+
+void VanguardAI::gameOver(PlayerColor player, const EVictoryLossCheckResult & victoryLossCheckResult)
+{
+	if(player == playerID)
+		busy.stop();
+}

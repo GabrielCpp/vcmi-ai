@@ -1,0 +1,151 @@
+#include "vanguard/kingdom.h"
+
+#include <algorithm>
+
+namespace vanguard
+{
+
+namespace
+{
+
+bool permitted(const Aim & aim, const Hero & hero, const Game & game, const std::vector<Guard> & guards, const Forecast & forecast)
+{
+	const ObjectId watcher = game.tile(aim.tile).guard;
+	if(watcher == NoObject)
+		return true;
+	for(const Guard & guard : guards)
+		if(guard.id == watcher)
+			return forecast.meet(hero.strength, guard.strength).win;
+	return true;
+}
+
+}
+
+Kingdom::Kingdom(std::unique_ptr<Forecast> forecast, Yield yield, std::vector<std::unique_ptr<AimSource>> sources)
+	: forecast(std::move(forecast))
+	, yield(yield)
+	, sources(std::move(sources))
+{
+}
+
+TurnReport Kingdom::takeTurn(Game & game)
+{
+	TurnReport report;
+
+	Purse purse{game.purse(), {}};
+	for(const Purchase & purchase : Outlay::plan(game.towns(), static_cast<int>(game.heroes().size()), purse, yield))
+	{
+		int done = 0;
+		if(const Build * build = std::get_if<Build>(&purchase))
+			done = game.build(build->town, build->building) ? 1 : 0;
+		else if(const Hire * hire = std::get_if<Hire>(&purchase))
+			done = game.hire(hire->town) ? 1 : 0;
+		else
+		{
+			const Recruit & recruit = std::get<Recruit>(purchase);
+			done = game.recruit(recruit.town, recruit.level, recruit.count);
+		}
+		report.events.push_back(Spent{purchase, done});
+	}
+	const Resources held = purse.held;
+
+	std::set<ObjectId> excluded;
+	std::set<Ban> banned;
+	for(int round = 0; round < MaxRounds; ++round)
+	{
+		++report.rounds;
+		const Land land = survey(game);
+		const std::vector<Prize> prizes = game.prizes();
+		const std::vector<Guard> guards = game.guards();
+		const std::vector<Town> towns = game.towns();
+		std::vector<Hero> heroes = game.heroes();
+		std::sort(heroes.begin(), heroes.end(), [](const Hero & a, const Hero & b) {
+			return a.id < b.id;
+		});
+		Purse liquid{game.purse(), {}};
+		liquid.hold(held);
+		const Situation situation{game, land, prizes, guards, towns, heroes, liquid.free, *forecast, yield, banned};
+
+		std::vector<Aim> aims;
+		for(const Hero & hero : heroes)
+		{
+			if(hero.movePoints <= 0 || excluded.count(hero.id))
+				continue;
+			for(const auto & source : sources)
+			{
+				std::vector<Aim> proposed = source->propose(hero, situation);
+				aims.insert(aims.end(), proposed.begin(), proposed.end());
+			}
+		}
+
+		const std::vector<Aim> posted = post(rank(std::move(aims)));
+		if(posted.empty())
+			break;
+
+		for(const Aim & aim : posted)
+		{
+			const auto hero = std::find_if(heroes.begin(), heroes.end(), [&](const Hero & h) {
+				return h.id == aim.hero;
+			});
+			if(!permitted(aim, *hero, game, guards, *forecast))
+			{
+				banned.insert(Ban{aim.hero, aim.target, aim.tile});
+				continue;
+			}
+
+			Step step;
+			step.aim = aim;
+			step.result = game.moveToward(aim.hero, aim.tile);
+			switch(step.result)
+			{
+			case MoveResult::Arrived:
+				if(aim.kind == AimKind::Gather)
+				{
+					const auto town = std::find_if(towns.begin(), towns.end(), [&](const Town & t) {
+						return t.id == aim.target;
+					});
+					if(town != towns.end())
+						for(const Recruit & recruit : Outlay::enlist(*town, liquid).recruits)
+						{
+							const int done = game.recruit(recruit.town, recruit.level, recruit.count);
+							report.events.push_back(Spent{recruit, done});
+						}
+					step.garrisonTaken = game.takeGarrison(aim.hero, aim.target);
+					if(!step.garrisonTaken)
+						banned.insert(Ban{aim.hero, aim.target, aim.tile});
+				}
+				if(aim.kind == AimKind::Explore)
+					banned.insert(Ban{aim.hero, aim.target, aim.tile});
+				break;
+			case MoveResult::OnTheWay:
+			case MoveResult::HeroLost:
+				excluded.insert(aim.hero);
+				break;
+			case MoveResult::Stuck:
+				banned.insert(Ban{aim.hero, aim.target, aim.tile});
+				break;
+			}
+			report.events.push_back(step);
+		}
+		const bool everyoneExcluded = std::all_of(heroes.begin(), heroes.end(), [&](const Hero & h) {
+			return excluded.count(h.id) > 0;
+		});
+		if(everyoneExcluded)
+			break;
+	}
+	return report;
+}
+
+Kingdom makeKingdom()
+{
+	std::vector<std::unique_ptr<AimSource>> sources;
+	sources.push_back(std::make_unique<CollectSource>());
+	sources.push_back(std::make_unique<OpenSource>());
+	sources.push_back(std::make_unique<GatherSource>());
+	sources.push_back(std::make_unique<ExploreSource>());
+	Yield yield;
+	yield.horizonDays = 28;
+	return Kingdom(std::make_unique<StrengthForecast>(), yield, std::move(sources));
+}
+
+}

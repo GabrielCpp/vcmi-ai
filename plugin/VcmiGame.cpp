@@ -1,0 +1,684 @@
+#include "StdInc.h"
+#include "VcmiGame.h"
+
+#include "Busy.h"
+
+#include "lib/CCreatureHandler.h"
+#include "lib/IGameSettings.h"
+#include "lib/TerrainHandler.h"
+#include "lib/UnlockGuard.h"
+#include "lib/callback/CCallback.h"
+#include "lib/constants/NumericConstants.h"
+#include "lib/entities/artifact/CArtifact.h"
+#include "lib/entities/building/CBuilding.h"
+#include "lib/entities/faction/CTown.h"
+#include "lib/gameState/CGameState.h"
+#include "lib/mapObjects/CGCreature.h"
+#include "lib/mapObjects/CGHeroInstance.h"
+#include "lib/mapObjects/CGResource.h"
+#include "lib/mapObjects/CGTownInstance.h"
+#include "lib/mapObjects/MiscObjects.h"
+#include "lib/mapping/TerrainTile.h"
+#include "lib/pathfinder/CGPathNode.h"
+#include "lib/pathfinder/PathfinderOptions.h"
+
+namespace
+{
+
+constexpr int64_t ChestGold = 1500;
+constexpr int64_t CampfireGold = 500;
+constexpr int64_t MillGold = 750;
+constexpr int64_t WheelGold = 1000;
+constexpr int64_t GardenGold = 500;
+constexpr int64_t TownDailyGold = 1000;
+
+vanguard::Tile tileOf(const int3 & at)
+{
+	return vanguard::Tile{at.x, at.y, at.z};
+}
+
+int3 posOf(const vanguard::Tile & at)
+{
+	return int3(at.x, at.y, at.z);
+}
+
+vanguard::Resources resourcesOf(const ResourceSet & set)
+{
+	vanguard::Resources out;
+	for(int i = 0; i < vanguard::ResCount; ++i)
+		out.amount[i] = set[static_cast<size_t>(i)];
+	return out;
+}
+
+int64_t hostileStrength(const CCreatureSet & army)
+{
+	int64_t total = 0;
+	for(const auto & slot : army.Slots())
+	{
+		const CCreature * type = slot.second->getCreature();
+		if(type)
+			total += static_cast<int64_t>(std::max(type->getAIValue(), type->getFightValue())) * slot.second->getCount();
+	}
+	return total;
+}
+
+int64_t hallGain(BuildingID building)
+{
+	if(building == BuildingID::VILLAGE_HALL || building == BuildingID::TOWN_HALL)
+		return 500;
+	if(building == BuildingID::CITY_HALL)
+		return 1000;
+	if(building == BuildingID::CAPITOL)
+		return 2000;
+	return 0;
+}
+
+bool isFort(BuildingID building)
+{
+	return building == BuildingID::FORT || building == BuildingID::CITADEL || building == BuildingID::CASTLE;
+}
+
+bool isBoost(const CGObjectInstance * object)
+{
+	return object->ID == Obj::ARENA
+		|| object->ID == Obj::MARLETTO_TOWER
+		|| object->ID == Obj::GARDEN_OF_REVELATION
+		|| object->ID == Obj::MERCENARY_CAMP
+		|| object->ID == Obj::STAR_AXIS
+		|| object->ID == Obj::LEARNING_STONE;
+}
+
+int64_t repeatGold(const CGObjectInstance * object)
+{
+	if(object->ID == Obj::WINDMILL)
+		return MillGold;
+	if(object->ID == Obj::WATER_WHEEL)
+		return WheelGold;
+	if(object->ID == Obj::MYSTICAL_GARDEN)
+		return GardenGold;
+	return 0;
+}
+
+}
+
+struct VcmiGame::Look
+{
+	int3 size;
+	std::vector<vanguard::TileView> tiles;
+	std::vector<vanguard::Hero> heroes;
+	std::vector<vanguard::Town> towns;
+	std::vector<vanguard::Prize> prizes;
+	std::vector<vanguard::Guard> guards;
+	std::map<int3, vanguard::ObjectId> guardAt;
+	std::map<vanguard::ObjectId, std::shared_ptr<CPathsInfo>> paths;
+
+	bool holds(const int3 & at) const
+	{
+		return at.x >= 0 && at.y >= 0 && at.z >= 0 && at.x < size.x && at.y < size.y && at.z < size.z;
+	}
+
+	size_t index(const int3 & at) const
+	{
+		return (static_cast<size_t>(at.z) * size.y + at.y) * size.x + at.x;
+	}
+};
+
+VcmiGame::VcmiGame(CCallback & cb, PlayerColor player, Busy & busy, Visited visited)
+	: cb(cb)
+	, player(player)
+	, busy(busy)
+	, visited(std::move(visited))
+{
+}
+
+VcmiGame::~VcmiGame() = default;
+
+VcmiGame::Look & VcmiGame::look() const
+{
+	if(!seen)
+		seen = read();
+	return *seen;
+}
+
+std::unique_ptr<VcmiGame::Look> VcmiGame::read() const
+{
+	auto out = std::make_unique<Look>();
+	out->size = cb.getMapSize();
+	out->tiles.assign(static_cast<size_t>(out->size.x) * out->size.y * out->size.z, vanguard::TileView{});
+
+	std::set<int3> heroTiles;
+	for(const CGHeroInstance * hero : cb.getHeroesInfo())
+	{
+		if(hero->isGarrisoned() && hero->getVisitedTown() && hero->getVisitedTown()->getVisitingHero())
+			continue;
+
+		vanguard::Hero entry;
+		entry.id = hero->id.getNum();
+		entry.tile = tileOf(hero->visitablePos());
+		entry.strength = static_cast<int64_t>(hero->getTotalStrength());
+		entry.movePoints = hero->movementPointsRemaining();
+		out->heroes.push_back(entry);
+		heroTiles.insert(hero->visitablePos());
+	}
+
+	for(const CGTownInstance * town : cb.getTownsInfo())
+		out->towns.push_back(townOf(town));
+
+	const auto addGuard = [&out](const CGObjectInstance * object)
+	{
+		const auto * monster = dynamic_cast<const CGCreature *>(object);
+		if(!monster)
+			return;
+
+		vanguard::Guard guard;
+		guard.id = monster->id.getNum();
+		guard.tile = tileOf(monster->visitablePos());
+		guard.strength = hostileStrength(*monster);
+		out->guards.push_back(guard);
+		out->guardAt[monster->visitablePos()] = guard.id;
+	};
+
+	for(const CGObjectInstance * object : cb.getAllVisitableObjs())
+	{
+		if(object->ID == Obj::MONSTER)
+			addGuard(object);
+		else if(auto prize = prizeOf(object))
+			out->prizes.push_back(*prize);
+	}
+
+	for(int z = 0; z < out->size.z; ++z)
+	{
+		for(int y = 0; y < out->size.y; ++y)
+		{
+			for(int x = 0; x < out->size.x; ++x)
+			{
+				const int3 pos(x, y, z);
+				const TerrainTile * ground = cb.getTile(pos, false);
+				if(!ground)
+					continue;
+
+				vanguard::TileView & view = out->tiles[out->index(pos)];
+				const bool walkable = !ground->blocked() && !ground->visitable() && ground->isLand() && ground->getTerrain()->isPassable();
+				view.ground = walkable || heroTiles.count(pos) ? vanguard::Ground::Open : vanguard::Ground::Blocked;
+
+				const int3 watcher = cb.guardingCreaturePosition(pos);
+				if(watcher.x < 0)
+					continue;
+
+				auto known = out->guardAt.find(watcher);
+				if(known == out->guardAt.end())
+				{
+					for(const CGObjectInstance * object : cb.getGuardingCreatures(pos))
+						if(object->visitablePos() == watcher)
+							addGuard(object);
+					known = out->guardAt.find(watcher);
+				}
+				if(known != out->guardAt.end())
+					view.guard = known->second;
+			}
+		}
+	}
+
+	const auto byId = [](const auto & a, const auto & b)
+	{
+		return a.id < b.id;
+	};
+	std::sort(out->heroes.begin(), out->heroes.end(), byId);
+	std::sort(out->towns.begin(), out->towns.end(), byId);
+	std::sort(out->prizes.begin(), out->prizes.end(), byId);
+	std::sort(out->guards.begin(), out->guards.end(), byId);
+	return out;
+}
+
+std::optional<vanguard::Prize> VcmiGame::prizeOf(const CGObjectInstance * object) const
+{
+	vanguard::Prize prize;
+	prize.id = object->id.getNum();
+	prize.tile = tileOf(object->visitablePos());
+
+	const PlayerColor owner = object->getOwner();
+	if(owner == player)
+		prize.owner = vanguard::Owner::Us;
+	else if(owner.isValidPlayer())
+		prize.owner = vanguard::Owner::Other;
+
+	if(object->ID == Obj::RESOURCE)
+	{
+		const auto * pile = dynamic_cast<const CGResource *>(object);
+		if(!pile)
+			return std::nullopt;
+		const int index = pile->resourceID().getNum();
+		if(index < 0 || index >= vanguard::ResCount)
+			return std::nullopt;
+
+		prize.kind = vanguard::PrizeKind::Pile;
+		prize.once.amount[index] = pile->getAmount();
+		prize.ownGuard = hostileStrength(*pile);
+		return prize;
+	}
+
+	if(object->ID == Obj::MINE || object->ID == Obj::ABANDONED_MINE)
+	{
+		const auto * mine = dynamic_cast<const CGMine *>(object);
+		if(!mine)
+			return std::nullopt;
+		const int index = mine->producedResource.getNum();
+		if(index < 0 || index >= vanguard::ResCount)
+			return std::nullopt;
+
+		const bool common = index == static_cast<int>(vanguard::Res::Wood) || index == static_cast<int>(vanguard::Res::Ore);
+		prize.kind = vanguard::PrizeKind::Mine;
+		prize.daily.amount[index] = index == static_cast<int>(vanguard::Res::Gold) ? 1000 : (common ? 2 : 1);
+		prize.ownGuard = hostileStrength(*mine);
+		return prize;
+	}
+
+	if(object->ID == Obj::TREASURE_CHEST || object->ID == Obj::CAMPFIRE)
+	{
+		prize.kind = vanguard::PrizeKind::Treasure;
+		prize.once[vanguard::Res::Gold] = object->ID == Obj::CAMPFIRE ? CampfireGold : ChestGold;
+		return prize;
+	}
+
+	if(object->ID == Obj::ARTIFACT)
+	{
+		const auto * item = dynamic_cast<const CGArtifact *>(object);
+		if(!item || !item->getArtifactType().hasValue())
+			return std::nullopt;
+
+		prize.kind = vanguard::PrizeKind::Artifact;
+		prize.once[vanguard::Res::Gold] = item->getArtifactType().toArtifact()->getPrice();
+		prize.ownGuard = hostileStrength(*item);
+		return prize;
+	}
+
+	if(object->ID == Obj::TOWN)
+	{
+		const auto * town = dynamic_cast<const CGTownInstance *>(object);
+		if(!town || owner == player)
+			return std::nullopt;
+
+		prize.kind = vanguard::PrizeKind::Town;
+		prize.daily[vanguard::Res::Gold] = TownDailyGold;
+		prize.ownGuard = hostileStrength(*town->getUpperArmy());
+		if(town->getVisitingHero())
+			prize.ownGuard += static_cast<int64_t>(town->getVisitingHero()->getTotalStrength());
+		return prize;
+	}
+
+	if(visited(object->id))
+		return std::nullopt;
+
+	if(const int64_t gold = repeatGold(object))
+	{
+		prize.kind = vanguard::PrizeKind::Treasure;
+		prize.once[vanguard::Res::Gold] = gold;
+		return prize;
+	}
+
+	if(isBoost(object))
+	{
+		prize.kind = vanguard::PrizeKind::Boost;
+		return prize;
+	}
+
+	return std::nullopt;
+}
+
+vanguard::Town VcmiGame::townOf(const CGTownInstance * town) const
+{
+	vanguard::Town out;
+	out.id = town->id.getNum();
+	out.tile = tileOf(town->visitablePos());
+	out.garrisonStrength = town->getGarrisonHero() ? 0 : static_cast<int64_t>(town->getArmyStrength());
+
+	bool closed = false;
+	std::vector<BuildingID> wanted;
+	for(const auto & [id, building] : town->getTown()->buildings)
+	{
+		const EBuildingState state = cb.canBuildStructure(town, id);
+		if(state == EBuildingState::CANT_BUILD_TODAY)
+			closed = true;
+		if(state == EBuildingState::PREREQUIRES && (hallGain(id) > 0 || id.isDwelling()))
+			wanted.push_back(id);
+		if(state != EBuildingState::ALLOWED && state != EBuildingState::NO_RESOURCES)
+			continue;
+
+		vanguard::BuildOption option;
+		option.id = id.getNum();
+		option.cost = resourcesOf(building->resources);
+		if(const int64_t gain = hallGain(id))
+		{
+			option.kind = vanguard::BuildKind::Income;
+			option.dailyGold = gain;
+		}
+		else if(id.isDwelling())
+		{
+			option.kind = vanguard::BuildKind::Dwelling;
+			option.level = BuildingID::getLevelIndexFromDwelling(id);
+		}
+		else if(isFort(id))
+		{
+			option.kind = vanguard::BuildKind::Fort;
+		}
+		out.builds.push_back(option);
+	}
+	out.canBuildToday = !closed;
+
+	for(const BuildingID & target : wanted)
+	{
+		const auto missing = town->genBuildingRequirements(target, true).getFulfillmentCandidates([town](const BuildingID & built)
+		{
+			return town->hasBuilt(built);
+		});
+		for(const BuildingID & step : missing)
+		{
+			for(vanguard::BuildOption & option : out.builds)
+			{
+				if(option.id != step.getNum())
+					continue;
+				if(const int64_t gain = hallGain(target))
+					option.opensDailyGold = std::max(option.opensDailyGold, gain);
+				else
+					option.opensLevel = std::max(option.opensLevel, BuildingID::getLevelIndexFromDwelling(target));
+			}
+		}
+	}
+
+	const auto & rules = cb.getSettings();
+	out.canHire = town->hasBuilt(BuildingID::TAVERN)
+		&& !town->getVisitingHero()
+		&& !cb.getAvailableHeroes(town).empty()
+		&& cb.howManyHeroes(false) < rules.getInteger(EGameSettings::HEROES_PER_PLAYER_ON_MAP_CAP)
+		&& cb.howManyHeroes(true) < rules.getInteger(EGameSettings::HEROES_PER_PLAYER_TOTAL_CAP);
+	out.hireCost[vanguard::Res::Gold] = GameConstants::HERO_GOLD_COST;
+
+	for(size_t level = 0; level < town->creatures.size(); ++level)
+	{
+		const auto & offer = town->creatures[level];
+		if(offer.first == 0 || offer.second.empty())
+			continue;
+		const CCreature * creature = offer.second.back().toCreature();
+		if(!creature)
+			continue;
+
+		vanguard::RecruitOption option;
+		option.level = static_cast<int>(level);
+		option.available = static_cast<int>(offer.first);
+		option.unitCost = resourcesOf(creature->getFullRecruitCost());
+		option.unitStrength = creature->getAIValue();
+		out.recruits.push_back(option);
+	}
+	return out;
+}
+
+std::shared_ptr<CPathsInfo> VcmiGame::pathsOf(const CGHeroInstance * hero) const
+{
+	auto paths = std::make_shared<CPathsInfo>(cb.getMapSize(), hero);
+	auto config = std::make_shared<SingleHeroPathfinderConfig>(*paths, cb, hero);
+	config->options.useTeleportTwoWay = false;
+	config->options.useTeleportOneWay = false;
+	config->options.useTeleportOneWayRandom = false;
+	config->options.useTeleportWhirlpool = false;
+	config->options.useCastleGate = false;
+	config->options.useEmbarkAndDisembark = false;
+	cb.calculatePaths(config);
+	return paths;
+}
+
+const CGHeroInstance * VcmiGame::ourHero(vanguard::ObjectId id) const
+{
+	for(const CGHeroInstance * hero : cb.getHeroesInfo())
+		if(hero->id.getNum() == id)
+			return hero;
+	return nullptr;
+}
+
+const CGTownInstance * VcmiGame::ourTown(vanguard::ObjectId id) const
+{
+	for(const CGTownInstance * town : cb.getTownsInfo())
+		if(town->id.getNum() == id)
+			return town;
+	return nullptr;
+}
+
+bool VcmiGame::monsterAt(const int3 & at) const
+{
+	for(const CGObjectInstance * object : cb.getVisitableObjs(at, false))
+		if(object->ID == Obj::MONSTER)
+			return true;
+	return false;
+}
+
+void VcmiGame::settle()
+{
+	auto unlock = vstd::makeUnlockSharedGuard(CGameState::mutex);
+	busy.waitTillFree();
+}
+
+vanguard::Tile VcmiGame::mapSize() const
+{
+	return tileOf(cb.getMapSize());
+}
+
+vanguard::TileView VcmiGame::tile(vanguard::Tile at) const
+{
+	const Look & now = look();
+	const int3 pos = posOf(at);
+	if(!now.holds(pos))
+		return vanguard::TileView{};
+	return now.tiles[now.index(pos)];
+}
+
+int VcmiGame::day() const
+{
+	return cb.getDate(Date::DAY);
+}
+
+vanguard::Resources VcmiGame::purse() const
+{
+	return resourcesOf(cb.getResourceAmount());
+}
+
+std::vector<vanguard::Hero> VcmiGame::heroes() const
+{
+	return look().heroes;
+}
+
+std::vector<vanguard::Town> VcmiGame::towns() const
+{
+	return look().towns;
+}
+
+std::vector<vanguard::Prize> VcmiGame::prizes() const
+{
+	return look().prizes;
+}
+
+std::vector<vanguard::Guard> VcmiGame::guards() const
+{
+	return look().guards;
+}
+
+std::optional<double> VcmiGame::daysTo(vanguard::ObjectId hero, vanguard::Tile to) const
+{
+	Look & now = look();
+	const int3 target = posOf(to);
+	if(!now.holds(target))
+		return std::nullopt;
+
+	std::shared_ptr<CPathsInfo> & paths = now.paths[hero];
+	if(!paths)
+	{
+		const CGHeroInstance * walker = ourHero(hero);
+		if(!walker)
+		{
+			now.paths.erase(hero);
+			return std::nullopt;
+		}
+		paths = pathsOf(walker);
+	}
+
+	const CGPathNode * node = paths->getPathInfo(target);
+	if(!node || !node->reachable())
+		return std::nullopt;
+
+	const vanguard::ObjectId watcher = now.tiles[now.index(target)].guard;
+	if(watcher != vanguard::NoObject)
+	{
+		const auto own = now.guardAt.find(target);
+		if(own == now.guardAt.end() || own->second != watcher)
+			return std::nullopt;
+	}
+	return static_cast<double>(node->getCost());
+}
+
+vanguard::MoveResult VcmiGame::moveToward(vanguard::ObjectId heroId, vanguard::Tile to)
+{
+	const CGHeroInstance * hero = ourHero(heroId);
+	if(!hero)
+		return vanguard::MoveResult::HeroLost;
+
+	const int3 target = posOf(to);
+	if(!look().holds(target))
+		return vanguard::MoveResult::Stuck;
+
+	if(hero->isGarrisoned())
+	{
+		const CGTownInstance * town = hero->getVisitedTown();
+		if(!town || town->getVisitingHero())
+			return vanguard::MoveResult::Stuck;
+		seen.reset();
+		cb.swapGarrisonHero(town);
+		settle();
+		hero = ourHero(heroId);
+		if(!hero)
+			return vanguard::MoveResult::HeroLost;
+		if(hero->isGarrisoned())
+			return vanguard::MoveResult::Stuck;
+	}
+
+	if(hero->visitablePos() == target)
+	{
+		seen.reset();
+		cb.moveHero(hero, hero->convertFromVisitablePos(target), false);
+		settle();
+		return ourHero(heroId) ? vanguard::MoveResult::Arrived : vanguard::MoveResult::HeroLost;
+	}
+
+	CGPath path;
+	const bool found = pathsOf(hero)->getPath(path, target);
+	seen.reset();
+	if(!found || path.nodes.size() < 2)
+		return vanguard::MoveResult::Stuck;
+
+	for(size_t i = path.nodes.size() - 1; i > 0; --i)
+	{
+		const CGPathNode & next = path.nodes[i - 1];
+		if(next.turns > 0)
+			return vanguard::MoveResult::OnTheWay;
+
+		const int3 before = hero->visitablePos();
+		if(next.coord == before)
+			continue;
+
+		cb.moveHero(hero, hero->convertFromVisitablePos(next.coord), false);
+		settle();
+
+		hero = ourHero(heroId);
+		if(!hero)
+			return vanguard::MoveResult::HeroLost;
+		if(hero->visitablePos() == before)
+		{
+			if(i - 1 > 0 || monsterAt(target))
+				return vanguard::MoveResult::Stuck;
+			return vanguard::MoveResult::Arrived;
+		}
+	}
+	return vanguard::MoveResult::Arrived;
+}
+
+bool VcmiGame::build(vanguard::ObjectId townId, int building)
+{
+	const CGTownInstance * town = ourTown(townId);
+	const BuildingID id(building);
+	if(!town || cb.canBuildStructure(town, id) != EBuildingState::ALLOWED)
+		return false;
+
+	seen.reset();
+	cb.buildBuilding(town, id);
+	settle();
+
+	town = ourTown(townId);
+	return town && town->hasBuilt(id);
+}
+
+int VcmiGame::recruit(vanguard::ObjectId townId, int level, int count)
+{
+	const CGTownInstance * town = ourTown(townId);
+	if(!town || level < 0 || level >= static_cast<int>(town->creatures.size()) || count <= 0)
+		return 0;
+
+	const auto & offer = town->creatures[level];
+	if(offer.second.empty())
+		return 0;
+
+	const CreatureID creature = offer.second.back();
+	const int before = static_cast<int>(offer.first);
+	const int amount = std::min(count, before);
+	if(amount <= 0 || !town->getUpperArmy()->getSlotFor(creature).validSlot())
+		return 0;
+
+	seen.reset();
+	cb.recruitCreatures(town, town->getUpperArmy(), creature, amount, level);
+	settle();
+
+	town = ourTown(townId);
+	if(!town || level >= static_cast<int>(town->creatures.size()))
+		return 0;
+	return before - static_cast<int>(town->creatures[level].first);
+}
+
+bool VcmiGame::hire(vanguard::ObjectId townId)
+{
+	const CGTownInstance * town = ourTown(townId);
+	if(!town || town->getVisitingHero() || !town->hasBuilt(BuildingID::TAVERN))
+		return false;
+
+	const CGHeroInstance * pick = nullptr;
+	for(const CGHeroInstance * hero : cb.getAvailableHeroes(town))
+		if(!pick || hero->getTotalStrength() > pick->getTotalStrength())
+			pick = hero;
+	if(!pick)
+		return false;
+
+	const int before = cb.howManyHeroes(true);
+	seen.reset();
+	cb.recruitHero(town, pick);
+	settle();
+	return cb.howManyHeroes(true) > before;
+}
+
+bool VcmiGame::takeGarrison(vanguard::ObjectId heroId, vanguard::ObjectId townId)
+{
+	const CGTownInstance * town = ourTown(townId);
+	const CGHeroInstance * hero = ourHero(heroId);
+	if(!town || !hero || town->getGarrisonHero() || town->getVisitingHero() != hero)
+		return false;
+
+	std::vector<std::pair<SlotID, CreatureID>> stacks;
+	for(const auto & slot : town->Slots())
+		stacks.emplace_back(slot.first, slot.second->getCreatureID());
+
+	const ui64 before = town->getArmyStrength();
+	seen.reset();
+	for(const auto & [slot, creature] : stacks)
+	{
+		const SlotID place = hero->getSlotFor(creature);
+		if(!place.validSlot())
+			continue;
+		cb.mergeOrSwapStacks(town, hero, slot, place);
+		settle();
+	}
+	return town->getArmyStrength() < before;
+}
