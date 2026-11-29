@@ -11,6 +11,7 @@ namespace vanguard
 
 inline constexpr double GoldPerStrength = 0.5;
 inline constexpr double StepDays = 0.05;
+inline constexpr double GatherReachDays = 2.0;
 inline constexpr int HeroesPerTown = 2;
 inline constexpr int HeroesBeyondTowns = 2;
 

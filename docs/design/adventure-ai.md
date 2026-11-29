@@ -179,8 +179,9 @@ Rules the plain functions follow (added, R4 to R9):
   F5 (R6). Before it pays for a dwelling it sets aside the price of the troops on offer in
   every town, so the gold is there at pickup (R12).
 - An aim to gather is worth the strength gained, plus what lies behind every gate the hero
-  loses to alone and beats with the muster. Only the kingdom's strongest hero gathers,
-  from F5 (R6).
+  loses to alone and beats with the muster. One hero gathers at each town: the strongest
+  hero within two days of it, or the kingdom's strongest when none is that near, from F5
+  (R6, R13).
 - Outlay hires heroes up to two plus two per town. A kingdom under that cap hires before
   it builds (R7, R11).
 - Outlay picks the income building that pays back inside the horizon, or the building that
@@ -263,7 +264,13 @@ Revision log:
   dwellings had taken it. Over six matches against five stock seats its median army at day
   28 was 27,483 against 65,680. With the troop gold set aside before a dwelling is paid
   for, the median rose to 39,488 against 67,371. One match swings by a factor of two, so a
-  rule is judged on a series with each AI in each seat.
+  rule is judged on a series with each AI in each seat. Setting the troop gold aside
+  ahead of the income building too was tried and dropped: the median fell to 30,471.
+- R13. Section 4 rules. In one seat 30,000 gold sat unspent for the last two weeks. The
+  strongest hero was four days from home, so a trip back never ranked first and no other
+  hero was allowed to gather. The strongest hero within two days of a town now gathers
+  there. The median army at day 28 rose from 39,488 to 51,335 against 68,564, and the
+  weakest seat from 26,246 to 34,235.
 
 Lookups resolved:
 

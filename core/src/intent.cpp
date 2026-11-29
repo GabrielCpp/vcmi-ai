@@ -109,21 +109,42 @@ std::vector<Aim> OpenSource::propose(const Hero & hero, const Situation & situat
 	return aims;
 }
 
+namespace
+{
+
+bool outranks(const Hero & hero, const Hero * other)
+{
+	return !other || hero.strength > other->strength || (hero.strength == other->strength && hero.id < other->id);
+}
+
+const Hero * gatherer(const Town & town, const Situation & situation)
+{
+	const Hero * near = nullptr;
+	const Hero * any = nullptr;
+	for(const Hero & h : situation.heroes)
+	{
+		if(outranks(h, any))
+			any = &h;
+		const auto days = situation.view.daysTo(h.id, town.tile);
+		if(days && *days <= GatherReachDays && outranks(h, near))
+			near = &h;
+	}
+	return near ? near : any;
+}
+
+}
+
 std::vector<Aim> GatherSource::propose(const Hero & hero, const Situation & situation) const
 {
 	std::vector<Aim> aims;
-	const Hero * strongest = nullptr;
-	for(const Hero & h : situation.heroes)
-		if(!strongest || h.strength > strongest->strength || (h.strength == strongest->strength && h.id < strongest->id))
-			strongest = &h;
-	if(!strongest || strongest->id != hero.id)
-		return aims;
-
 	const std::set<int> reachable = reachableTerritories(hero, situation);
 	const int from = situation.land.territoryAt(hero.tile);
 	for(const Town & town : situation.towns)
 	{
 		if(isBanned(hero, town.id, town.tile, situation))
+			continue;
+		const Hero * chosen = gatherer(town, situation);
+		if(!chosen || chosen->id != hero.id)
 			continue;
 		Purse copy{situation.liquid, {}};
 		const int64_t gain = town.garrisonStrength + Outlay::enlist(town, copy).strength;
