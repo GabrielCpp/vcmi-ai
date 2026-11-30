@@ -19,11 +19,6 @@ bool endpoint(NodeKind kind)
 	return kind == NodeKind::Place || kind == NodeKind::Seat;
 }
 
-bool relay(NodeKind kind)
-{
-	return !(kind == NodeKind::Place);
-}
-
 }
 
 struct Atlas::Scratch
@@ -511,11 +506,11 @@ Node Atlas::chain(Node from, Node goal, const std::function<bool(Node)> * wanted
 			first = origin[here];
 			return here;
 		}
-		if(here != from && !relay(nodes_[here].kind))
-			continue;
+		const PlaceSpec * passed = here != from ? place(here) : nullptr;
+		int toll = passed && passed->guard > 0 ? options_.zonePenalty : 0;
 		for(const Way & way : ways(here))
 		{
-			int total = cost + way.cost;
+			int total = cost + toll + way.cost + way.stopCount * options_.zonePenalty;
 			if(total < best[way.to])
 			{
 				best[way.to] = total;
@@ -532,7 +527,8 @@ Node Atlas::next(Node from, Node to) const
 {
 	if(from < 0 || to < 0 || from == to)
 		return NoNode;
-	if(way(from, to))
+	const Way * direct = way(from, to);
+	if(direct && direct->stopCount == 0)
 		return to;
 	Node first = NoNode;
 	chain(from, to, nullptr, first);

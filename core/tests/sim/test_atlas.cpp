@@ -168,6 +168,62 @@ TEST(Atlas, NextHopsOverALookoutToAFarNode)
 	EXPECT_EQ(atlas.next(from, hop), hop);
 }
 
+TEST(Atlas, NextLeavesAPlaceWalledInByAnotherPlaceThroughThatPlace)
+{
+	Start start = grass(7, 1);
+	addHero(start, 0, 0);
+	int near = addPlace(start, 1, 0);
+	int gate = addPlace(start, 3, 0);
+	int inner = addPlace(start, 5, 0);
+	Atlas atlas(start, quiet());
+	ASSERT_EQ(atlas.way(atlas.placeNode(inner), atlas.placeNode(near)), nullptr);
+	EXPECT_EQ(atlas.next(atlas.placeNode(inner), atlas.placeNode(near)), atlas.placeNode(gate));
+	EXPECT_EQ(atlas.next(atlas.placeNode(near), atlas.placeNode(inner)), atlas.placeNode(gate));
+}
+
+TEST(Atlas, NextGoesThroughAFreePlaceBeforeItCrossesAGuardZone)
+{
+	Start start = grass(9, 3);
+	addHero(start, 0, 2);
+	int monster = addPlace(start, 4, 0);
+	start.places[monster].zone = true;
+	start.places[monster].guard = 900;
+	int pile = addPlace(start, 4, 2);
+	int far = addPlace(start, 8, 2);
+	Atlas atlas(start, quiet());
+	const Way * direct = atlas.way(atlas.campNode(0), atlas.placeNode(far));
+	ASSERT_NE(direct, nullptr);
+	EXPECT_EQ(direct->stopCount, 1);
+	EXPECT_EQ(atlas.next(atlas.campNode(0), atlas.placeNode(far)), atlas.placeNode(pile));
+}
+
+TEST(Atlas, NextCrossesAGuardZoneWhenNoFreePlaceLeadsAround)
+{
+	Start start = grass(9, 2);
+	addHero(start, 0, 1);
+	int monster = addPlace(start, 4, 0);
+	start.places[monster].zone = true;
+	start.places[monster].guard = 900;
+	int far = addPlace(start, 8, 1);
+	Atlas atlas(start, quiet());
+	EXPECT_EQ(atlas.next(atlas.campNode(0), atlas.placeNode(far)), atlas.placeNode(far));
+}
+
+TEST(Atlas, NextPrefersAFreePlaceToAGuardedOneAsItsHop)
+{
+	Start start = grass(7, 3);
+	for(int x = 2; x <= 4; ++x)
+		start.ground.step[start.ground.index({x, 1, 0})] = 0;
+	addHero(start, 0, 1);
+	int guarded = addPlace(start, 3, 0);
+	start.places[guarded].guard = 900;
+	int open = addPlace(start, 3, 2);
+	int far = addPlace(start, 6, 1);
+	Atlas atlas(start, quiet());
+	ASSERT_EQ(atlas.way(atlas.campNode(0), atlas.placeNode(far)), nullptr);
+	EXPECT_EQ(atlas.next(atlas.campNode(0), atlas.placeNode(far)), atlas.placeNode(open));
+}
+
 TEST(Atlas, NextIsNoNodeWhenNothingChains)
 {
 	Start start = grass(20, 1);
