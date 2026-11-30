@@ -2,3 +2,7 @@ build/
 .ccache/
 runs/
 build-core/
+
+.agents/runs/
+.agents/worktrees/
+.agents/operator/

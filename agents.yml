@@ -1,0 +1,10 @@
+agents:
+  claude: true
+
+packs:
+  - cpp
+skills:
+  - process/target-architecture
+  - stacks/python/python-architecture
+  - stacks/python/python-cli
+  - stacks/python/python-testing
