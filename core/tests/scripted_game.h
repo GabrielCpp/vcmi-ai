@@ -34,6 +34,7 @@ struct Command
 		Move,
 		Build,
 		Recruit,
+		Upgrade,
 		Garrison,
 		Hire,
 		Sell
@@ -66,12 +67,14 @@ public:
 	MoveResult moveToward(ObjectId hero, Tile to) override;
 	bool build(ObjectId town, int building) override;
 	int recruit(ObjectId town, int level, int count) override;
+	int upgrade(ObjectId town, ObjectId holder, int slot) override;
 	bool hire(ObjectId town) override;
 	bool sell(Res resource, int64_t amount) override;
 	bool takeGarrison(ObjectId hero, ObjectId town) override;
 
 	void endDay();
 	void refill(ObjectId dwelling, int level, int available);
+	void offerUpgrade(ObjectId town, const UpgradeOption & option);
 
 	ObjectId idAt(Tile at) const;
 	int seenCount() const;

@@ -26,6 +26,21 @@ int recruit(Town & town, int level, int count, Resources & purse)
 	return 0;
 }
 
+std::optional<UpgradeOption> upgrade(Town & town, ObjectId holder, int slot, Resources & purse)
+{
+	const auto option = std::find_if(town.upgrades.begin(), town.upgrades.end(), [&](const UpgradeOption & o) {
+		return o.holder == holder && o.slot == slot;
+	});
+	if(option == town.upgrades.end() || !purse.covers(option->cost))
+		return std::nullopt;
+	const UpgradeOption taken = *option;
+	purse -= taken.cost;
+	town.upgrades.erase(option);
+	if(holder == NoObject)
+		town.garrisonStrength += taken.gain;
+	return taken;
+}
+
 int64_t enlist(Dwelling & dwelling, Resources & purse)
 {
 	Purse wallet{purse, {}};

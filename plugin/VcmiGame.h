@@ -42,6 +42,7 @@ public:
 	vanguard::MoveResult moveToward(vanguard::ObjectId hero, vanguard::Tile to) override;
 	bool build(vanguard::ObjectId town, int building) override;
 	int recruit(vanguard::ObjectId town, int level, int count) override;
+	int upgrade(vanguard::ObjectId town, vanguard::ObjectId holder, int slot) override;
 	bool hire(vanguard::ObjectId town) override;
 	bool sell(vanguard::Res resource, int64_t amount) override;
 	bool takeGarrison(vanguard::ObjectId hero, vanguard::ObjectId town) override;

@@ -655,3 +655,108 @@ TEST(Kingdom, NothingIsSoldWithoutAMarket)
 	for(const Command & command : game.commands())
 		EXPECT_NE(command.kind, Command::Kind::Sell);
 }
+
+TEST(Kingdom, UpgradesTheTroopsOfTheHeroThatComesHome)
+{
+	ScriptedOptions options;
+	options.tilesPerDay = 4;
+	options.sight = 20;
+	options.heroStrength = 1000;
+	options.garrison = 300;
+	options.purse[Res::Gold] = 700;
+	ScriptedGame game({
+		"######",
+		"#H.T.#",
+		"######",
+	}, options);
+	const ObjectId hero = game.idAt({1, 1, 0});
+	const ObjectId town = game.idAt({3, 1, 0});
+	UpgradeOption carried;
+	carried.holder = hero;
+	carried.slot = 2;
+	carried.count = 12;
+	carried.cost[Res::Gold] = 400;
+	carried.gain = 900;
+	UpgradeOption housed;
+	housed.slot = 0;
+	housed.count = 5;
+	housed.cost[Res::Gold] = 200;
+	housed.gain = 250;
+	game.offerUpgrade(town, carried);
+	game.offerUpgrade(town, housed);
+
+	Kingdom kingdom = makeKingdom();
+	const std::vector<TurnReport> reports = play(kingdom, game, 1);
+
+	std::vector<Spent> spent;
+	for(const TurnReport & report : reports)
+		for(const Event & event : report.events)
+			if(const Spent * s = std::get_if<Spent>(&event))
+				spent.push_back(*s);
+	ASSERT_EQ(spent.size(), 2u);
+	EXPECT_EQ(spent[0], (Spent{Upgrade{town, hero, 2}, 12}));
+	EXPECT_EQ(spent[1], (Spent{Upgrade{town, NoObject, 0}, 5}));
+	EXPECT_EQ(game.strengthOf(hero), 1000 + 900 + 300 + 250);
+	EXPECT_EQ(game.garrisonOf(town), 0);
+	EXPECT_EQ(game.purse()[Res::Gold], 100);
+	EXPECT_TRUE(game.towns().front().upgrades.empty());
+}
+
+namespace
+{
+
+ScriptedOptions farFromHome(int64_t goldInPurse)
+{
+	ScriptedOptions options;
+	options.tilesPerDay = 4;
+	options.sight = 20;
+	options.heroStrength = 100000;
+	options.purse[Res::Gold] = goldInPurse;
+	RecruitOption recruit;
+	recruit.level = 1;
+	recruit.available = 5;
+	recruit.unitCost[Res::Gold] = 100;
+	recruit.unitStrength = 10;
+	options.recruits = {recruit};
+	return options;
+}
+
+const std::vector<std::string> LongRoad = {
+	"##############",
+	"#T..........H#",
+	"##############",
+};
+
+}
+
+TEST(Kingdom, BuysTheTroopsOnOfferWithNoHeroInTown)
+{
+	ScriptedGame game(LongRoad, farFromHome(700));
+	const ObjectId town = game.idAt({1, 1, 0});
+
+	Kingdom kingdom = makeKingdom();
+	const std::vector<TurnReport> reports = play(kingdom, game, 1);
+
+	EXPECT_EQ(game.garrisonOf(town), 50);
+	EXPECT_EQ(game.purse()[Res::Gold], 200);
+	EXPECT_TRUE(stepsOf(reports).empty());
+}
+
+TEST(Kingdom, KeepsTheGoldAnIncomeBuildingWaitsFor)
+{
+	ScriptedOptions options = farFromHome(700);
+	BuildOption hall;
+	hall.id = 11;
+	hall.kind = BuildKind::Income;
+	hall.cost[Res::Gold] = 1000;
+	hall.dailyGold = 500;
+	options.builds = {hall};
+	ScriptedGame game(LongRoad, options);
+	const ObjectId town = game.idAt({1, 1, 0});
+
+	Kingdom kingdom = makeKingdom();
+	play(kingdom, game, 1);
+
+	EXPECT_EQ(game.garrisonOf(town), 0);
+	EXPECT_EQ(game.purse()[Res::Gold], 700);
+}

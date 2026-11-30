@@ -147,7 +147,7 @@ std::vector<Aim> GatherSource::propose(const Hero & hero, const Situation & situ
 		if(!chosen || chosen->id != hero.id)
 			continue;
 		Purse copy{situation.liquid, {}};
-		const int64_t gain = town.garrisonStrength + Outlay::enlist(town, copy).strength;
+		const int64_t gain = town.garrisonStrength + Outlay::muster(town, hero.id, copy).strength;
 		if(gain <= 0)
 			continue;
 		if(hero.strength != 0 && gain * 4 < hero.strength)
@@ -395,6 +395,11 @@ std::vector<const Town *> byId(const std::vector<Town> & towns)
 	return order;
 }
 
+int heroCap(const std::vector<Town> & towns)
+{
+	return HeroesBeyondTowns + HeroesPerTown * static_cast<int>(towns.size());
+}
+
 }
 
 std::vector<Purchase> Outlay::plan(const std::vector<Town> & towns, int heroes, Purse & purse, const Yield & yield)
@@ -407,7 +412,7 @@ std::vector<Purchase> Outlay::plan(const std::vector<Town> & towns, int heroes, 
 
 std::vector<Purchase> Outlay::hires(const std::vector<Town> & towns, int heroes, Purse & purse)
 {
-	const int cap = HeroesBeyondTowns + HeroesPerTown * static_cast<int>(towns.size());
+	const int cap = heroCap(towns);
 	int count = heroes;
 	std::vector<Purchase> purchases;
 	for(const Town * town : byId(towns))
@@ -433,6 +438,50 @@ std::vector<Purchase> Outlay::builds(const std::vector<Town> & towns, Purse & pu
 Enlistment Outlay::enlist(const Town & town, Purse & purse)
 {
 	return enlist(town.id, town.recruits, purse);
+}
+
+Muster Outlay::muster(const Town & town, ObjectId hero, Purse & purse)
+{
+	std::vector<const UpgradeOption *> offers;
+	for(const UpgradeOption & option : town.upgrades)
+		if(option.gain > 0 && (option.holder == hero || option.holder == NoObject))
+			offers.push_back(&option);
+	const auto perGold = [](const UpgradeOption * option) {
+		return static_cast<double>(option->gain) / static_cast<double>(std::max<int64_t>(1, goldValue(option->cost)));
+	};
+	std::stable_sort(offers.begin(), offers.end(), [&](const UpgradeOption * a, const UpgradeOption * b) {
+		return perGold(a) > perGold(b);
+	});
+
+	Muster muster;
+	for(const UpgradeOption * option : offers)
+		if(purse.pay(option->cost))
+		{
+			muster.purchases.push_back(Upgrade{town.id, option->holder, option->slot});
+			muster.strength += option->gain;
+		}
+	const Enlistment enlistment = enlist(town, purse);
+	muster.purchases.insert(muster.purchases.end(), enlistment.recruits.begin(), enlistment.recruits.end());
+	muster.strength += enlistment.strength;
+	return muster;
+}
+
+std::vector<Purchase> Outlay::garrisons(const std::vector<Town> & towns, int heroes, Purse & purse)
+{
+	const std::vector<const Town *> order = byId(towns);
+	const auto hiring = std::find_if(order.begin(), order.end(), [](const Town * town) {
+		return town->canHire;
+	});
+	if(heroes < heroCap(towns) && hiring != order.end())
+		purse.hold((*hiring)->hireCost);
+
+	std::vector<Purchase> purchases;
+	for(const Town * town : order)
+	{
+		const Muster bought = muster(*town, NoObject, purse);
+		purchases.insert(purchases.end(), bought.purchases.begin(), bought.purchases.end());
+	}
+	return purchases;
 }
 
 Enlistment Outlay::enlist(ObjectId place, const std::vector<RecruitOption> & recruits, Purse & purse)
@@ -469,6 +518,8 @@ std::vector<Sale> Outlay::sales(const std::vector<Town> & towns, const std::vect
 	{
 		kept += town.stillToBuild;
 		keep(town.recruits);
+		for(const UpgradeOption & option : town.upgrades)
+			kept += option.cost;
 	}
 	for(const Dwelling & dwelling : dwellings)
 		keep(dwelling.recruits);

@@ -426,6 +426,35 @@ int ScriptedGame::recruit(ObjectId id, int level, int count)
 	return 0;
 }
 
+int ScriptedGame::upgrade(ObjectId id, ObjectId holder, int slot)
+{
+	commandLog.push_back(Command{Command::Kind::Upgrade, id, Tile{}, holder, slot});
+	const auto hero = std::find_if(heroList.begin(), heroList.end(), [&](const Hero & h) {
+		return h.id == holder;
+	});
+	if(holder != NoObject && hero == heroList.end())
+		return 0;
+	for(Town & town : townList)
+	{
+		if(town.id != id || (holder != NoObject && !(town.tile == hero->tile)))
+			continue;
+		const std::optional<UpgradeOption> taken = books::upgrade(town, holder, slot, purseNow);
+		if(!taken)
+			return 0;
+		if(holder != NoObject)
+			hero->strength += taken->gain;
+		return taken->count;
+	}
+	return 0;
+}
+
+void ScriptedGame::offerUpgrade(ObjectId id, const UpgradeOption & option)
+{
+	for(Town & town : townList)
+		if(town.id == id)
+			town.upgrades.push_back(option);
+}
+
 bool ScriptedGame::hire(ObjectId id)
 {
 	commandLog.push_back(Command{Command::Kind::Hire, id, Tile{}, 0, 0});

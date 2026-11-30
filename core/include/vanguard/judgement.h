@@ -52,6 +52,4 @@ struct Purse
 	void hold(const Resources & cost);
 };
 
-int64_t muster(const Hero & hero, const Town & town);
-
 }

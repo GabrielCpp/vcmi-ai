@@ -65,6 +65,62 @@ int64_t hostileStrength(const CCreatureSet & army)
 	return total;
 }
 
+constexpr int MaxUpgradeSteps = 4;
+
+std::vector<const CCreature *> upgradePath(const CGTownInstance & town, const CCreature * from)
+{
+	std::vector<const CCreature *> path;
+	const CCreature * current = from;
+	for(int step = 0; current && step < MaxUpgradeSteps; ++step)
+	{
+		const CCreature * best = nullptr;
+		for(const auto & dwelling : town.creatures)
+		{
+			if(!vstd::contains(dwelling.second, current->getId()))
+				continue;
+			for(const CreatureID & id : dwelling.second)
+			{
+				const CCreature * next = id.toCreature();
+				if(!next || !vstd::contains(current->upgrades, id) || next->getAIValue() <= current->getAIValue())
+					continue;
+				if(!best || next->getAIValue() > best->getAIValue())
+					best = next;
+			}
+		}
+		if(!best)
+			break;
+		path.push_back(best);
+		current = best;
+	}
+	return path;
+}
+
+void addUpgrades(const CGTownInstance & town, const CCreatureSet & army, vanguard::ObjectId holder, std::vector<vanguard::UpgradeOption> & out)
+{
+	for(const auto & slot : army.Slots())
+	{
+		const CCreature * current = slot.second->getCreature();
+		if(!current)
+			continue;
+		vanguard::UpgradeOption option;
+		option.holder = holder;
+		option.slot = slot.first.getNum();
+		option.count = slot.second->getCount();
+		for(const CCreature * next : upgradePath(town, current))
+		{
+			ResourceSet step = next->getFullRecruitCost() - current->getFullRecruitCost();
+			step.positive();
+			const vanguard::Resources unit = resourcesOf(step);
+			for(int i = 0; i < vanguard::ResCount; ++i)
+				option.cost.amount[i] += unit.amount[i] * option.count;
+			option.gain += static_cast<int64_t>(next->getAIValue() - current->getAIValue()) * option.count;
+			current = next;
+		}
+		if(option.gain > 0)
+			out.push_back(option);
+	}
+}
+
 std::vector<vanguard::RecruitOption> offersOf(const CGDwelling & dwelling)
 {
 	std::vector<vanguard::RecruitOption> offers;
@@ -478,6 +534,11 @@ vanguard::Town VcmiGame::townOf(const CGTownInstance * town) const
 		option.unitStrength = creature->getAIValue();
 		out.recruits.push_back(option);
 	}
+
+	if(!town->getGarrisonHero())
+		addUpgrades(*town, *town, vanguard::NoObject, out.upgrades);
+	for(const CGHeroInstance * hero : cb.getHeroesInfo())
+		addUpgrades(*town, *hero, hero->id.getNum(), out.upgrades);
 	return out;
 }
 
@@ -738,6 +799,54 @@ int VcmiGame::recruit(vanguard::ObjectId townId, int level, int count)
 	if(!town || level >= static_cast<int>(town->creatures.size()))
 		return 0;
 	return before - static_cast<int>(town->creatures[level].first);
+}
+
+int VcmiGame::upgrade(vanguard::ObjectId townId, vanguard::ObjectId holderId, int slotNumber)
+{
+	const auto army = [&]() -> const CArmedInstance * {
+		const CGTownInstance * town = ourTown(townId);
+		if(!town)
+			return nullptr;
+		if(holderId == vanguard::NoObject)
+			return town->getGarrisonHero() ? nullptr : town;
+		const CGHeroInstance * hero = ourHero(holderId);
+		return hero && town->getVisitingHero() == hero ? hero : nullptr;
+	};
+
+	const SlotID slot(slotNumber);
+	const CArmedInstance * holder = army();
+	if(!holder || !holder->hasStackAtSlot(slot))
+		return 0;
+
+	const int count = holder->getStackCount(slot);
+	const std::vector<const CCreature *> path = upgradePath(*ourTown(townId), holder->getCreature(slot));
+	size_t done = 0;
+	for(const CCreature * next : path)
+	{
+		seen.reset();
+		cb.upgradeCreature(holder, slot, next->getId());
+		settle();
+		holder = army();
+		if(!holder || !holder->hasStackAtSlot(slot) || holder->getCreature(slot) != next)
+			break;
+		++done;
+	}
+	if(done == 0)
+		return 0;
+	if(done < path.size() || !holder)
+		return count;
+
+	std::vector<SlotID> twins;
+	for(const auto & other : holder->Slots())
+		if(other.first != slot && other.second->getCreature() == path.back())
+			twins.push_back(other.first);
+	for(const SlotID & twin : twins)
+	{
+		seen.reset();
+		cb.mergeStacks(holder, holder, twin, slot);
+		settle();
+	}
+	return count;
 }
 
 bool VcmiGame::sell(vanguard::Res resource, int64_t amount)

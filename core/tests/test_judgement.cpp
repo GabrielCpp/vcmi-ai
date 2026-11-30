@@ -145,15 +145,6 @@ TEST(Judgement, DensityOfEmptyLandIsTheUnseenFloor)
 	EXPECT_DOUBLE_EQ(yield.density(land, {}), yield.unseenPerTile);
 }
 
-TEST(Judgement, MusterAddsTheGarrison)
-{
-	Hero hero;
-	hero.strength = 700;
-	Town town;
-	town.garrisonStrength = 300;
-	EXPECT_EQ(muster(hero, town), 1000);
-}
-
 TEST(Purse, PayRefusesWhatItDoesNotCoverAndStaysUnchanged)
 {
 	Purse purse;

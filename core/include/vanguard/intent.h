@@ -127,7 +127,16 @@ struct Hire
 	friend bool operator==(const Hire &, const Hire &) = default;
 };
 
-using Purchase = std::variant<Build, Recruit, Hire>;
+struct Upgrade
+{
+	ObjectId town = NoObject;
+	ObjectId holder = NoObject;
+	int slot = 0;
+
+	friend bool operator==(const Upgrade &, const Upgrade &) = default;
+};
+
+using Purchase = std::variant<Build, Recruit, Hire, Upgrade>;
 
 struct Sale
 {
@@ -143,12 +152,20 @@ struct Enlistment
 	int64_t strength = 0;
 };
 
+struct Muster
+{
+	std::vector<Purchase> purchases;
+	int64_t strength = 0;
+};
+
 struct Outlay
 {
 	static std::vector<Purchase> plan(const std::vector<Town> & towns, int heroes, Purse & purse, const Yield & yield);
 	static std::vector<Purchase> hires(const std::vector<Town> & towns, int heroes, Purse & purse);
 	static std::vector<Purchase> builds(const std::vector<Town> & towns, Purse & purse, const Yield & yield);
 	static Enlistment enlist(const Town & town, Purse & purse);
+	static Muster muster(const Town & town, ObjectId hero, Purse & purse);
+	static std::vector<Purchase> garrisons(const std::vector<Town> & towns, int heroes, Purse & purse);
 	static Enlistment enlist(ObjectId place, const std::vector<RecruitOption> & recruits, Purse & purse);
 	static std::vector<Sale> sales(const std::vector<Town> & towns, const std::vector<Dwelling> & dwellings, const Resources & stock, const Resources & prices);
 };

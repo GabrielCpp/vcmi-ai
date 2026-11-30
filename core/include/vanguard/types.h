@@ -155,6 +155,17 @@ struct RecruitOption
 	int64_t unitStrength = 0;
 };
 
+struct UpgradeOption
+{
+	ObjectId holder = NoObject;
+	int slot = 0;
+	int count = 0;
+	Resources cost;
+	int64_t gain = 0;
+
+	friend bool operator==(const UpgradeOption &, const UpgradeOption &) = default;
+};
+
 struct Town
 {
 	ObjectId id = NoObject;
@@ -166,6 +177,7 @@ struct Town
 	Resources stillToBuild;
 	std::vector<BuildOption> builds;
 	std::vector<RecruitOption> recruits;
+	std::vector<UpgradeOption> upgrades;
 };
 
 struct Dwelling

@@ -38,6 +38,7 @@ public:
 	MoveResult moveToward(ObjectId hero, Tile to) override;
 	bool build(ObjectId town, int building) override;
 	int recruit(ObjectId town, int level, int count) override;
+	int upgrade(ObjectId town, ObjectId holder, int slot) override;
 	bool hire(ObjectId town) override;
 	bool sell(Res resource, int64_t amount) override;
 	bool takeGarrison(ObjectId hero, ObjectId town) override;
@@ -404,6 +405,24 @@ int Sketch::recruit(ObjectId id, int level, int count)
 	return 0;
 }
 
+int Sketch::upgrade(ObjectId townId, ObjectId holder, int slot)
+{
+	if(holder != NoObject && (!alive || holder != hero.id))
+		return 0;
+	for(Town & town : townList)
+	{
+		if(town.id != townId || (holder != NoObject && !(town.tile == hero.tile)))
+			continue;
+		const std::optional<UpgradeOption> taken = books::upgrade(town, holder, slot, purseNow);
+		if(!taken)
+			return 0;
+		if(holder != NoObject)
+			hero.strength += static_cast<int64_t>(static_cast<double>(taken->gain) * hero.traits.might);
+		return taken->count;
+	}
+	return 0;
+}
+
 bool Sketch::hire(ObjectId)
 {
 	return false;
@@ -475,6 +494,8 @@ double Foresight::worth(const View & now, ObjectId hero, const Boon & boon)
 	double total = static_cast<double>(goldValue(sketch.purse()));
 	total += static_cast<double>(goldValue(sketch.income())) * daysLeft;
 	total += static_cast<double>(sketch.strength()) * GoldPerStrength;
+	for(const Town & town : sketch.towns())
+		total += static_cast<double>(town.garrisonStrength) * GoldPerStrength;
 	total += sketch.revealed() * perTile;
 	return total;
 }

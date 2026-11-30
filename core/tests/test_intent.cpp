@@ -590,3 +590,155 @@ TEST(Outlay, KeepsWhatTheCreaturesOnSaleCost)
 
 	EXPECT_EQ(sales, (std::vector<Sale>{Sale{Res::Gems, 3}}));
 }
+
+namespace
+{
+
+UpgradeOption upgradeOf(ObjectId holder, int slot, int64_t cost, int64_t gain)
+{
+	UpgradeOption option;
+	option.holder = holder;
+	option.slot = slot;
+	option.count = 10;
+	option.cost = gold(cost);
+	option.gain = gain;
+	return option;
+}
+
+}
+
+TEST(Outlay, MusterBuysTheCheapestStrengthAmongUpgradesThenRecruits)
+{
+	Town town = townWith(3);
+	RecruitOption pikes;
+	pikes.level = 1;
+	pikes.available = 10;
+	pikes.unitCost = gold(100);
+	pikes.unitStrength = 80;
+	town.recruits = {pikes};
+	town.upgrades = {upgradeOf(7, 0, 400, 300), upgradeOf(7, 1, 200, 600), upgradeOf(NoObject, 2, 100, 100)};
+	Purse purse;
+	purse.free = gold(1000);
+
+	const Muster muster = Outlay::muster(town, 7, purse);
+
+	ASSERT_EQ(muster.purchases.size(), 4u);
+	EXPECT_EQ(muster.purchases[0], Purchase(Upgrade{3, 7, 1}));
+	EXPECT_EQ(muster.purchases[1], Purchase(Upgrade{3, NoObject, 2}));
+	EXPECT_EQ(muster.purchases[2], Purchase(Upgrade{3, 7, 0}));
+	EXPECT_EQ(muster.purchases[3], Purchase(Recruit{3, 1, 3}));
+	EXPECT_EQ(muster.strength, 600 + 100 + 300 + 3 * 80);
+	EXPECT_EQ(purse.free[Res::Gold], 0);
+}
+
+TEST(Outlay, MusterLeavesAnotherHerosTroopsAndWhatThePurseCannotPay)
+{
+	Town town = townWith(3);
+	town.upgrades = {upgradeOf(8, 0, 100, 900), upgradeOf(7, 1, 600, 500), upgradeOf(7, 2, 300, 200)};
+	Purse purse;
+	purse.free = gold(500);
+
+	const Muster muster = Outlay::muster(town, 7, purse);
+
+	ASSERT_EQ(muster.purchases.size(), 1u);
+	EXPECT_EQ(muster.purchases[0], Purchase(Upgrade{3, 7, 2}));
+	EXPECT_EQ(muster.strength, 200);
+	EXPECT_EQ(purse.free[Res::Gold], 200);
+}
+
+TEST(Outlay, KeepsWhatTheUpgradesCost)
+{
+	Town town;
+	UpgradeOption option;
+	option.cost[Res::Gems] = 3;
+	town.upgrades = {option};
+	Resources stock;
+	stock[Res::Gems] = 5;
+	Resources prices;
+	prices[Res::Gems] = 50;
+
+	EXPECT_EQ(Outlay::sales({town}, NoDwellings, stock, prices), (std::vector<Sale>{Sale{Res::Gems, 2}}));
+}
+
+TEST(Sources, GatherGainCountsAnUpgradeThePurseCanPay)
+{
+	ScriptedOptions options;
+	options.sight = 20;
+	options.heroStrength = 1000;
+	ScriptedGame game({
+		"#####",
+		"#HT.#",
+		"#####",
+	}, options);
+	const ObjectId hero = game.idAt({1, 1, 0});
+	game.offerUpgrade(game.idAt({2, 1, 0}), upgradeOf(hero, 0, 400, 900));
+	const Land land = survey(game);
+	const std::vector<Prize> prizes = game.prizes();
+	const std::vector<Guard> guards = game.guards();
+	const std::vector<Town> towns = game.towns();
+	const std::vector<Hero> heroes = game.heroes();
+	const StrengthForecast forecast;
+	const Yield yield;
+	const std::set<Ban> banned;
+
+	const Resources rich = gold(400);
+	const Situation able{game, land, prizes, guards, towns, NoDwellings, heroes, rich, forecast, yield, banned};
+	const std::vector<Aim> aims = GatherSource().propose(heroes.front(), able);
+	ASSERT_EQ(aims.size(), 1u);
+	EXPECT_DOUBLE_EQ(aims.front().worth, 900 * GoldPerStrength);
+
+	const Resources poor = gold(399);
+	const Situation unable{game, land, prizes, guards, towns, NoDwellings, heroes, poor, forecast, yield, banned};
+	EXPECT_TRUE(GatherSource().propose(heroes.front(), unable).empty());
+}
+
+namespace
+{
+
+RecruitOption pikes(int available)
+{
+	RecruitOption option;
+	option.level = 1;
+	option.available = available;
+	option.unitCost = gold(100);
+	option.unitStrength = 80;
+	return option;
+}
+
+}
+
+TEST(Outlay, GarrisonsBuyTheTroopsInTownAndLeaveAHerosUpgrade)
+{
+	Town town = townWith(3);
+	town.recruits = {pikes(10)};
+	town.upgrades = {upgradeOf(7, 0, 100, 900), upgradeOf(NoObject, 1, 300, 500)};
+	Purse purse;
+	purse.free = gold(1000);
+
+	const std::vector<Purchase> bought = Outlay::garrisons({town}, 4, purse);
+
+	ASSERT_EQ(bought.size(), 2u);
+	EXPECT_EQ(bought[0], Purchase(Upgrade{3, NoObject, 1}));
+	EXPECT_EQ(bought[1], Purchase(Recruit{3, 1, 7}));
+	EXPECT_EQ(purse.free[Res::Gold], 0);
+}
+
+TEST(Outlay, GarrisonsLeaveTheHirePriceWhileUnderTheHeroCap)
+{
+	Town town = townWith(3);
+	town.recruits = {pikes(10)};
+	town.canHire = true;
+	town.hireCost = gold(2500);
+	Purse purse;
+	purse.free = gold(3000);
+
+	const std::vector<Purchase> bought = Outlay::garrisons({town}, 1, purse);
+
+	ASSERT_EQ(bought.size(), 1u);
+	EXPECT_EQ(bought[0], Purchase(Recruit{3, 1, 5}));
+	EXPECT_EQ(purse.held[Res::Gold], 2500);
+
+	Purse full;
+	full.free = gold(3000);
+	EXPECT_EQ(Outlay::garrisons({town}, 4, full), (std::vector<Purchase>{Recruit{3, 1, 10}}));
+}

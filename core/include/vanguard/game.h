@@ -34,6 +34,7 @@ public:
 	virtual MoveResult moveToward(ObjectId hero, Tile to) = 0;
 	virtual bool build(ObjectId town, int building) = 0;
 	virtual int recruit(ObjectId town, int level, int count) = 0;
+	virtual int upgrade(ObjectId town, ObjectId holder, int slot) = 0;
 	virtual bool hire(ObjectId town) = 0;
 	virtual bool sell(Res resource, int64_t amount) = 0;
 	virtual bool takeGarrison(ObjectId hero, ObjectId town) = 0;

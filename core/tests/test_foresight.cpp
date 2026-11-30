@@ -214,3 +214,42 @@ TEST(Foresight, OnATieTheLargerBoonWins)
 	EXPECT_EQ(planner.choose(game, hero, {Boon{}, pace(1.5)}).pick, 1u);
 	EXPECT_EQ(planner.choose(game, hero, {pace(1.5), Boon{}}).pick, 0u);
 }
+
+TEST(Foresight, ProjectionPlaysAnUpgradeAtHome)
+{
+	ScriptedOptions options = allSeen(8, 1000);
+	options.purse[Res::Gold] = 1000;
+	ScriptedGame game({"#####", "#HT.#", "#####"}, options);
+	const ObjectId hero = game.heroes().front().id;
+	Foresight planner = foresight(3);
+
+	const double plain = planner.worth(game, hero, Boon{});
+	UpgradeOption option;
+	option.holder = hero;
+	option.count = 10;
+	option.cost[Res::Gold] = 400;
+	option.gain = 2000;
+	game.offerUpgrade(game.towns().front().id, option);
+
+	EXPECT_DOUBLE_EQ(planner.worth(game, hero, Boon{}) - plain, 2000 * GoldPerStrength - 400);
+}
+
+TEST(Foresight, WorthCountsTheTroopsBoughtIntoATown)
+{
+	ScriptedOptions options = allSeen(8, 100000);
+	options.purse[Res::Gold] = 1000;
+	ScriptedGame plain({"#####", "#HT.#", "#####"}, options);
+	RecruitOption recruit;
+	recruit.level = 1;
+	recruit.available = 10;
+	recruit.unitCost[Res::Gold] = 100;
+	recruit.unitStrength = 300;
+	options.recruits = {recruit};
+	ScriptedGame stocked({"#####", "#HT.#", "#####"}, options);
+	Foresight planner = foresight(3);
+
+	const double without = planner.worth(plain, plain.heroes().front().id, Boon{});
+	const double with = planner.worth(stocked, stocked.heroes().front().id, Boon{});
+
+	EXPECT_DOUBLE_EQ(with - without, 3000 * GoldPerStrength - 1000);
+}

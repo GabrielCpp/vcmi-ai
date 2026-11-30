@@ -32,6 +32,8 @@ bool spend(Game & game, const std::vector<Purchase> & purchases, TurnReport & re
 			done = game.hire(hire->town) ? 1 : 0;
 			hired = hired || done > 0;
 		}
+		else if(const Upgrade * upgrade = std::get_if<Upgrade>(&purchase))
+			done = game.upgrade(upgrade->town, upgrade->holder, upgrade->slot);
 		else
 		{
 			const Recruit & recruit = std::get<Recruit>(purchase);
@@ -66,6 +68,7 @@ TurnReport Kingdom::takeTurn(Game & game)
 	trade(game, report);
 	Purse purse{game.purse(), {}};
 	spend(game, Outlay::builds(game.towns(), purse, yield), report);
+	spend(game, Outlay::garrisons(game.towns(), static_cast<int>(game.heroes().size()), purse), report);
 	return report;
 }
 
@@ -133,11 +136,7 @@ void Kingdom::march(Game & game, TurnReport & report) const
 						return t.id == aim.target;
 					});
 					if(town != towns.end())
-						for(const Recruit & recruit : Outlay::enlist(*town, liquid).recruits)
-						{
-							const int done = game.recruit(recruit.town, recruit.level, recruit.count);
-							report.events.push_back(Spent{recruit, done});
-						}
+						spend(game, Outlay::muster(*town, aim.hero, liquid).purchases, report);
 					step.garrisonTaken = game.takeGarrison(aim.hero, aim.target);
 					if(!step.garrisonTaken)
 						banned.insert(Ban{aim.hero, aim.target, aim.tile});
