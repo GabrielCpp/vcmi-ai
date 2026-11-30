@@ -9,14 +9,14 @@ namespace vanguard::sim
 namespace
 {
 
-double lossCurve(int64_t ours, int64_t theirs)
+double lossCurve(int64_t ours, int64_t theirs, double toll)
 {
 	if(theirs <= 0)
 		return 0.0;
 	if(ours <= 0)
 		return 1.0;
 	double ratio = std::min(1.0, static_cast<double>(theirs) / static_cast<double>(ours));
-	return 1.0 - std::sqrt(1.0 - ratio * ratio);
+	return std::min(1.0, toll * (1.0 - std::sqrt(1.0 - ratio * ratio)));
 }
 
 }
@@ -43,8 +43,9 @@ Result Meeting::meet(int64_t ours, int64_t theirs, uint64_t draw) const
 	return result;
 }
 
-RatioOdds::RatioOdds(double sharpness)
+RatioOdds::RatioOdds(double sharpness, double toll)
 	: sharpness(sharpness)
+	, toll(toll)
 {
 }
 
@@ -60,11 +61,12 @@ double RatioOdds::chance(int64_t ours, int64_t theirs) const
 
 double RatioOdds::loss(int64_t ours, int64_t theirs) const
 {
-	return lossCurve(ours, theirs);
+	return lossCurve(ours, theirs, toll);
 }
 
-FixedOdds::FixedOdds(double margin)
+FixedOdds::FixedOdds(double margin, double toll)
 	: margin(margin)
+	, toll(toll)
 {
 }
 
@@ -79,7 +81,7 @@ double FixedOdds::chance(int64_t ours, int64_t theirs) const
 
 double FixedOdds::loss(int64_t ours, int64_t theirs) const
 {
-	return lossCurve(ours, theirs);
+	return lossCurve(ours, theirs, toll);
 }
 
 }

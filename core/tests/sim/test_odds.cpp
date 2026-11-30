@@ -59,6 +59,15 @@ TEST(Odds, ALossCostsTheWholeArmyAndAWinCostsTheCurveShare)
 	EXPECT_NEAR(won.lossShare, 1.0 - std::sqrt(0.75), 1e-12);
 }
 
+TEST(Odds, TheTollScalesWhatAWinCostsAndNeverPassesTheWholeArmy)
+{
+	FixedOdds tolled(1.0, 2.0);
+	EXPECT_NEAR(tolled.meet(1000, 500, 0).lossShare, 2.0 * (1.0 - std::sqrt(0.75)), 1e-12);
+	EXPECT_EQ(tolled.meet(1000, 990, 0).lossShare, 1.0);
+	RatioOdds measured;
+	EXPECT_NEAR(measured.loss(1000, 500), MeasuredToll * (1.0 - std::sqrt(0.75)), 1e-12);
+}
+
 TEST(Odds, TheDrawDecidesTheRatioFight)
 {
 	RatioOdds odds;

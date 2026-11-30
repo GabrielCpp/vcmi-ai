@@ -121,7 +121,7 @@ int replayCommand(const Args & args)
 {
 	if(args.words.size() < 2)
 	{
-		std::fprintf(stderr, "usage: vanguard_sim replay <start> <trace> [--days 28] [--seed 1] [--odds ratio|fixed] [--sharpness 8] [--margin 1] [--csv]\n");
+		std::fprintf(stderr, "usage: vanguard_sim replay <start> <trace> [--days 28] [--seed 1] [--odds ratio|fixed] [--sharpness 8] [--margin 1] [--toll 1.55] [--csv]\n");
 		return 2;
 	}
 	Start start = load(args.words[0]);
@@ -132,9 +132,9 @@ int replayCommand(const Args & args)
 	Atlas atlas(withWaypoints(std::move(start), trace));
 	std::unique_ptr<Meeting> odds;
 	if(args.text("odds", "ratio") == "fixed")
-		odds = std::make_unique<FixedOdds>(args.real("margin", 1.0));
+		odds = std::make_unique<FixedOdds>(args.real("margin", 1.0), args.real("toll", MeasuredToll));
 	else
-		odds = std::make_unique<RatioOdds>(args.real("sharpness", 8.0));
+		odds = std::make_unique<RatioOdds>(args.real("sharpness", 8.0), args.real("toll", MeasuredToll));
 	Rulebook rules(atlas, *odds);
 	Trial trial = replay(rules, first(atlas, seed), trace, lastDay);
 	if(args.has("csv"))

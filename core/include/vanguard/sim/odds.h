@@ -5,6 +5,8 @@
 namespace vanguard::sim
 {
 
+constexpr double MeasuredToll = 1.55;
+
 struct Result
 {
 	bool win = false;
@@ -23,23 +25,25 @@ public:
 class RatioOdds : public Meeting
 {
 public:
-	explicit RatioOdds(double sharpness = 8.0);
+	explicit RatioOdds(double sharpness = 8.0, double toll = MeasuredToll);
 	double chance(int64_t ours, int64_t theirs) const override;
 	double loss(int64_t ours, int64_t theirs) const override;
 
 private:
 	double sharpness;
+	double toll;
 };
 
 class FixedOdds : public Meeting
 {
 public:
-	explicit FixedOdds(double margin = 1.0);
+	explicit FixedOdds(double margin = 1.0, double toll = 1.0);
 	double chance(int64_t ours, int64_t theirs) const override;
 	double loss(int64_t ours, int64_t theirs) const override;
 
 private:
 	double margin;
+	double toll;
 };
 
 double unit(uint64_t draw);

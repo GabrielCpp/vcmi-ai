@@ -32,6 +32,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--days", type=int, default=28, help="the days to replay")
     parser.add_argument("--odds", choices=["ratio", "fixed"], default="ratio", help="how the replay settles a fight")
     parser.add_argument("--margin", type=float, default=1.0, help="with fixed odds, the might over the guard that wins")
+    parser.add_argument("--toll", type=float, default=1.55, help="how many times the loss curve a won fight costs")
     parser.add_argument("--seed", type=int, default=1, help="the seed of the fight draws")
     return parser.parse_args()
 
@@ -251,12 +252,12 @@ def fight_table(real: list[dict], simulated: list[dict[str, str]]) -> None:
     print("real fights the replay never met:", ", ".join(f"{f['tile']} ({f['hero']} against {f['defender']})" for f in unmet) or "none")
 
 
-def curve(ratio: float) -> float:
+def curve(ratio: float, toll: float) -> float:
     capped = min(1.0, ratio)
-    return 1.0 - (1.0 - capped * capped) ** 0.5
+    return min(1.0, toll * (1.0 - (1.0 - capped * capped) ** 0.5))
 
 
-def loss_table(real: list[dict]) -> None:
+def loss_table(real: list[dict], toll: float) -> None:
     counted = [f for f in real if f["lost"] is not None and f["side"] == 0 and f["winner"] == 0 and f["hero"] > 0 and f["attacker"] > 0]
     if not counted:
         print("real losses per fight: the log has no battle cost lines")
@@ -267,8 +268,8 @@ def loss_table(real: list[dict]) -> None:
     for f in counted:
         ratio = f["defender"] / f["hero"]
         share = f["lost"] / f["attacker"]
-        predicted += curve(ratio) * f["attacker"]
-        rows.append([f["tile"], str(f["attacker"]), str(f["hero"]), str(f["defender"]), f"{ratio:.2f}", str(f["lost"]), f"{share:.2f}", f"{curve(ratio):.2f}"])
+        predicted += curve(ratio, toll) * f["attacker"]
+        rows.append([f["tile"], str(f["attacker"]), str(f["hero"]), str(f["defender"]), f"{ratio:.2f}", str(f["lost"]), f"{share:.2f}", f"{curve(ratio, toll):.2f}"])
     show(headers, rows)
     lost = sum(f["lost"] for f in counted)
     print(f"real losses over {len(counted)} won attacks: {lost}; the loss curve gives {predicted:.0f}")
@@ -306,7 +307,7 @@ def main() -> int:
     colour = COLOURS[start["seat"]]
     log = parse_log(vanguard_lines(run / "client.out", colour), start["heroes"])
     (run / f"trace-{args.seat}.txt").write_text(trace_text(start["heroes"], log["events"]))
-    sections = simulate(run, args.seat, args.days, ["--odds", args.odds, "--margin", str(args.margin), "--seed", str(args.seed)])
+    sections = simulate(run, args.seat, args.days, ["--odds", args.odds, "--margin", str(args.margin), "--toll", str(args.toll), "--seed", str(args.seed)])
     real = real_rows(run / "stats.csv", colour)
 
     print(f"trial of {run.name}, seat {args.seat} ({colour}), {args.days} days")
@@ -318,7 +319,7 @@ def main() -> int:
     print()
     fight_table(log["fights"], sections.get("fights", []))
     print()
-    loss_table(log["fights"])
+    loss_table(log["fights"], args.toll)
     print()
     miss_table(sections.get("misses", []))
     print()
