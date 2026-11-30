@@ -1,0 +1,79 @@
+#pragma once
+
+#include "vanguard/planner.h"
+#include "vanguard/sim/breeder.h"
+
+#include <functional>
+#include <memory>
+#include <vector>
+
+namespace vanguard::sim
+{
+
+struct Spot
+{
+	NodeKind kind = NodeKind::Place;
+	int id = NoObject;
+	Tile tile;
+	bool learn = false;
+
+	friend bool operator==(const Spot &, const Spot &) = default;
+};
+
+struct Works
+{
+	int town = NoObject;
+	std::vector<int> buildings;
+
+	friend bool operator==(const Works &, const Works &) = default;
+};
+
+struct Route
+{
+	int hero = NoObject;
+	std::vector<Spot> spots;
+
+	friend bool operator==(const Route &, const Route &) = default;
+};
+
+struct Brief
+{
+	std::vector<Works> works;
+	std::vector<Route> routes;
+	Habits habits;
+
+	friend bool operator==(const Brief &, const Brief &) = default;
+};
+
+Brief lift(const Plan & plan, const Atlas & atlas);
+Plan settle(const Brief & brief, const Atlas & atlas);
+
+struct Drill
+{
+	int months = 1500;
+	int seeds = 8;
+	int lastDay = 28;
+	int ahead = 14;
+};
+
+class Campaigner : public Planner
+{
+public:
+	using Scout = std::function<Start()>;
+
+	Campaigner(Scout scout, std::shared_ptr<const Breeder> breeder, std::shared_ptr<const Meeting> meeting, Drill drill = {});
+
+	TurnReport takeTurn(Game & game) override;
+	const Bred & bred() const;
+	const Brief & brief() const;
+
+private:
+	Scout scout;
+	std::shared_ptr<const Breeder> breeder;
+	std::shared_ptr<const Meeting> meeting;
+	Drill drill;
+	Brief carried;
+	Bred last;
+};
+
+}

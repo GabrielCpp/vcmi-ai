@@ -41,6 +41,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--debug", action="store_true", help="run under gdb and print the stack when the game crashes")
     parser.add_argument("--gdb", nargs="+", default=["run", "thread apply all bt 18"], help="the gdb commands a --debug run executes")
     parser.add_argument("--starts", action="store_true", help="make Vanguard write a full start file per seat to <run>/starts")
+    parser.add_argument("--planner", choices=["kingdom", "bred"], default="kingdom", help="the planner every Vanguard seat uses")
+    parser.add_argument("--months", type=int, default=0, help="the simulated months a bred turn may play, by default the plugin's own")
     parser.add_argument("--timeout", type=int, default=3600, help="seconds before the game is stopped")
     return parser.parse_args()
 
@@ -95,6 +97,9 @@ def command(args: argparse.Namespace, run: Path, map_name: str) -> list[str]:
     ]
     if args.starts:
         docker += ["-e", "VANGUARD_START_DIR=/arena/starts"]
+    docker += ["-e", f"VANGUARD_PLANNER={args.planner}"]
+    if args.months:
+        docker += ["-e", f"VANGUARD_MONTHS={args.months}"]
     for folder in GAME_FOLDERS:
         docker += ["-v", f"{args.game_data / folder}:/arena/data/vcmi/{folder}:ro"]
     docker += ["-w", "/work/build/bin", IMAGE]

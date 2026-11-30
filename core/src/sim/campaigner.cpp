@@ -1,0 +1,311 @@
+#include "vanguard/sim/campaigner.h"
+
+#include <algorithm>
+#include <map>
+#include <set>
+
+namespace vanguard::sim
+{
+
+namespace
+{
+
+struct Index
+{
+	std::map<int, Node> places;
+	std::map<int, Node> seats;
+	std::map<Tile, Node> lookouts;
+
+	explicit Index(const Atlas & atlas)
+	{
+		const Start & start = atlas.start();
+		for(Node node = 0; node < atlas.size(); ++node)
+		{
+			const NodeInfo & info = atlas.node(node);
+			switch(info.kind)
+			{
+			case NodeKind::Place:
+				places[atlas.place(node)->id] = node;
+				break;
+			case NodeKind::Seat:
+				seats[start.towns[info.spec].id] = node;
+				break;
+			case NodeKind::Lookout:
+				lookouts[info.tile] = node;
+				break;
+			case NodeKind::Camp:
+				break;
+			}
+		}
+	}
+
+	Node of(const Spot & spot) const
+	{
+		switch(spot.kind)
+		{
+		case NodeKind::Place:
+			return found(places, spot.id);
+		case NodeKind::Seat:
+			return found(seats, spot.id);
+		case NodeKind::Lookout:
+			return found(lookouts, spot.tile);
+		case NodeKind::Camp:
+			break;
+		}
+		return NoNode;
+	}
+
+	template<typename Key>
+	static Node found(const std::map<Key, Node> & nodes, const Key & key)
+	{
+		auto at = nodes.find(key);
+		return at == nodes.end() ? NoNode : at->second;
+	}
+};
+
+Aim aimAt(const Atlas & atlas, Node node, ObjectId hero)
+{
+	const NodeInfo & info = atlas.node(node);
+	Aim aim;
+	aim.hero = hero;
+	aim.tile = info.tile;
+	switch(info.kind)
+	{
+	case NodeKind::Place:
+		aim.kind = atlas.place(node)->zone ? AimKind::Open : AimKind::Collect;
+		aim.target = atlas.place(node)->id;
+		break;
+	case NodeKind::Seat:
+		aim.kind = AimKind::Gather;
+		aim.target = atlas.start().towns[info.spec].id;
+		break;
+	case NodeKind::Lookout:
+	case NodeKind::Camp:
+		aim.kind = AimKind::Explore;
+		break;
+	}
+	return aim;
+}
+
+class Herald
+{
+public:
+	Herald(const Atlas & atlas, Game & game)
+		: atlas(atlas)
+		, start(atlas.start())
+		, game(game)
+	{
+		for(const HeroSpec & hero : start.heroes)
+			heroes.push_back(hero.id);
+	}
+
+	TurnReport carryOut(const std::vector<Order> & orders)
+	{
+		for(const Order & order : orders)
+			std::visit([this](const auto & each) { give(each); }, order);
+		muster();
+		report.rounds = 1;
+		return report;
+	}
+
+private:
+	const Atlas & atlas;
+	const Start & start;
+	Game & game;
+	TurnReport report;
+	std::vector<ObjectId> heroes;
+	std::set<int> halted;
+	std::set<int> levied;
+
+	void give(const Raise & raise)
+	{
+		const TownSpec & town = start.towns[raise.seat];
+		Build build{town.id, town.buildings[raise.building].id};
+		report.events.push_back(Spent{build, game.build(build.town, build.building) ? 1 : 0});
+	}
+
+	void give(const Call & call)
+	{
+		const ObjectId town = start.towns[call.seat].id;
+		std::set<ObjectId> before;
+		for(const Hero & hero : game.heroes())
+			before.insert(hero.id);
+		const bool done = game.hire(town);
+		ObjectId hired = NoObject;
+		if(done)
+			for(const Hero & hero : game.heroes())
+				if(!before.count(hero.id))
+					hired = hero.id;
+		heroes.push_back(hired);
+		levied.insert(call.seat);
+		report.events.push_back(Spent{Hire{town}, done ? 1 : 0});
+	}
+
+	void give(const Levy & levy)
+	{
+		Recruit recruit{start.towns[levy.seat].id, levy.level, levy.count};
+		report.events.push_back(Spent{recruit, game.recruit(recruit.town, recruit.level, recruit.count)});
+		levied.insert(levy.seat);
+	}
+
+	void give(const Leg & leg)
+	{
+		muster();
+		if(leg.captain >= static_cast<int>(heroes.size()) || heroes[leg.captain] == NoObject || halted.count(leg.captain))
+			return;
+		Step step;
+		step.aim = aimAt(atlas, leg.to, heroes[leg.captain]);
+		step.result = game.moveToward(step.aim.hero, step.aim.tile);
+		if(step.result != MoveResult::Arrived)
+			halted.insert(leg.captain);
+		else if(step.aim.kind == AimKind::Gather)
+			step.garrisonTaken = game.takeGarrison(step.aim.hero, step.aim.target);
+		report.events.push_back(step);
+	}
+
+	void muster()
+	{
+		for(int seat : levied)
+			for(const Hero & hero : game.heroes())
+				game.takeGarrison(hero.id, start.towns[seat].id);
+		levied.clear();
+	}
+};
+
+}
+
+Brief lift(const Plan & plan, const Atlas & atlas)
+{
+	const Start & start = atlas.start();
+	Brief brief;
+	brief.habits = plan.habits;
+	for(size_t seat = 0; seat < plan.builds.size() && seat < start.towns.size(); ++seat)
+	{
+		const TownSpec & town = start.towns[seat];
+		Works works;
+		works.town = town.id;
+		for(int index : plan.builds[seat])
+			if(index >= 0 && index < static_cast<int>(town.buildings.size()))
+				works.buildings.push_back(town.buildings[index].id);
+		brief.works.push_back(std::move(works));
+	}
+	for(size_t captain = 0; captain < plan.targets.size(); ++captain)
+	{
+		Route route;
+		route.hero = captain < start.heroes.size() ? start.heroes[captain].id : NoObject;
+		for(const Target & target : plan.targets[captain])
+		{
+			if(target.node < 0 || target.node >= atlas.size())
+				continue;
+			const NodeInfo & info = atlas.node(target.node);
+			Spot spot{info.kind, NoObject, info.tile, target.learn};
+			if(info.kind == NodeKind::Camp)
+				continue;
+			if(info.kind == NodeKind::Place)
+				spot.id = atlas.place(target.node)->id;
+			if(info.kind == NodeKind::Seat)
+				spot.id = start.towns[info.spec].id;
+			route.spots.push_back(spot);
+		}
+		brief.routes.push_back(std::move(route));
+	}
+	return brief;
+}
+
+Plan settle(const Brief & brief, const Atlas & atlas)
+{
+	const Start & start = atlas.start();
+	Plan plan;
+	plan.habits = brief.habits;
+
+	for(const Works & works : brief.works)
+		for(size_t seat = 0; seat < start.towns.size(); ++seat)
+		{
+			if(start.towns[seat].id != works.town)
+				continue;
+			if(plan.builds.size() <= seat)
+				plan.builds.resize(seat + 1);
+			for(int id : works.buildings)
+			{
+				int index = atlas.buildingIndex(static_cast<int>(seat), id);
+				if(index >= 0)
+					plan.builds[seat].push_back(index);
+			}
+		}
+
+	std::vector<const Route *> byCaptain(start.heroes.size(), nullptr);
+	std::vector<const Route *> spare;
+	for(const Route & route : brief.routes)
+	{
+		if(route.hero == NoObject)
+		{
+			spare.push_back(&route);
+			continue;
+		}
+		for(size_t captain = 0; captain < start.heroes.size(); ++captain)
+			if(start.heroes[captain].id == route.hero)
+				byCaptain[captain] = &route;
+	}
+	size_t next = 0;
+	for(const Route *& route : byCaptain)
+		if(!route && next < spare.size())
+			route = spare[next++];
+	for(; next < spare.size(); ++next)
+		byCaptain.push_back(spare[next]);
+
+	Index index(atlas);
+	for(size_t captain = 0; captain < byCaptain.size(); ++captain)
+	{
+		if(!byCaptain[captain])
+			continue;
+		if(plan.targets.size() <= captain)
+			plan.targets.resize(captain + 1);
+		for(const Spot & spot : byCaptain[captain]->spots)
+		{
+			Node node = index.of(spot);
+			if(node != NoNode)
+				plan.targets[captain].push_back(Target{node, spot.learn});
+		}
+	}
+	return plan;
+}
+
+Campaigner::Campaigner(Scout scout, std::shared_ptr<const Breeder> breeder, std::shared_ptr<const Meeting> meeting, Drill drill)
+	: scout(std::move(scout))
+	, breeder(std::move(breeder))
+	, meeting(std::move(meeting))
+	, drill(drill)
+{
+}
+
+TurnReport Campaigner::takeTurn(Game & game)
+{
+	Atlas atlas(scout());
+	Rulebook rulebook(atlas, *meeting);
+	ArmyWorth worth;
+	const int day = atlas.start().day;
+	const int lastDay = std::max(drill.lastDay, day + drill.ahead);
+
+	Season season{rulebook, worth, first(atlas, 0), lastDay, {}};
+	for(int i = 0; i < drill.seeds; ++i)
+		season.seeds.push_back(static_cast<uint64_t>(day) * 1000 + i);
+	last = breeder->breed(season, settle(carried, atlas), drill.months, static_cast<uint64_t>(day));
+	carried = lift(last.plan, atlas);
+
+	Position position = season.first;
+	if(!season.seeds.empty())
+		position.random = season.seeds.front();
+	return Herald(atlas, game).carryOut(today(rulebook, std::move(position), last.plan, lastDay));
+}
+
+const Bred & Campaigner::bred() const
+{
+	return last;
+}
+
+const Brief & Campaigner::brief() const
+{
+	return carried;
+}
+
+}

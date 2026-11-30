@@ -2,6 +2,7 @@
 
 #include "vanguard/sim/rulebook.h"
 
+#include <variant>
 #include <vector>
 
 namespace vanguard::sim
@@ -55,5 +56,42 @@ struct DayRow
 DayRow dayRow(const Position & position);
 
 Position play(const Rulebook & rulebook, Position position, const Plan & plan, int lastDay, std::vector<DayRow> * log = nullptr);
+
+struct Raise
+{
+	int seat = 0;
+	int building = 0;
+
+	friend bool operator==(const Raise &, const Raise &) = default;
+};
+
+struct Call
+{
+	int seat = 0;
+
+	friend bool operator==(const Call &, const Call &) = default;
+};
+
+struct Levy
+{
+	int seat = 0;
+	int level = 0;
+	int count = 0;
+
+	friend bool operator==(const Levy &, const Levy &) = default;
+};
+
+struct Leg
+{
+	int captain = 0;
+	Node to = NoNode;
+	bool learn = false;
+
+	friend bool operator==(const Leg &, const Leg &) = default;
+};
+
+using Order = std::variant<Raise, Call, Levy, Leg>;
+
+std::vector<Order> today(const Rulebook & rulebook, Position position, const Plan & plan, int lastDay);
 
 }

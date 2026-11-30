@@ -9,27 +9,6 @@ using namespace vanguard::sim::fixture;
 namespace
 {
 
-Start choice()
-{
-	Start start = grass(10, 10);
-	start.purse[Res::Gold] = 1000;
-	start.rules.hireCost[Res::Gold] = 2500;
-	TownSpec town;
-	town.tile = {5, 5, 0};
-	BuildingSpec hall = building(1, 1000);
-	hall.daily[Res::Gold] = 100;
-	BuildingSpec lair = building(2, 400);
-	lair.level = 0;
-	lair.growth = 10;
-	lair.unitStrength = 50;
-	lair.unitCost[Res::Gold] = 60;
-	town.buildings = {hall, lair};
-	town.waiting = {0};
-	start.towns.push_back(town);
-	addHero(start, 0, 0);
-	return start;
-}
-
 struct Bench
 {
 	World world;

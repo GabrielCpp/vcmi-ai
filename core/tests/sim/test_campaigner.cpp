@@ -1,0 +1,309 @@
+#include "vanguard/sim/campaigner.h"
+
+#include "world.h"
+
+#include <string>
+
+using namespace vanguard;
+using namespace vanguard::sim;
+using namespace vanguard::sim::fixture;
+
+namespace
+{
+
+class Recorder : public Game
+{
+public:
+	std::vector<std::string> said;
+	std::vector<Hero> band;
+	MoveResult moves = MoveResult::Arrived;
+	ObjectId nextHire = 42;
+
+	explicit Recorder(const Start & start)
+	{
+		for(const HeroSpec & spec : start.heroes)
+			enrol(spec.id);
+	}
+
+	Tile mapSize() const override { return {}; }
+	TileView tile(Tile) const override { return {}; }
+	int day() const override { return 1; }
+	Resources purse() const override { return {}; }
+	Resources salePrices() const override { return {}; }
+	std::vector<Hero> heroes() const override { return band; }
+	std::vector<Town> towns() const override { return {}; }
+	std::vector<Prize> prizes() const override { return {}; }
+	std::vector<Guard> guards() const override { return {}; }
+	std::vector<Dwelling> dwellings() const override { return {}; }
+	std::optional<double> daysTo(ObjectId, Tile) const override { return std::nullopt; }
+
+	MoveResult moveToward(ObjectId hero, Tile to) override
+	{
+		say("move", {hero, to.x, to.y});
+		return moves;
+	}
+
+	bool build(ObjectId town, int building) override
+	{
+		say("build", {town, building});
+		return true;
+	}
+
+	int recruit(ObjectId town, int level, int count) override
+	{
+		say("recruit", {town, level, count});
+		return count;
+	}
+
+	int upgrade(ObjectId, ObjectId, int) override { return 0; }
+
+	bool hire(ObjectId town) override
+	{
+		say("hire", {town});
+		enrol(nextHire++);
+		return true;
+	}
+
+	bool sell(Res, int64_t) override { return false; }
+
+	bool takeGarrison(ObjectId hero, ObjectId town) override
+	{
+		say("garrison", {hero, town});
+		return true;
+	}
+
+private:
+	void enrol(ObjectId id)
+	{
+		Hero hero;
+		hero.id = id;
+		band.push_back(hero);
+	}
+
+	void say(std::string line, std::initializer_list<int> numbers)
+	{
+		for(int number : numbers)
+			line += " " + std::to_string(number);
+		said.push_back(std::move(line));
+	}
+};
+
+class Told : public Breeder
+{
+public:
+	Plan plan;
+	std::vector<Plan> * given = nullptr;
+
+	Bred breed(const Season &, Plan from, int, uint64_t) const override
+	{
+		if(given)
+			given->push_back(std::move(from));
+		Bred bred;
+		bred.plan = plan;
+		return bred;
+	}
+};
+
+Start guarded()
+{
+	Start start = corridor();
+	addPlace(start, 10, 1);
+	int monster = addPlace(start, 5, 0);
+	start.places[monster].zone = true;
+	start.places[monster].guard = 900;
+	return start;
+}
+
+Start twoOfEach()
+{
+	Start start = townStart();
+	addHero(start, 11, 11);
+	start.heroes[0].id = 7;
+	start.heroes[1].id = 9;
+	start.towns[0].id = 11;
+	start.towns[0].buildings = {building(1, 100), building(2, 100)};
+	start.places[addPlace(start, 3, 3)].id = 30;
+	start.places[addPlace(start, 9, 9)].id = 40;
+	return start;
+}
+
+Start turned()
+{
+	Start start = twoOfEach();
+	std::swap(start.heroes[0], start.heroes[1]);
+	std::swap(start.places[0], start.places[1]);
+	std::swap(start.towns[0].buildings[0], start.towns[0].buildings[1]);
+	return start;
+}
+
+Campaigner campaigner(Start start, std::shared_ptr<const Breeder> breeder)
+{
+	return Campaigner([start] { return start; }, std::move(breeder), std::make_shared<FixedOdds>(1.0), Drill{200, 2, 3, 0});
+}
+
+}
+
+TEST(Orders, TodayRaisesThenLevies)
+{
+	World world(choice());
+	Plan plan;
+	plan.builds = {{1}};
+	std::vector<Order> orders = today(world.rules, world.position, plan, 3);
+	ASSERT_GE(orders.size(), 2u);
+	EXPECT_EQ(orders[0], Order{(Raise{0, 1})});
+	EXPECT_EQ(orders[1], Order{(Levy{0, 0, 10})});
+}
+
+TEST(Orders, ALegStopsAtEachGuardOnTheWay)
+{
+	World world(guarded());
+	Plan plan;
+	plan.targets = {{Target{world.place(0), false}}};
+	std::vector<Order> orders = today(world.rules, world.position, plan, 3);
+	ASSERT_GE(orders.size(), 2u);
+	EXPECT_EQ(orders[0], Order{(Leg{0, world.place(1), false})});
+	EXPECT_EQ(orders[1], Order{(Leg{0, world.place(0), false})});
+}
+
+TEST(Orders, TodayLeavesThePositionAlone)
+{
+	World world(choice());
+	Position before = world.position;
+	today(world.rules, world.position, Plan{}, 3);
+	EXPECT_EQ(world.position.purse, before.purse);
+	EXPECT_EQ(world.position.day, before.day);
+}
+
+TEST(Briefs, APlanComesBackUnchangedOnTheSameAtlas)
+{
+	Atlas atlas(twoOfEach(), quiet());
+	Plan plan;
+	plan.habits.heroes = 3;
+	plan.builds = {{1, 0}};
+	plan.targets = {{Target{atlas.placeNode(0), false}, Target{atlas.seatNode(0), false}}, {Target{atlas.placeNode(1), true}}};
+	EXPECT_EQ(settle(lift(plan, atlas), atlas), plan);
+}
+
+TEST(Briefs, APlanFollowsItsHeroesAndPlacesByIdentity)
+{
+	Atlas atlas(twoOfEach(), quiet());
+	Plan plan;
+	plan.builds = {{1, 0}};
+	plan.targets = {{Target{atlas.placeNode(0), false}, Target{atlas.seatNode(0), false}}, {Target{atlas.placeNode(1), true}}};
+
+	Atlas other(turned(), quiet());
+	Plan settled = settle(lift(plan, atlas), other);
+	EXPECT_EQ(settled.builds, (std::vector<std::vector<int>>{{0, 1}}));
+	ASSERT_EQ(settled.targets.size(), 2u);
+	EXPECT_EQ(settled.targets[0], (std::vector<Target>{Target{other.placeNode(0), true}}));
+	EXPECT_EQ(settled.targets[1], (std::vector<Target>{Target{other.placeNode(1), false}, Target{other.seatNode(0), false}}));
+}
+
+TEST(Briefs, AFallenHerosRouteIsDroppedAndAHiredOneTakesTheSpare)
+{
+	Atlas atlas(twoOfEach(), quiet());
+	Brief brief;
+	brief.routes = {Route{5, {Spot{NodeKind::Place, 30, {3, 3, 0}, false}}}, Route{NoObject, {Spot{NodeKind::Place, 40, {9, 9, 0}, false}}}};
+	Plan plan = settle(brief, atlas);
+	ASSERT_EQ(plan.targets.size(), 1u);
+	EXPECT_EQ(plan.targets[0], (std::vector<Target>{Target{atlas.placeNode(1), false}}));
+}
+
+TEST(Briefs, AGoalThatLeftTheMapIsDropped)
+{
+	Atlas atlas(twoOfEach(), quiet());
+	Brief brief;
+	brief.works = {Works{11, {99, 2}}, Works{12, {1}}};
+	brief.routes = {Route{7, {Spot{NodeKind::Place, 99, {1, 1, 0}, false}, Spot{NodeKind::Lookout, NoObject, {1, 1, 0}, false}, Spot{NodeKind::Seat, 11, {6, 6, 0}, true}}}};
+	Plan plan = settle(brief, atlas);
+	EXPECT_EQ(plan.builds, (std::vector<std::vector<int>>{{1}}));
+	ASSERT_EQ(plan.targets.size(), 1u);
+	EXPECT_EQ(plan.targets[0], (std::vector<Target>{Target{atlas.seatNode(0), true}}));
+}
+
+TEST(Campaigning, ATurnCarriesOutTheFirstDayOfTheBredPlan)
+{
+	auto told = std::make_shared<Told>();
+	told->plan.builds = {{1}};
+	Start start = choice();
+	Recorder game(start);
+	Campaigner planner = campaigner(start, told);
+	TurnReport report = planner.takeTurn(game);
+
+	ASSERT_GE(game.said.size(), 3u);
+	EXPECT_EQ(game.said[0], "build 7 2");
+	EXPECT_EQ(game.said[1], "recruit 7 0 10");
+	EXPECT_EQ(game.said[2], "garrison 0 7");
+	ASSERT_GE(report.events.size(), 2u);
+	EXPECT_EQ(report.events[0], Event{(Spent{Build{7, 2}, 1})});
+	EXPECT_EQ(report.events[1], Event{(Spent{Recruit{7, 0, 10}, 10})});
+	EXPECT_EQ(report.rounds, 1);
+}
+
+TEST(Campaigning, AHeroThatDoesNotArriveStopsForTheDay)
+{
+	auto told = std::make_shared<Told>();
+	Start start = guarded();
+	Atlas atlas(start, quiet());
+	told->plan.targets = {{Target{atlas.placeNode(0), false}}};
+	Recorder game(start);
+	game.moves = MoveResult::Stuck;
+	Campaigner planner = campaigner(start, told);
+	TurnReport report = planner.takeTurn(game);
+
+	EXPECT_EQ(game.said, (std::vector<std::string>{"move 0 5 0"}));
+	ASSERT_EQ(report.events.size(), 1u);
+	const Step & step = std::get<Step>(report.events[0]);
+	EXPECT_EQ(step.aim.kind, AimKind::Open);
+	EXPECT_EQ(step.aim.target, 1);
+	EXPECT_EQ(step.result, MoveResult::Stuck);
+}
+
+TEST(Campaigning, AHiredHeroMarchesUnderItsNewIdentity)
+{
+	auto told = std::make_shared<Told>();
+	Start start = townStart();
+	start.towns[0].id = 11;
+	int far = addPlace(start, 11, 11);
+	Atlas atlas(start, quiet());
+	told->plan.targets = {{}, {Target{atlas.placeNode(far), false}}};
+	Recorder game(start);
+	Campaigner planner = campaigner(start, told);
+	planner.takeTurn(game);
+
+	auto hired = std::find(game.said.begin(), game.said.end(), "hire 11");
+	ASSERT_NE(hired, game.said.end());
+	EXPECT_NE(std::find(hired, game.said.end(), "move 42 11 11"), game.said.end());
+	ASSERT_EQ(planner.brief().routes.size(), 2u);
+	EXPECT_EQ(planner.brief().routes[1].hero, NoObject);
+}
+
+TEST(Campaigning, TomorrowStartsFromTodaysPlan)
+{
+	auto told = std::make_shared<Told>();
+	std::vector<Plan> given;
+	told->given = &given;
+	Start start = twoOfEach();
+	Atlas atlas(start, quiet());
+	told->plan.habits.heroes = 1;
+	told->plan.builds = {{1, 0}};
+	told->plan.targets = {{Target{atlas.placeNode(1), true}}};
+	Recorder game(start);
+	Campaigner planner = campaigner(start, told);
+	planner.takeTurn(game);
+	planner.takeTurn(game);
+
+	ASSERT_EQ(given.size(), 2u);
+	EXPECT_EQ(given[0], Plan{});
+	EXPECT_EQ(given[1], told->plan);
+}
+
+TEST(Campaigning, ARealBreederFindsTheBuildAndTheGameGetsIt)
+{
+	Start start = choice();
+	Recorder game(start);
+	Campaigner planner = campaigner(start, std::make_shared<Niches>());
+	planner.takeTurn(game);
+	EXPECT_EQ(planner.bred().worth, 1500.0);
+	EXPECT_NE(std::find(game.said.begin(), game.said.end(), "build 7 2"), game.said.end());
+}

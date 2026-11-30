@@ -5,6 +5,13 @@
 #include "Busy.h"
 #include "Foes.h"
 
+#include "vanguard/planner.h"
+
+namespace vanguard::sim
+{
+class Campaigner;
+}
+
 VCMI_LIB_NAMESPACE_BEGIN
 class AsyncRunner;
 VCMI_LIB_NAMESPACE_END
@@ -52,6 +59,7 @@ private:
 	std::function<bool(ObjectInstanceID)> seen();
 	int pickSkill(ObjectInstanceID heroId, const std::vector<SecondarySkill> & skills);
 	void saveStart();
+	void choosePlanner();
 	void takeTurn();
 	void endTurn();
 
@@ -70,4 +78,6 @@ private:
 	std::set<ObjectInstanceID> visited;
 	std::mutex visitedMx;
 	bool started = false;
+	std::unique_ptr<vanguard::Planner> planner;
+	vanguard::sim::Campaigner * campaigner = nullptr;
 };

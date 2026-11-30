@@ -27,6 +27,7 @@ struct Context
 	const Atlas & atlas;
 	const Plan & plan;
 	int lastDay;
+	std::vector<Order> * orders = nullptr;
 };
 
 bool spent(const Context & context, const Position & position, int captain, Node node)
@@ -271,10 +272,18 @@ int stepToward(const Context & context, const Position & position, int seat, int
 	return -1;
 }
 
+bool raise(const Context & context, Position & position, int seat, int building)
+{
+	if(!context.rulebook.build(position, seat, building))
+		return false;
+	if(context.orders)
+		context.orders->push_back(Raise{seat, building});
+	return true;
+}
+
 int64_t works(const Context & context, Position & position, int seat)
 {
 	const TownSpec & town = context.atlas.start().towns[seat];
-	const Rulebook & rulebook = context.rulebook;
 	if(seat < static_cast<int>(context.plan.builds.size()))
 		for(int goal : context.plan.builds[seat])
 		{
@@ -283,13 +292,13 @@ int64_t works(const Context & context, Position & position, int seat)
 			int index = stepToward(context, position, seat, goal);
 			if(index < 0)
 				continue;
-			if(rulebook.build(position, seat, index))
+			if(raise(context, position, seat, index))
 				return 0;
 			return town.buildings[index].cost[Res::Gold];
 		}
 	int index = defaultBuilding(context, position, seat);
 	if(index >= 0)
-		rulebook.build(position, seat, index);
+		raise(context, position, seat, index);
 	return 0;
 }
 
@@ -299,6 +308,33 @@ int living(const Position & position)
 	for(const Captain & hero : position.captains)
 		count += hero.alive ? 1 : 0;
 	return count;
+}
+
+void levy(const Context & context, Position & position, int seat, int64_t keep)
+{
+	if(!context.orders)
+	{
+		context.rulebook.recruit(position, seat, keep);
+		return;
+	}
+	const std::vector<int> before = position.seats[seat].waiting;
+	context.rulebook.recruit(position, seat, keep);
+	const std::vector<int> & after = position.seats[seat].waiting;
+	for(size_t level = 0; level < before.size(); ++level)
+		if(after[level] < before[level])
+			context.orders->push_back(Levy{seat, static_cast<int>(level), before[level] - after[level]});
+}
+
+void route(const Context & context, const Position & position, int captain)
+{
+	const Captain & hero = position.captains[captain];
+	const Way * way = context.atlas.way(hero.at, hero.to);
+	if(!way)
+		return;
+	for(const Stop & stop : context.atlas.stops(*way))
+		if(stop.guard != hero.to && !(position.marks[stop.guard] & Fallen))
+			context.orders->push_back(Leg{captain, stop.guard, hero.learn});
+	context.orders->push_back(Leg{captain, hero.to, hero.learn});
 }
 
 void act(const Context & context, Position & position)
@@ -334,12 +370,30 @@ void act(const Context & context, Position & position)
 					continue;
 				}
 			}
+			if(context.orders && hero.gone == 0)
+				route(context, position, i);
 			if(context.rulebook.march(position, i))
 				moved = true;
 			else
 				done[i] = 1;
 		}
 	}
+}
+
+void day(const Context & context, Position & position)
+{
+	const Habits & habits = context.plan.habits;
+	const Rules & rules = context.atlas.start().rules;
+	int seats = static_cast<int>(position.seats.size());
+	std::vector<int64_t> keep(seats, habits.reserve);
+	for(int s = 0; s < seats; ++s)
+		keep[s] = std::max(keep[s], works(context, position, s));
+	for(int s = 0; s < seats; ++s)
+		if(living(position) < habits.heroes && position.purse[Res::Gold] - habits.reserve >= rules.hireCost[Res::Gold] && context.rulebook.hire(position, s) && context.orders)
+			context.orders->push_back(Call{s});
+	for(int s = 0; s < seats; ++s)
+		levy(context, position, s, keep[s]);
+	act(context, position);
 }
 
 }
@@ -369,24 +423,11 @@ DayRow dayRow(const Position & position)
 
 Position play(const Rulebook & rulebook, Position position, const Plan & plan, int lastDay, std::vector<DayRow> * log)
 {
-	const Atlas & atlas = rulebook.atlas();
-	const Habits & habits = plan.habits;
-	const Rules & rules = atlas.start().rules;
-	Context context{rulebook, atlas, plan, lastDay};
-	int seats = static_cast<int>(position.seats.size());
+	Context context{rulebook, rulebook.atlas(), plan, lastDay};
 
 	while(position.day <= lastDay)
 	{
-		std::vector<int64_t> keep(seats, habits.reserve);
-		for(int s = 0; s < seats; ++s)
-			keep[s] = std::max(keep[s], works(context, position, s));
-		for(int s = 0; s < seats; ++s)
-			if(living(position) < habits.heroes && position.purse[Res::Gold] - habits.reserve >= rules.hireCost[Res::Gold])
-				rulebook.hire(position, s);
-		for(int s = 0; s < seats; ++s)
-			rulebook.recruit(position, s, keep[s]);
-		act(context, position);
-
+		day(context, position);
 		if(log)
 			log->push_back(dayRow(position));
 		if(position.day >= lastDay)
@@ -394,6 +435,14 @@ Position play(const Rulebook & rulebook, Position position, const Plan & plan, i
 		rulebook.dawn(position);
 	}
 	return position;
+}
+
+std::vector<Order> today(const Rulebook & rulebook, Position position, const Plan & plan, int lastDay)
+{
+	std::vector<Order> orders;
+	Context context{rulebook, rulebook.atlas(), plan, lastDay, &orders};
+	day(context, position);
+	return orders;
 }
 
 }

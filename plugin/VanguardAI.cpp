@@ -23,8 +23,10 @@
 
 #include "vanguard/foresight.h"
 #include "vanguard/kingdom.h"
+#include "vanguard/sim/campaigner.h"
 #include "vanguard/sim/start.h"
 
+#include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -93,6 +95,30 @@ void VanguardAI::initGameInterface(std::shared_ptr<Environment> environment, std
 	playerID = *cb->getPlayerID();
 	cb->waitTillRealize = true;
 	foes.load();
+	choosePlanner();
+}
+
+void VanguardAI::choosePlanner()
+{
+	const char * choice = std::getenv("VANGUARD_PLANNER");
+	if(!choice || std::string(choice) != "bred")
+	{
+		planner = std::make_unique<vanguard::Kingdom>(vanguard::makeKingdom());
+		return;
+	}
+
+	vanguard::sim::Drill drill;
+	if(const char * months = std::getenv("VANGUARD_MONTHS"))
+		drill.months = std::max(1, std::atoi(months));
+	auto bred = std::make_unique<vanguard::sim::Campaigner>(
+		[this]()
+		{
+			return survey(*cb, playerID, foes, false);
+		},
+		std::make_shared<vanguard::sim::Niches>(), std::make_shared<vanguard::sim::RatioOdds>(), drill);
+	campaigner = bred.get();
+	planner = std::move(bred);
+	logAi->info("Vanguard %s: bred planner, %d months a turn", playerID.toString(), drill.months);
 }
 
 void VanguardAI::yourTurn(QueryID queryID)
@@ -160,8 +186,9 @@ void VanguardAI::takeTurn()
 	try
 	{
 		VcmiGame game(*cb, playerID, busy, foes, seen());
-		vanguard::Kingdom kingdom = vanguard::makeKingdom();
-		const vanguard::TurnReport report = kingdom.takeTurn(game);
+		const auto began = std::chrono::steady_clock::now();
+		const vanguard::TurnReport report = planner->takeTurn(game);
+		const auto spent = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - began).count();
 
 		for(const vanguard::Event & event : report.events)
 		{
@@ -193,7 +220,12 @@ void VanguardAI::takeTurn()
 				}
 			}
 		}
-		logAi->info("Vanguard %s day %d: turn done in %d rounds", playerID.toString(), day, report.rounds);
+		if(campaigner)
+		{
+			const vanguard::sim::Bred & bred = campaigner->bred();
+			logAi->info("Vanguard %s day %d: bred %d months, worth %d, %d kinds, %d kept", playerID.toString(), day, bred.months, static_cast<int>(bred.worth), bred.kinds, bred.kept);
+		}
+		logAi->info("Vanguard %s day %d: turn done in %d rounds, %d ms", playerID.toString(), day, report.rounds, static_cast<int>(spent));
 		endTurn();
 	}
 	catch(const TurnStopped &)
