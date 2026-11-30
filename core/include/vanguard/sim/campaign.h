@@ -43,7 +43,10 @@ struct DayRow
 	int known = 0;
 	int won = 0;
 	int lost = 0;
+	Tally tally;
 };
+
+DayRow dayRow(const Position & position);
 
 Position play(const Rulebook & rulebook, Position position, const Plan & plan, int lastDay, std::vector<DayRow> * log = nullptr);
 

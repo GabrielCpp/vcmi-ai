@@ -24,6 +24,9 @@ Start sample()
 	start.rules.hireMight = 1.0500000000000003;
 	start.rules.hireGain = 0.025;
 	start.rules.hireDaily = 1560;
+	start.rules.hireToken = 45;
+	start.rules.tavern = {640, 512};
+	start.rules.guardGrowth = 10;
 	start.rules.heroCap = 6;
 
 	start.ground.size = {4, 3, 2};
@@ -221,4 +224,19 @@ TEST(Start, RefusesAGroundThatDoesNotMatchItsSize)
 	start.ground.seen.pop_back();
 	std::ostringstream out;
 	EXPECT_THROW(write(start, out), BadStart);
+}
+
+TEST(Start, ATextWithNoTavernLineOffersTwoFullHires)
+{
+	std::string text = written(sample());
+	size_t line = text.find("tavern");
+	ASSERT_NE(line, std::string::npos);
+	text.erase(line, text.find('\n', line) - line + 1);
+	size_t token = text.find(" token 45");
+	ASSERT_NE(token, std::string::npos);
+	text.erase(token, 9);
+	std::istringstream in(text);
+	Start back = read(in);
+	EXPECT_EQ(back.rules.hireToken, 0);
+	EXPECT_EQ(back.rules.tavern, (std::vector<int64_t>{640, 640}));
 }

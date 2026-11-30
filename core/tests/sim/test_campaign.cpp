@@ -21,6 +21,7 @@ Start busy(uint32_t seed)
 	start.purse[Res::Wood] = 10;
 	start.rules.hireCost[Res::Gold] = 2500;
 	start.rules.hireArmy = 400;
+	start.rules.tavern = {400, 400};
 	start.rules.hireGain = 0.03;
 	for(int i = 0; i < 40; ++i)
 	{
@@ -338,6 +339,7 @@ TEST(Play, TheDefaultHiresUpToTheHabitAndRecruits)
 	start.purse[Res::Gold] = 20000;
 	start.rules.hireCost[Res::Gold] = 2500;
 	start.rules.hireArmy = 300;
+	start.rules.tavern = {300, 300};
 	TownSpec town;
 	town.tile = {5, 5, 0};
 	town.waiting = {10};
@@ -359,4 +361,17 @@ TEST(Play, TheDefaultHiresUpToTheHabitAndRecruits)
 	EXPECT_EQ(position.captains.size(), 2u);
 	EXPECT_EQ(position.captains[1].army, 300 + 500);
 	EXPECT_EQ(position.purse[Res::Gold], 20000 - 2500 - 100);
+}
+
+TEST(Campaign, ADayRowCountsGoldIncomeAndCopiesTheTally)
+{
+	Start start = grass(8, 8);
+	addHero(start, 0, 0);
+	World world(start);
+	world.position.income[Res::Gold] = 700;
+	world.position.income[Res::Wood] = 3;
+	world.position.tally.buildGold = 12;
+	DayRow row = dayRow(world.position);
+	EXPECT_EQ(row.income, 700);
+	EXPECT_EQ(row.tally, world.position.tally);
 }

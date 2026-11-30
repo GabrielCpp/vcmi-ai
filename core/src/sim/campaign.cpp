@@ -65,13 +65,14 @@ bool aimedByOther(const Position & position, int captain, Node node)
 	return false;
 }
 
-bool fightable(const Context & context, int64_t ours, Node guard, double & lossShare, double & experience)
+bool fightable(const Context & context, const Position & position, int64_t ours, Node guard, double & lossShare, double & experience)
 {
 	const PlaceSpec & place = *context.atlas.place(guard);
 	const Habits & habits = context.plan.habits;
-	if(context.rulebook.meeting().chance(ours, place.guard) < habits.caution)
+	int64_t theirs = context.rulebook.guardAt(position, guard);
+	if(context.rulebook.meeting().chance(ours, theirs) < habits.caution)
 		return false;
-	lossShare += context.rulebook.meeting().loss(ours, place.guard);
+	lossShare += context.rulebook.meeting().loss(ours, theirs);
 	experience += static_cast<double>(place.guardExperience);
 	return true;
 }
@@ -88,7 +89,7 @@ Reading read(const Context & context, const Position & position, int captain, No
 	double experience = 0.0;
 	if(way)
 		for(const Stop & stop : context.atlas.stops(*way))
-			if(!(position.marks[stop.guard] & Fallen) && !fightable(context, ours, stop.guard, reading.lossShare, experience))
+			if(!(position.marks[stop.guard] & Fallen) && !fightable(context, position, ours, stop.guard, reading.lossShare, experience))
 				return reading;
 
 	const double days = way ? std::max(1.0, static_cast<double>(way->cost)) / std::max(1, hero.daily) : 0.0;
@@ -107,7 +108,7 @@ Reading read(const Context & context, const Position & position, int captain, No
 	case NodeKind::Place:
 	{
 		const PlaceSpec & place = *context.atlas.place(node);
-		if(place.guard > 0 && !(position.marks[node] & Fallen) && !fightable(context, ours, node, reading.lossShare, experience))
+		if(place.guard > 0 && !(position.marks[node] & Fallen) && !fightable(context, position, ours, node, reading.lossShare, experience))
 			return reading;
 		const Gift & gift = place.gift;
 		if(gift.either && habits.learn)
@@ -316,13 +317,35 @@ void act(const Context & context, Position & position)
 
 }
 
+DayRow dayRow(const Position & position)
+{
+	ArmyWorth worth;
+	DayRow row;
+	row.day = position.day;
+	row.army = static_cast<int64_t>(worth.of(position));
+	row.income = position.income[Res::Gold];
+	row.gold = position.purse[Res::Gold];
+	row.heroes = living(position);
+	for(const Captain & hero : position.captains)
+		if(hero.alive)
+			row.level = std::max(row.level, hero.level);
+	for(uint8_t marks : position.marks)
+	{
+		row.taken += (marks & Taken) ? 1 : 0;
+		row.known += (marks & Known) ? 1 : 0;
+	}
+	row.won = position.won;
+	row.lost = position.lost;
+	row.tally = position.tally;
+	return row;
+}
+
 Position play(const Rulebook & rulebook, Position position, const Plan & plan, int lastDay, std::vector<DayRow> * log)
 {
 	const Atlas & atlas = rulebook.atlas();
 	const Habits & habits = plan.habits;
 	const Rules & rules = atlas.start().rules;
 	Context context{rulebook, atlas, plan, lastDay};
-	ArmyWorth worth;
 	int seats = static_cast<int>(position.seats.size());
 
 	while(position.day <= lastDay)
@@ -338,25 +361,7 @@ Position play(const Rulebook & rulebook, Position position, const Plan & plan, i
 		act(context, position);
 
 		if(log)
-		{
-			DayRow row;
-			row.day = position.day;
-			row.army = static_cast<int64_t>(worth.of(position));
-			row.income = goldValue(position.income);
-			row.gold = position.purse[Res::Gold];
-			row.heroes = living(position);
-			for(const Captain & hero : position.captains)
-				if(hero.alive)
-					row.level = std::max(row.level, hero.level);
-			for(uint8_t marks : position.marks)
-			{
-				row.taken += (marks & Taken) ? 1 : 0;
-				row.known += (marks & Known) ? 1 : 0;
-			}
-			row.won = position.won;
-			row.lost = position.lost;
-			log->push_back(row);
-		}
+			log->push_back(dayRow(position));
 		if(position.day >= lastDay)
 			break;
 		rulebook.dawn(position);

@@ -3,6 +3,9 @@
 #include "vanguard/sim/start.h"
 #include "vanguard/sim/worth.h"
 
+#include "args.h"
+#include "replay.h"
+
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -27,49 +30,6 @@ using Clock = std::chrono::steady_clock;
 double millis(Clock::time_point from, Clock::time_point to)
 {
 	return std::chrono::duration<double, std::milli>(to - from).count();
-}
-
-struct Args
-{
-	std::vector<std::string> words;
-	std::map<std::string, std::string> options;
-
-	Args(int argc, char ** argv)
-	{
-		for(int i = 2; i < argc; ++i)
-		{
-			std::string word = argv[i];
-			if(word.rfind("--", 0) == 0)
-			{
-				bool flag = i + 1 >= argc || std::string(argv[i + 1]).rfind("--", 0) == 0;
-				options[word.substr(2)] = flag ? "1" : argv[++i];
-			}
-			else
-				words.push_back(word);
-		}
-	}
-
-	long number(const std::string & name, long fallback) const
-	{
-		auto found = options.find(name);
-		return found == options.end() ? fallback : std::stol(found->second);
-	}
-
-	bool has(const std::string & name) const
-	{
-		return options.count(name) > 0;
-	}
-};
-
-Start load(const std::string & path)
-{
-	std::ifstream in(path);
-	if(!in)
-	{
-		std::fprintf(stderr, "cannot open %s\n", path.c_str());
-		std::exit(1);
-	}
-	return read(in);
 }
 
 class Sampler
@@ -474,7 +434,7 @@ int main(int argc, char ** argv)
 {
 	if(argc < 2)
 	{
-		std::fprintf(stderr, "usage: vanguard_sim sample|describe|play ...\n");
+		std::fprintf(stderr, "usage: vanguard_sim sample|describe|play|replay ...\n");
 		return 2;
 	}
 	std::string command = argv[1];
@@ -487,6 +447,8 @@ int main(int argc, char ** argv)
 			return describe(args);
 		if(command == "play")
 			return play(args);
+		if(command == "replay")
+			return replayCommand(args);
 	}
 	catch(const std::exception & error)
 	{

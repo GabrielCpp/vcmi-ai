@@ -17,11 +17,14 @@ public:
 	bool go(Position & position, int captain, Node to, bool learn) const;
 	bool build(Position & position, int seat, int building) const;
 	int64_t recruit(Position & position, int seat, int64_t keep) const;
+	int64_t enlist(Position & position, int seat, int level, int64_t count, int64_t keep = 0) const;
 	bool hire(Position & position, int seat) const;
+	bool muster(Position & position, int captain) const;
 	bool march(Position & position, int captain) const;
 	void dawn(Position & position) const;
 	bool canBuild(const Position & position, int seat, int building) const;
 	bool needsMet(const Position & position, int seat, int building) const;
+	int64_t guardAt(const Position & position, Node place) const;
 
 private:
 	const Atlas & atlas_;
@@ -32,6 +35,8 @@ private:
 	void give(Position & position, int captain, Node place) const;
 	void earn(Position & position, int captain, int64_t experience) const;
 	int dwellingOf(const Position & position, int seat, int level) const;
+	int64_t buy(Position & position, int seat, int dwelling, int64_t count, int64_t keep) const;
+	void station(Position & position, int seat, int64_t strength) const;
 };
 
 }

@@ -116,7 +116,10 @@ struct Rules
 	double hireMight = 1.0;
 	double hireGain = 0.0;
 	int hireDaily = 1500;
+	int64_t hireToken = 0;
+	std::vector<int64_t> tavern;
 	int heroCap = 8;
+	int guardGrowth = 0;
 
 	friend bool operator==(const Rules &, const Rules &) = default;
 };

@@ -45,6 +45,27 @@ struct Seat
 	friend bool operator==(const Seat &, const Seat &) = default;
 };
 
+struct Tally
+{
+	int64_t troopGold = 0;
+	int64_t buildGold = 0;
+	int64_t hireGold = 0;
+	int64_t foundGold = 0;
+	int64_t fallen = 0;
+
+	friend bool operator==(const Tally &, const Tally &) = default;
+};
+
+struct Clash
+{
+	Node at = NoNode;
+	int64_t ours = 0;
+	int64_t theirs = 0;
+	bool won = false;
+
+	friend bool operator==(const Clash &, const Clash &) = default;
+};
+
 struct Position
 {
 	int day = 1;
@@ -53,6 +74,9 @@ struct Position
 	uint64_t random = 0;
 	int won = 0;
 	int lost = 0;
+	Tally tally;
+	Clash clash;
+	std::vector<int64_t> tavern;
 	std::vector<uint8_t> marks;
 	std::vector<uint8_t> visitedBy;
 	std::vector<int> stock;

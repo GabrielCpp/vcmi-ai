@@ -77,6 +77,18 @@ inline int addTown(Start & start, int x, int y)
 	return static_cast<int>(start.towns.size()) - 1;
 }
 
+inline Start townStart()
+{
+	Start start = grass(12, 12);
+	start.purse[Res::Gold] = 5000;
+	start.rules.hireCost[Res::Gold] = 2500;
+	start.rules.hireArmy = 300;
+	start.rules.tavern = {300, 300};
+	addTown(start, 6, 6);
+	addHero(start, 0, 0);
+	return start;
+}
+
 inline BuildingSpec building(int id, int64_t gold)
 {
 	BuildingSpec spec;

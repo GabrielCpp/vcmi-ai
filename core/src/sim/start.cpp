@@ -169,10 +169,11 @@ public:
 		fail("unknown word " + token);
 	}
 
-	std::vector<int> rest()
+	template<typename T = int>
+	std::vector<T> rest()
 	{
-		std::vector<int> out;
-		int number = 0;
+		std::vector<T> out;
+		T number{};
 		while(in >> number)
 			out.push_back(number);
 		return out;
@@ -245,7 +246,12 @@ void write(const Start & start, std::ostream & out)
 	for(int64_t level : start.rules.levels)
 		out << ' ' << level;
 	out << '\n';
-	out << "hire cost " << text(start.rules.hireCost) << " army " << start.rules.hireArmy << " might " << start.rules.hireMight << " gain " << start.rules.hireGain << " daily " << start.rules.hireDaily << " cap " << start.rules.heroCap << '\n';
+	out << "hire cost " << text(start.rules.hireCost) << " army " << start.rules.hireArmy << " might " << start.rules.hireMight << " gain " << start.rules.hireGain << " daily " << start.rules.hireDaily << " cap " << start.rules.heroCap << " token " << start.rules.hireToken << '\n';
+	out << "tavern";
+	for(int64_t army : start.rules.tavern)
+		out << ' ' << army;
+	out << '\n';
+	out << "growth " << start.rules.guardGrowth << '\n';
 
 	out << "size " << ground.size.x << ' ' << ground.size.y << ' ' << ground.size.z << '\n';
 	const auto steps = legend(ground.step);
@@ -340,6 +346,7 @@ Start read(std::istream & in)
 	std::string content;
 	int row = 0;
 	bool ended = false;
+	bool offered = false;
 
 	while(!ended && std::getline(in, content))
 	{
@@ -384,6 +391,20 @@ Start read(std::istream & in)
 			start.rules.hireDaily = line.value<int>();
 			line.expect("cap");
 			start.rules.heroCap = line.value<int>();
+			std::string more;
+			if(line.next(more))
+			{
+				if(more != "token")
+					line.fail("expected token");
+				start.rules.hireToken = line.value<int64_t>();
+			}
+		}
+		else if(key == "growth")
+			start.rules.guardGrowth = line.value<int>();
+		else if(key == "tavern")
+		{
+			offered = true;
+			start.rules.tavern = line.rest<int64_t>();
 		}
 		else if(key == "size")
 		{
@@ -528,6 +549,8 @@ Start read(std::istream & in)
 
 	if(!ended)
 		throw BadStart("the start has no end line");
+	if(!offered)
+		start.rules.tavern.assign(2, start.rules.hireArmy);
 	return start;
 }
 

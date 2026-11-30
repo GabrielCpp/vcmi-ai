@@ -19,17 +19,6 @@ int64_t gold(const Position & position)
 	return position.purse[Res::Gold];
 }
 
-Start townStart()
-{
-	Start start = grass(12, 12);
-	start.purse[Res::Gold] = 5000;
-	start.rules.hireCost[Res::Gold] = 2500;
-	start.rules.hireArmy = 300;
-	addTown(start, 6, 6);
-	addHero(start, 0, 0);
-	return start;
-}
-
 BuildingSpec dwelling(int id, int level, int growth, int64_t gold, int64_t strength, int64_t unitGold)
 {
 	BuildingSpec spec = building(id, gold);
@@ -498,4 +487,226 @@ TEST(Rulebook, TheSameStartAndSeedGiveTheSameMarch)
 	}
 	EXPECT_EQ(a, b);
 	EXPECT_NE(a.random, 5u);
+}
+
+namespace
+{
+
+Start recruiting(int waiting)
+{
+	Start start = townStart();
+	BuildingSpec built = dwelling(1, 0, 10, 100, 60, 50);
+	built.built = true;
+	start.towns[0].buildings = {built};
+	start.towns[0].waiting = {waiting};
+	return start;
+}
+
+}
+
+TEST(Rulebook, RecruitingCountsItsGoldAsTroopGold)
+{
+	World world(recruiting(10));
+	world.rules.recruit(world.position, 0, 0);
+	EXPECT_EQ(world.position.tally.troopGold, 500);
+}
+
+TEST(Rulebook, AnOutsideDwellingCountsItsGoldAsTroopGold)
+{
+	Start start = arena();
+	start.purse[Res::Gold] = 1000;
+	int lair = addPlace(start, 2, 0);
+	start.places[lair].renewal = Renewal::Weekly;
+	Units units;
+	units.available = 4;
+	units.unitStrength = 100;
+	units.unitCost[Res::Gold] = 30;
+	start.places[lair].gift.units = {units};
+	World world(start);
+	world.travel(0, world.place(lair));
+	EXPECT_EQ(world.position.tally.troopGold, 120);
+}
+
+TEST(Rulebook, BuildingCountsItsGoldAsBuildGold)
+{
+	Start start = townStart();
+	BuildingSpec spec = building(10, 300);
+	spec.cost[Res::Wood] = 5;
+	start.towns[0].buildings = {spec};
+	start.purse[Res::Wood] = 5;
+	World world(start);
+	ASSERT_TRUE(world.rules.build(world.position, 0, 0));
+	EXPECT_EQ(world.position.tally.buildGold, 300);
+	EXPECT_EQ(world.position.tally.troopGold, 0);
+}
+
+TEST(Rulebook, HiringCountsItsGoldAsHireGold)
+{
+	World world(townStart());
+	ASSERT_TRUE(world.rules.hire(world.position, 0));
+	EXPECT_EQ(world.position.tally.hireGold, 2500);
+}
+
+TEST(Rulebook, AGiftsGoldCountsAsFoundGoldUnlessTheChestTeaches)
+{
+	Start start = arena();
+	int chest = addPlace(start, 2, 0);
+	start.places[chest].gift.either = true;
+	start.places[chest].gift.once[Res::Gold] = 1500;
+	start.places[chest].gift.experience = 1000;
+	int pile = addPlace(start, 2, 3);
+	start.places[pile].gift.once[Res::Gold] = 40;
+	World gold1(start);
+	gold1.travel(0, gold1.place(chest));
+	gold1.travel(0, gold1.place(pile));
+	EXPECT_EQ(gold1.position.tally.foundGold, 1540);
+
+	World learned(start);
+	learned.position.captains[0].learn = true;
+	learned.travel(0, learned.place(chest));
+	EXPECT_EQ(learned.position.tally.foundGold, 0);
+}
+
+TEST(Rulebook, AWonFightCountsTheArmyItCostAsFallen)
+{
+	Start start = arena();
+	int monster = addPlace(start, 3, 0);
+	start.places[monster].guard = 500;
+	World world(start);
+	world.travel(0, world.place(monster));
+	EXPECT_EQ(world.position.tally.fallen, static_cast<int64_t>(std::llround(1000 * (1.0 - std::sqrt(0.75)))));
+}
+
+TEST(Rulebook, ALostFightCountsTheWholeArmyAsFallen)
+{
+	Start start = arena();
+	int monster = addPlace(start, 3, 0);
+	start.places[monster].guard = 5000;
+	World world(start);
+	world.travel(0, world.place(monster));
+	EXPECT_EQ(world.position.tally.fallen, 1000);
+}
+
+TEST(Rulebook, EnlistingIsBoundedByTheStock)
+{
+	World world(recruiting(4));
+	EXPECT_EQ(world.rules.enlist(world.position, 0, 0, 10), 4);
+	EXPECT_EQ(world.position.seats[0].waiting[0], 0);
+	EXPECT_EQ(gold(world.position), 5000 - 200);
+	EXPECT_EQ(world.position.tally.troopGold, 200);
+}
+
+TEST(Rulebook, EnlistingIsBoundedByThePurseAboveTheReserve)
+{
+	World world(recruiting(10));
+	world.position.purse[Res::Gold] = 260;
+	EXPECT_EQ(world.rules.enlist(world.position, 0, 0, 10, 100), 3);
+	EXPECT_EQ(gold(world.position), 110);
+	EXPECT_EQ(world.rules.enlist(world.position, 0, 0, 10), 2);
+	EXPECT_EQ(gold(world.position), 10);
+}
+
+TEST(Rulebook, EnlistingBuysOnlyTheCountAsked)
+{
+	World world(recruiting(10));
+	EXPECT_EQ(world.rules.enlist(world.position, 0, 0, 3), 3);
+	EXPECT_EQ(world.position.seats[0].waiting[0], 7);
+	EXPECT_EQ(world.rules.enlist(world.position, 0, 1, 3), 0);
+	EXPECT_EQ(world.rules.enlist(world.position, 0, 0, 0), 0);
+}
+
+TEST(Rulebook, EnlistedTroopsJoinTheCaptainOnTheSeatOtherwiseTheGarrison)
+{
+	World away(recruiting(10));
+	away.rules.enlist(away.position, 0, 0, 5);
+	EXPECT_EQ(away.position.seats[0].garrison, 300);
+	EXPECT_EQ(away.position.captains[0].army, 1000);
+
+	Start start = recruiting(10);
+	start.heroes[0].tile = {6, 6, 0};
+	World home(start);
+	home.rules.enlist(home.position, 0, 0, 5);
+	EXPECT_EQ(home.position.seats[0].garrison, 0);
+	EXPECT_EQ(home.position.captains[0].army, 1300);
+}
+
+TEST(Rulebook, AHireTakesTheBestOfferAndLeavesATokenHero)
+{
+	Start start = townStart();
+	start.purse[Res::Gold] = 20000;
+	start.rules.heroCap = 8;
+	start.rules.tavern = {300, 450};
+	start.rules.hireToken = 40;
+	World world(start);
+	ASSERT_TRUE(world.rules.hire(world.position, 0));
+	ASSERT_TRUE(world.rules.hire(world.position, 0));
+	ASSERT_TRUE(world.rules.hire(world.position, 0));
+	EXPECT_EQ(world.position.captains[1].army, 450);
+	EXPECT_EQ(world.position.captains[2].army, 300);
+	EXPECT_EQ(world.position.captains[3].army, 40);
+}
+
+TEST(Rulebook, ANewWeekBringsTwoFullOffers)
+{
+	Start start = townStart();
+	start.purse[Res::Gold] = 20000;
+	start.rules.heroCap = 8;
+	start.rules.hireToken = 40;
+	World world(start);
+	ASSERT_TRUE(world.rules.hire(world.position, 0));
+	ASSERT_TRUE(world.rules.hire(world.position, 0));
+	for(int day = 2; day <= 7; ++day)
+		world.rules.dawn(world.position);
+	EXPECT_EQ(world.position.tavern, (std::vector<int64_t>{40, 40}));
+	world.rules.dawn(world.position);
+	EXPECT_EQ(world.position.tavern, (std::vector<int64_t>{300, 300}));
+}
+
+TEST(Rulebook, ACaptainStandingAtASeatMustersItsGarrison)
+{
+	World world(townStart());
+	world.travel(0, world.atlas.seatNode(0));
+	world.position.seats[0].garrison = 700;
+	EXPECT_TRUE(world.rules.muster(world.position, 0));
+	EXPECT_EQ(world.position.captains[0].army, 1700);
+	EXPECT_EQ(world.position.seats[0].garrison, 0);
+}
+
+TEST(Rulebook, ACaptainAwayFromASeatMustersNothing)
+{
+	Start start = townStart();
+	start.towns[0].garrison = 700;
+	World world(start);
+	EXPECT_FALSE(world.rules.muster(world.position, 0));
+	EXPECT_EQ(world.position.captains[0].army, 1000);
+	EXPECT_EQ(world.position.seats[0].garrison, 700);
+}
+
+TEST(Rulebook, AFightLeavesItsClash)
+{
+	Start start = arena();
+	int monster = addPlace(start, 3, 0);
+	start.places[monster].guard = 500;
+	World world(start);
+	world.travel(0, world.place(monster));
+	EXPECT_EQ(world.position.clash, (Clash{world.place(monster), 1000, 500, true}));
+}
+
+TEST(Rulebook, AWanderingGuardGrowsEachWeekAndAStandingOneDoesNot)
+{
+	Start start = arena();
+	start.rules.guardGrowth = 10;
+	int monster = addPlace(start, 3, 0);
+	start.places[monster].zone = true;
+	start.places[monster].guard = 500;
+	start.places[monster].guardExperience = 300;
+	int bank = addPlace(start, 9, 9);
+	start.places[bank].guard = 500;
+	World world(start);
+	EXPECT_EQ(world.rules.guardAt(world.position, world.place(monster)), 500);
+	world.position.day = 15;
+	EXPECT_EQ(world.rules.guardAt(world.position, world.place(bank)), 500);
+	world.travel(0, world.place(monster));
+	EXPECT_EQ(world.position.clash, (Clash{world.place(monster), 1000, 605, true}));
+	EXPECT_EQ(world.position.captains[0].experience, 363);
 }

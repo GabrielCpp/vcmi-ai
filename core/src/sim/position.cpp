@@ -10,6 +10,7 @@ Position first(const Atlas & atlas, uint64_t seed)
 	position.day = start.day;
 	position.purse = start.purse;
 	position.random = seed;
+	position.tavern = start.rules.tavern;
 	position.marks.assign(atlas.size(), 0);
 	position.visitedBy.assign(atlas.size(), 0);
 	position.stock.assign(atlas.unitsTotal(), 0);

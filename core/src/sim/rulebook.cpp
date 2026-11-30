@@ -13,6 +13,7 @@ namespace
 {
 
 constexpr int LevelCap = 200;
+constexpr int TavernSlots = 2;
 
 int64_t experienceFor(const std::vector<int64_t> & levels, int level)
 {
@@ -114,15 +115,29 @@ bool Rulebook::go(Position & position, int captain, Node to, bool learn) const
 	return true;
 }
 
+int64_t Rulebook::guardAt(const Position & position, Node node) const
+{
+	const PlaceSpec & place = *atlas_.place(node);
+	const Start & start = atlas_.start();
+	int weeks = (position.day - 1) / 7 - (start.day - 1) / 7;
+	if(!place.zone || weeks <= 0)
+		return place.guard;
+	double grown = std::pow(1.0 + start.rules.guardGrowth / 100.0, weeks);
+	return std::llround(static_cast<double>(place.guard) * grown);
+}
+
 bool Rulebook::fight(Position & position, int captain, Node guard) const
 {
 	Captain & hero = position.captains[captain];
 	const PlaceSpec & place = *atlas_.place(guard);
 	int64_t ours = static_cast<int64_t>(static_cast<double>(hero.army) * hero.might);
+	int64_t theirs = guardAt(position, guard);
 	uint64_t draw = splitmix(position.random);
-	Result result = meeting_.meet(ours, place.guard, draw);
+	Result result = meeting_.meet(ours, theirs, draw);
+	position.clash = Clash{guard, ours, theirs, result.win};
 	if(!result.win)
 	{
+		position.tally.fallen += hero.army;
 		hero.alive = false;
 		hero.army = 0;
 		hero.to = NoNode;
@@ -131,10 +146,11 @@ bool Rulebook::fight(Position & position, int captain, Node guard) const
 		return false;
 	}
 	int64_t lost = static_cast<int64_t>(std::llround(static_cast<double>(hero.army) * result.lossShare));
+	position.tally.fallen += std::min(lost, hero.army);
 	hero.army = std::max<int64_t>(0, hero.army - lost);
 	position.marks[guard] |= Fallen;
 	++position.won;
-	earn(position, captain, place.guardExperience);
+	earn(position, captain, place.guardExperience * theirs / std::max<int64_t>(1, place.guard));
 	return true;
 }
 
@@ -155,18 +171,15 @@ void Rulebook::give(Position & position, int captain, Node node) const
 	Captain & hero = position.captains[captain];
 	const PlaceSpec & place = *atlas_.place(node);
 	const Gift & gift = place.gift;
-	if(gift.either)
-	{
-		if(hero.learn)
-			earn(position, captain, gift.experience);
-		else
-			position.purse += gift.once;
-	}
-	else
+	bool coin = !gift.either || !hero.learn;
+	bool lesson = !gift.either || hero.learn;
+	if(coin)
 	{
 		position.purse += gift.once;
-		earn(position, captain, gift.experience);
+		position.tally.foundGold += gift.once[Res::Gold];
 	}
+	if(lesson)
+		earn(position, captain, gift.experience);
 	hero.army += gift.army;
 	hero.might *= gift.might;
 
@@ -189,6 +202,7 @@ void Rulebook::give(Position & position, int captain, Node node) const
 		if(count <= 0)
 			continue;
 		position.purse -= scaled(offer.cost, count);
+		position.tally.troopGold += scaled(offer.cost, count)[Res::Gold];
 		position.stock[offer.slot] -= static_cast<int>(count);
 		hero.army += count * offer.strength;
 	}
@@ -207,8 +221,7 @@ bool Rulebook::visit(Position & position, int captain) const
 	case NodeKind::Camp:
 		return true;
 	case NodeKind::Seat:
-		hero.army += position.seats[info.spec].garrison;
-		position.seats[info.spec].garrison = 0;
+		muster(position, captain);
 		return true;
 	case NodeKind::Place:
 		break;
@@ -251,6 +264,19 @@ bool Rulebook::visit(Position & position, int captain) const
 	}
 	if(place.zone)
 		position.marks[node] |= Taken;
+	return true;
+}
+
+bool Rulebook::muster(Position & position, int captain) const
+{
+	if(captain < 0 || captain >= static_cast<int>(position.captains.size()))
+		return false;
+	Captain & hero = position.captains[captain];
+	const NodeInfo & info = atlas_.node(hero.at);
+	if(!hero.alive || hero.gone > 0 || info.kind != NodeKind::Seat)
+		return false;
+	hero.army += position.seats[info.spec].garrison;
+	position.seats[info.spec].garrison = 0;
 	return true;
 }
 
@@ -340,6 +366,7 @@ bool Rulebook::build(Position & position, int seat, int building) const
 	const BuildingSpec & spec = town.buildings[building];
 	Seat & state = position.seats[seat];
 	position.purse -= spec.cost;
+	position.tally.buildGold += spec.cost[Res::Gold];
 	state.built[building] = 1;
 	state.builtToday = true;
 	position.income += spec.daily;
@@ -374,12 +401,39 @@ int Rulebook::dwellingOf(const Position & position, int seat, int level) const
 	return chosen;
 }
 
+int64_t Rulebook::buy(Position & position, int seat, int dwelling, int64_t count, int64_t keep) const
+{
+	const BuildingSpec & spec = atlas_.start().towns[seat].buildings[dwelling];
+	Seat & state = position.seats[seat];
+	int64_t units = std::min(count, affordable(position.purse, keep, spec.unitCost));
+	if(units <= 0)
+		return 0;
+	Resources price = scaled(spec.unitCost, units);
+	position.purse -= price;
+	position.tally.troopGold += price[Res::Gold];
+	state.waiting[spec.level] -= static_cast<int>(units);
+	return units;
+}
+
+void Rulebook::station(Position & position, int seat, int64_t strength) const
+{
+	if(strength <= 0)
+		return;
+	Node here = atlas_.seatNode(seat);
+	for(Captain & hero : position.captains)
+		if(hero.alive && hero.at == here && hero.to == NoNode)
+		{
+			hero.army += strength;
+			return;
+		}
+	position.seats[seat].garrison += strength;
+}
+
 int64_t Rulebook::recruit(Position & position, int seat, int64_t keep) const
 {
 	const TownSpec & town = atlas_.start().towns[seat];
-	Seat & state = position.seats[seat];
+	const Seat & state = position.seats[seat];
 	std::vector<Offer> offers;
-	std::vector<int> dwellings;
 	for(size_t level = 0; level < state.waiting.size(); ++level)
 	{
 		int dwelling = dwellingOf(position, seat, static_cast<int>(level));
@@ -387,7 +441,7 @@ int64_t Rulebook::recruit(Position & position, int seat, int64_t keep) const
 			continue;
 		const BuildingSpec & spec = town.buildings[dwelling];
 		Offer offer;
-		offer.slot = static_cast<int>(level);
+		offer.slot = dwelling;
 		offer.available = state.waiting[level];
 		offer.strength = spec.unitStrength;
 		offer.cost = spec.unitCost;
@@ -397,25 +451,21 @@ int64_t Rulebook::recruit(Position & position, int seat, int64_t keep) const
 	rank(offers);
 	int64_t bought = 0;
 	for(const Offer & offer : offers)
-	{
-		int64_t count = std::min(offer.available, affordable(position.purse, keep, offer.cost));
-		if(count <= 0)
-			continue;
-		position.purse -= scaled(offer.cost, count);
-		state.waiting[offer.slot] -= static_cast<int>(count);
-		bought += count * offer.strength;
-	}
-	if(bought == 0)
-		return 0;
-	Node here = atlas_.seatNode(seat);
-	for(Captain & hero : position.captains)
-		if(hero.alive && hero.at == here && hero.to == NoNode)
-		{
-			hero.army += bought;
-			return bought;
-		}
-	state.garrison += bought;
+		bought += buy(position, seat, offer.slot, offer.available, keep) * offer.strength;
+	station(position, seat, bought);
 	return bought;
+}
+
+int64_t Rulebook::enlist(Position & position, int seat, int level, int64_t count, int64_t keep) const
+{
+	if(seat < 0 || seat >= static_cast<int>(position.seats.size()) || level < 0 || level >= static_cast<int>(position.seats[seat].waiting.size()) || count <= 0)
+		return 0;
+	int dwelling = dwellingOf(position, seat, level);
+	if(dwelling < 0)
+		return 0;
+	int64_t units = buy(position, seat, dwelling, std::min<int64_t>(count, position.seats[seat].waiting[level]), keep);
+	station(position, seat, units * atlas_.start().towns[seat].buildings[dwelling].unitStrength);
+	return units;
 }
 
 bool Rulebook::hire(Position & position, int seat) const
@@ -427,11 +477,18 @@ bool Rulebook::hire(Position & position, int seat) const
 	if(living >= rules.heroCap || position.captains.size() >= 8 || !position.purse.covers(rules.hireCost))
 		return false;
 	position.purse -= rules.hireCost;
+	position.tally.hireGold += rules.hireCost[Res::Gold];
 	Captain hero;
 	hero.at = atlas_.seatNode(seat);
 	hero.points = rules.hireDaily;
 	hero.daily = rules.hireDaily;
-	hero.army = rules.hireArmy;
+	hero.army = rules.hireToken;
+	auto offer = std::max_element(position.tavern.begin(), position.tavern.end());
+	if(offer != position.tavern.end())
+	{
+		hero.army = *offer;
+		*offer = rules.hireToken;
+	}
 	hero.might = rules.hireMight;
 	hero.gain = rules.hireGain;
 	hero.level = 1;
@@ -451,6 +508,7 @@ void Rulebook::dawn(Position & position) const
 		seat.builtToday = false;
 	if((position.day - 1) % 7 != 0)
 		return;
+	position.tavern.assign(TavernSlots, start.rules.hireArmy);
 
 	for(size_t s = 0; s < position.seats.size(); ++s)
 	{
