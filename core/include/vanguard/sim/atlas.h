@@ -3,6 +3,7 @@
 #include "vanguard/sim/start.h"
 
 #include <functional>
+#include <map>
 #include <span>
 #include <unordered_map>
 #include <vector>
@@ -12,6 +13,13 @@ namespace vanguard::sim
 
 using Node = int;
 inline constexpr Node NoNode = -1;
+
+template<typename Key>
+Node found(const std::map<Key, Node> & nodes, const Key & key)
+{
+	auto at = nodes.find(key);
+	return at == nodes.end() ? NoNode : at->second;
+}
 
 enum class NodeKind
 {
@@ -58,6 +66,7 @@ public:
 	explicit Atlas(Start start, AtlasOptions options = {});
 
 	const Start & start() const;
+	const AtlasOptions & options() const;
 	int size() const;
 	const NodeInfo & node(Node node) const;
 	const PlaceSpec * place(Node node) const;

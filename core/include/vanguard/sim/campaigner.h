@@ -1,6 +1,7 @@
 #pragma once
 
 #include "vanguard/planner.h"
+#include "vanguard/sim/beyond.h"
 #include "vanguard/sim/breeder.h"
 
 #include <functional>
@@ -55,6 +56,8 @@ struct Drill
 	int lastDay = 28;
 	int ahead = 14;
 	std::optional<std::chrono::milliseconds> time;
+	int lands = 3;
+	std::optional<int> judged;
 };
 
 class Campaigner : public Planner
@@ -62,7 +65,7 @@ class Campaigner : public Planner
 public:
 	using Scout = std::function<Start()>;
 
-	Campaigner(Scout scout, std::shared_ptr<const Breeder> breeder, std::shared_ptr<const Meeting> meeting, Drill drill = {});
+	Campaigner(Scout scout, std::shared_ptr<const Breeder> breeder, std::shared_ptr<const Meeting> meeting, Drill drill = {}, std::shared_ptr<const Beyond> beyond = std::make_shared<Bare>());
 
 	TurnReport takeTurn(Game & game) override;
 	const Bred & bred() const;
@@ -73,6 +76,7 @@ private:
 	std::shared_ptr<const Breeder> breeder;
 	std::shared_ptr<const Meeting> meeting;
 	Drill drill;
+	std::shared_ptr<const Beyond> beyond;
 	Brief carried;
 	Bred last;
 };

@@ -131,7 +131,12 @@ Two makers produce it: the live game, and a file saved from a live game.
 | Plan | The orders of a month, read leniently: an order that cannot be done is skipped. A build is a goal the seat reaches through the buildings it needs (revised, r5) | The Rulebook's rules |
 | Default | What a captain or seat does when its orders run out | The plan |
 | Breeder | The role: a better plan from scored plans | The Rulebook |
-| Season | The start, the last day and the seeds a plan is scored on, as one mean worth (r5) | How a plan is changed |
+| Season | The start, the last day, the seeds and the lands a plan is scored on, as one mean worth (r5, revised r7) | How a plan is changed |
+| Land | One land that holds more than the seat has seen, and a plan's nodes renamed into it (r7) | How the land was imagined |
+| Beyond | The role: lands past the fog from the land a seat has seen (r7) | The Season |
+| Bare | One variant of Beyond: no land past the fog (r7) | Other variants |
+| Likeness | One variant of Beyond: ground past the seen edge, with places like the seen ones as densely as the seen land (r7) | Other variants |
+| Truth | One variant of Beyond, in the plugin and the tool only: the game's real land. A measure, never the default (r7) | Other variants |
 | Evolution | One variant of the breeder: change one plan and keep the better of the two | Other variants |
 | Niches | One variant of the breeder: keep the best plan of each kind and breed from all of them (r5) | Other variants |
 | Budget | How long one search may run: a count of months, and a clock when the game sets one (r6) | What is searched |
@@ -176,6 +181,7 @@ Two makers produce it: the live game, and a file saved from a live game.
 - F5. New kinds of place keep arriving, with mods and with each mechanism the simulator learns.
 - F6. A Start has two makers, the live game and a file.
 - F7. The existing planner must keep working until the new one wins in the arena.
+- F8. The land past the fog can be imagined in more than one way, and a measure needs the true land in the same place (r7).
 
 **Between parts.** One value, the Position, is handed along a fixed sequence each day: Campaign, Rulebook, Appraisal. The Atlas is a read-only reference every part consults (F1, I2).
 
@@ -190,6 +196,7 @@ Two makers produce it: the live game, and a file saved from a live game.
 | F5 | Data, not code: a place carries a Gift and a Renewal, so a new kind is a new line in the Start | Gift, Renewal |
 | F6 | Plain value with a text form. No pattern | Start |
 | F7 | The plugin chooses the planner. The old one stays one choice among two | Assembly in the plugin |
+| F8 | Role with variants, chosen by the plugin and the tool | Beyond |
 
 March, Visit, Works, Dawn and Growth have no variation. They are plain functions over a Position.
 
@@ -261,6 +268,23 @@ Revision log:
   - Replayed in the tool, the plan bred from the day 3 Start wins its first fight on day 13. The day 8 plan wins its first on day 15 and the day 14 plan on day 18. With the whole map known, the plan bred from day 1 wins 15 fights. The plugin saves each day's Start beside the run when `--starts` is given, so a day can be bred again in the tool.
   - After day 14 the horizon lies past day 28. The seat then builds for days the arena never plays.
   - A3 is neither shown nor refuted. The next change is a Start that holds imagined land beyond the fog, drawn from the land the seat has seen, with one draw per seed.
+- r7. Section 2, Season, Land, Beyond, Bare, Likeness and Truth. Section 4, F8. Slice S8. Findings on the saved days of one map 1 match (`runs/bred-smoke3/starts`):
+  - A Season scores a plan in a Land when it holds any. Seed `s` plays in land `s` modulo their count. A Land is a Start that holds more than the seat has seen, with its own Atlas. The plan is renamed into the land's nodes before its month. The marks of the month's end come back in the seen nodes, so the breeder still picks targets from what the seat knows (I3).
+  - Beyond is the role that makes the lands. Bare makes none. Likeness opens the ground up to 24 tiles past the seen edge and draws places like the seen ones, as densely as the seen land. A guarded prize brings its guard. Towns and what others own are left out. Truth hands over the game's real land.
+  - The horizon ends on the judged day when the arena names one (`VANGUARD_JUDGED_DAY`). Without one the r6 rule stays.
+  - The measure. A plan is bred from the seat's view of one day with 3,000 months, then scored in the true land to day 28. The true land is that day's view with the day 1 map behind the fog (A9). Each figure is the mean of three breeding seeds, five on day 1.
+  - Day 1: Default 57.6k, Bare 44.6k, Likeness 43.6k, Truth 96.8k.
+  - Day 6: Default 70.0k, Bare 96.6k, Likeness 104.0k, Truth 132.0k.
+  - Day 12: Default 74.4k, Bare 105.4k, Likeness 97.6k, Truth 109.4k.
+  - Day 22: Default 87.8k, Bare 92.8k, Likeness 95.8k, Truth 96.9k.
+  - Knowing the true land doubles the army on day 1 and adds a third on day 6. It adds 4% on day 12 and nothing on day 22. The fog costs the first week.
+  - Likeness gives no gain that holds. Its breeding seeds end between 29k and 63k on day 1 and between 93k and 120k on day 6, a spread wider than its gap to Bare. On day 1 both Bare and Likeness end below the Default.
+  - Why Likeness misses on day 1. The seat has seen 18 places: 12 piles, 3 chests, 1 mine and 2 monsters, twice as dense as the true land. The true land holds dwellings, artifacts, banks, towns and 314 monsters. The Default scores 83.6k in a Likeness land and 58.5k in the true one. By day 6 the seat has seen 54 places of more kinds.
+  - Likeness slows the search. On day 6 it plays 16 to 33 months a second where Bare plays 97 to 271, both on a loaded machine. Three lands take 0.6 s to draw on day 6 and 1.0 s on day 22.
+  - What a Truth plan holds, with one part set back to the Default at a time on day 1. The builds carry the most: 97k falls to between 27k and 55k, and all five plans put a city hall or a capitol first. The targets come next (65k to 74k), then the habits (55k to 80k). No single part repairs a Bare or a Likeness plan.
+  - r6 read the caution of 0.999 as an effect of the fog. That reading is refuted. Truth plans hold a caution of 0.83 to 0.999 on day 1 and 0.999 on day 6.
+  - Decided. Bare stays the default. Likeness stays as a variant no one gets by default. Truth judges a plan on land its seat has not seen, so it is a measure and never the default (5b).
+  - Open. The arena series with the judged day, and with Truth, wait for a quiet machine. A Beyond that draws from a stock of places seen on other maps is worth building only if the Truth series shows the day 1 gain in the game (A8).
 
 **Lookups resolved.**
 
@@ -302,11 +326,11 @@ Code lives in the namespace `vanguard::sim`, because `Purse`, `Town` and `Hero` 
 | Receiver | Gets today | Enforced by | Before | Holds when |
 |---|---|---|---|---|
 | The player facing Vanguard | An opponent with 0.98 of a stock army at day 28 on map 1 and 0.88 on map 2 | Nothing | Measured, `runs/series-onescale` and `runs/map2-onescale` | No share falls by more than 0.2 in any slice before S6. S6 must raise both |
-| The person waiting on Vanguard's turn | A turn inside the game's 18 seconds | The Budget's clock | 2 to 7 s with the bred planner, `runs/series-bred` (r6) | The turn stays under 18 s with the search running |
-| The person who changes the core | 93 tests that run in seconds | The test run | 93 pass | All pass, and the run stays under 10 s |
+| The person waiting on Vanguard's turn | A turn inside the game's 18 seconds | The Budget's clock | 2 to 7 s with the bred planner, `runs/series-bred` (r6). Likeness draws its lands in 0.6 to 1.0 s of that clock. Truth adds 3.9 s on a loaded machine (r7) | The turn stays under 18 s with the search running |
+| The person who changes the core | 259 tests that run in seconds (r7) | The test run | 259 pass | All pass, and the run stays under 10 s |
 | The person who runs a series | Six matches in 10 to 12 minutes | Nothing | 10 to 12 min with the Kingdom, 15 min with the bred planner (r6) | Saving a start adds under a second a match |
 | The player's installed game | Untouched files | The arena mounts them read-only | No write | No write |
-| A stock seat in the same match | The same information as Vanguard | Nothing | Vanguard reads only what its seat sees | The saved start reads past the fog for offline use only. The planner in the game never does (I3, kept on purpose) |
+| A stock seat in the same match | The same information as Vanguard | Nothing | Vanguard reads only what its seat sees | The saved start reads past the fog for offline use only. The planner in the game never does (I3, kept on purpose). Truth does, so a seat that runs it is a measure, never an opponent (r7) |
 
 The band for I6: the simulated army and income at day 28 stay within 30% of the real ones, and the best hero's level within one.
 A series mean moves by 0.2 with nothing changed, so a tighter band could not be checked.
@@ -320,6 +344,7 @@ A series mean moves by 0.2 with nothing changed, so a tighter band could not be 
 - **S5. The hero grows.** Growth, and the chest's choice as part of an order. Done when the simulated best hero is within one level of the real one, and breeding picks experience where it pays.
 - **S6. In the game.** The plugin as the second maker of a Start, and the choice of planner. Done when Vanguard follows the bred plan in the arena and the section 1 outcome is measured on both maps.
 - **S7. Fitted odds.** Fit, with a loss line in the plugin's log. Done when fitted odds shrink the Trial's gap.
+- **S8. The land past the fog.** Land, Beyond and its variants, and the horizon on the judged day. Done when a plan bred with imagined land ends higher in the true land than a plan bred bare, on every saved day. Not met: r7.
 
 Every slice re-reads the rows of 5b that it can move. S1 to S5 move the tests and the series time. S6 and S7 move all six.
 
@@ -334,3 +359,5 @@ Ordered by the cost of being wrong.
 - **A5. Vanguard's turn takes far less than 18 seconds today.** Decided: the search gets a budget in months and a clock, set from a measurement in S6. Basis: the Kingdom's turn takes under a second, and a bred turn with a 6 s clock takes 2 to 7 s (r6). If wrong: the budget shrinks.
 - **A6. Hops between places are close enough to walking tile by tile.** Decided: a captain moves along ways, and a long trip hops over lookouts. Basis: none. If wrong: the Trial shows the simulated hero reaching more than the real one, and ways get a detour cost.
 - **A7. Army at day 28 is what the search should aim at first.** Decided: Army worth. Basis: the arena judges by it. If wrong: a bred plan trades the hero's growth for troops, and S5 brings the learned worth forward.
+- **A8. A plan's score in the simulator's true land says what the game would give.** Decided: the variants of Beyond are compared in the tool before the arena. Basis: the simulator runs 21% and 50% over the real month (r4), with no test that the error is the same for every variant. If wrong: the Truth series in the arena stays near the Bare one, and the day table of r7 says nothing about the game.
+- **A9. The land behind the fog on a later day is still the land of day 1.** Decided: the tool joins a day's view with the day 1 map. Basis: none, and it is A2 again. If wrong: the true land of days 12 and 22 holds prizes rivals already took, and Truth is overrated there.

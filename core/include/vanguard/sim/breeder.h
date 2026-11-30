@@ -1,6 +1,7 @@
 #pragma once
 
 #include "vanguard/sim/campaign.h"
+#include "vanguard/sim/land.h"
 #include "vanguard/sim/worth.h"
 
 #include <chrono>
@@ -18,8 +19,10 @@ struct Season
 	Position first;
 	int lastDay = 28;
 	std::vector<uint64_t> seeds;
+	std::vector<const Land *> lands;
 
 	Position end(const Plan & plan, uint64_t seed) const;
+	std::vector<uint8_t> marks(const Position & end, uint64_t seed) const;
 	double month(const Plan & plan, uint64_t seed) const;
 	double score(const Plan & plan) const;
 };

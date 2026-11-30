@@ -1,4 +1,5 @@
 #include "vanguard/sim/atlas.h"
+#include "vanguard/sim/beyond.h"
 #include "vanguard/sim/breeder.h"
 #include "vanguard/sim/campaign.h"
 #include "vanguard/sim/start.h"
@@ -7,9 +8,11 @@
 #include "args.h"
 #include "replay.h"
 
+#include <functional>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <ctime>
 #include <fstream>
 #include <iostream>
 #include <cmath>
@@ -487,6 +490,74 @@ std::unique_ptr<Breeder> breederNamed(const std::string & name)
 	throw std::runtime_error("unknown breeder " + name);
 }
 
+std::vector<std::unique_ptr<Land>> landsOf(const Args & args, const Atlas & atlas, const Meeting & meeting)
+{
+	std::vector<std::unique_ptr<Land>> lands;
+	const std::string beyond = args.text("beyond", "bare");
+	if(beyond == "bare" || beyond == "truth")
+		return lands;
+	if(beyond != "likeness")
+		throw std::runtime_error("unknown beyond " + beyond);
+	const std::clock_t from = std::clock();
+	Likeness likeness(static_cast<int>(args.number("reach", 24)));
+	for(Start & land : likeness.lands(atlas.start(), static_cast<int>(args.number("lands", 3))))
+		lands.push_back(std::make_unique<Land>(std::move(land), atlas, meeting));
+	const double spent = 1000.0 * static_cast<double>(std::clock() - from) / CLOCKS_PER_SEC;
+	for(const std::unique_ptr<Land> & land : lands)
+		std::printf("land: %zu places, %d nodes\n", land->atlas.start().places.size(), land->atlas.size());
+	std::printf("%zu lands beyond %zu places and %d nodes in %.0f ms of processor time\n", lands.size(), atlas.start().places.size(), atlas.size(), spent);
+	return lands;
+}
+
+Start joined(const Start & seen, const Start & whole)
+{
+	if(seen.ground.seen.size() != whole.ground.seen.size())
+		throw std::runtime_error("the whole land has another size");
+	Start start = seen;
+	Ground & ground = start.ground;
+	for(size_t i = 0; i < ground.seen.size(); ++i)
+		if(ground.seen[i] == 0)
+		{
+			ground.step[i] = whole.ground.step[i];
+			ground.road[i] = whole.ground.road[i];
+		}
+	std::set<int> held;
+	for(const PlaceSpec & place : seen.places)
+		held.insert(place.id);
+	size_t added = 0;
+	for(PlaceSpec place : whole.places)
+	{
+		if(held.count(place.id) > 0 || !ground.holds(place.tile) || ground.seen[ground.index(place.tile)] != 0)
+			continue;
+		place.seen = false;
+		start.places.push_back(std::move(place));
+		++added;
+	}
+	std::printf("whole land: %zu places seen, %zu beyond of %zu\n", seen.places.size(), added, whole.places.size());
+	return start;
+}
+
+void swaps(const Season & real, const Plan & bred)
+{
+	const Plan plain;
+	auto swapped = [&](const char * part, const std::function<void(Plan &)> & change)
+	{
+		Plan plan = bred;
+		change(plan);
+		std::printf("  with the default %s: %.0f\n", part, real.score(plan));
+	};
+	swapped("caution", [&](Plan & plan) { plan.habits.caution = plain.habits.caution; });
+	swapped("explore", [&](Plan & plan) { plan.habits.explore = plain.habits.explore; });
+	swapped("armyGold", [&](Plan & plan) { plan.habits.armyGold = plain.habits.armyGold; });
+	swapped("experienceGold", [&](Plan & plan) { plan.habits.experienceGold = plain.habits.experienceGold; });
+	swapped("reserve", [&](Plan & plan) { plan.habits.reserve = plain.habits.reserve; });
+	swapped("heroes", [&](Plan & plan) { plan.habits.heroes = plain.habits.heroes; });
+	swapped("learn", [&](Plan & plan) { plan.habits.learn = plain.habits.learn; });
+	swapped("habits", [&](Plan & plan) { plan.habits = plain.habits; });
+	swapped("builds", [&](Plan & plan) { plan.builds = plain.builds; });
+	swapped("targets", [&](Plan & plan) { plan.targets = plain.targets; });
+}
+
 int breed(const Args & args)
 {
 	Setup setup(args);
@@ -497,8 +568,24 @@ int breed(const Args & args)
 	RatioOdds odds;
 	Rulebook rules(atlas, odds);
 	ArmyWorth worth;
-	Season season{rules, worth, first(atlas, seed), setup.lastDay, seedsFrom(seed, seeds)};
-	Season fresh{rules, worth, season.first, season.lastDay, seedsFrom(seed + 1000, static_cast<int>(args.number("fresh", 16)))};
+	Season season{rules, worth, first(atlas, seed), setup.lastDay, seedsFrom(seed, seeds), {}};
+	Season fresh{rules, worth, season.first, season.lastDay, seedsFrom(seed + 1000, static_cast<int>(args.number("fresh", 16))), {}};
+	std::vector<std::unique_ptr<Land>> lands = landsOf(args, atlas, odds);
+	for(const std::unique_ptr<Land> & land : lands)
+	{
+		season.lands.push_back(land.get());
+		fresh.lands.push_back(land.get());
+	}
+	std::unique_ptr<Land> whole;
+	if(!args.text("whole", "").empty())
+		whole = std::make_unique<Land>(joined(setup.start, load(args.text("whole", ""))), atlas, odds);
+	if(args.text("beyond", "bare") == "truth")
+	{
+		if(!whole)
+			throw std::runtime_error("--beyond truth needs --whole <start>");
+		season.lands = {whole.get()};
+		fresh.lands = {whole.get()};
+	}
 
 	auto from = Clock::now();
 	Bred bred = breederNamed(args.text("breeder", "niches"))->breed(season, Plan{}, months, seed);
@@ -506,13 +593,24 @@ int breed(const Args & args)
 	double seconds = millis(from, to) / 1000.0;
 	std::printf("bred on %d seeds: default %.0f, bred %.0f, %d changes kept, %d kinds\n", seeds, season.score(Plan{}), bred.worth, bred.kept, bred.kinds);
 	std::printf("fresh %zu seeds: default %.0f, bred %.0f\n", fresh.seeds.size(), fresh.score(Plan{}), fresh.score(bred.plan));
+	if(whole)
+	{
+		Season real{rules, worth, season.first, season.lastDay, fresh.seeds, {whole.get()}};
+		std::printf("in the whole land on %zu seeds: default %.0f, bred %.0f\n", real.seeds.size(), real.score(Plan{}), real.score(bred.plan));
+		if(args.has("swaps"))
+			swaps(real, bred.plan);
+	}
 	std::printf("%d months in %.1f s, %.0f months per second\n", bred.months, seconds, bred.months / std::max(0.001, seconds));
 	show(atlas, bred.plan);
 	if(args.has("daily"))
 	{
 		std::vector<DayRow> log;
-		Position position = season.first;
-		vanguard::sim::play(rules, std::move(position), bred.plan, season.lastDay, &log);
+		season.seeds = {seed};
+		season.end(bred.plan, seed);
+		const Land * land = whole ? whole.get() : lands.empty() ? nullptr : lands[seed % lands.size()].get();
+		Position position = land ? land->first : season.first;
+		position.random = seed;
+		vanguard::sim::play(land ? land->rulebook : rules, std::move(position), land ? land->named(bred.plan) : bred.plan, season.lastDay, &log);
 		table(log);
 	}
 	return 0;

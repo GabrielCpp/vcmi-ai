@@ -30,12 +30,32 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 
 namespace
 {
 
 constexpr int BredMonths = 12000;
 constexpr std::chrono::milliseconds BredTime{6000};
+
+class Truth : public vanguard::sim::Beyond
+{
+public:
+	explicit Truth(std::function<vanguard::sim::Start()> whole)
+		: whole(std::move(whole))
+	{
+	}
+
+	std::vector<vanguard::sim::Start> lands(const vanguard::sim::Start &, int) const override
+	{
+		std::vector<vanguard::sim::Start> lands;
+		lands.push_back(whole());
+		return lands;
+	}
+
+private:
+	std::function<vanguard::sim::Start()> whole;
+};
 
 void saveBelief(const vanguard::sim::Start & start, PlayerColor player)
 {
@@ -125,6 +145,15 @@ void VanguardAI::choosePlanner()
 	drill.time = BredTime;
 	if(const char * months = std::getenv("VANGUARD_MONTHS"))
 		drill.months = std::max(1, std::atoi(months));
+	if(const char * judged = std::getenv("VANGUARD_JUDGED_DAY"))
+		drill.judged = std::max(1, std::atoi(judged));
+	const char * chosen = std::getenv("VANGUARD_BEYOND");
+	const std::string past = chosen ? chosen : "bare";
+	std::shared_ptr<const vanguard::sim::Beyond> beyond = std::make_shared<vanguard::sim::Bare>();
+	if(past == "likeness")
+		beyond = std::make_shared<vanguard::sim::Likeness>();
+	else if(past == "truth")
+		beyond = std::make_shared<Truth>([this]() { return survey(*cb, playerID, foes, true); });
 	auto bred = std::make_unique<vanguard::sim::Campaigner>(
 		[this]()
 		{
@@ -132,10 +161,10 @@ void VanguardAI::choosePlanner()
 			saveBelief(start, playerID);
 			return start;
 		},
-		std::make_shared<vanguard::sim::Niches>(), std::make_shared<vanguard::sim::RatioOdds>(), drill);
+		std::make_shared<vanguard::sim::Niches>(), std::make_shared<vanguard::sim::RatioOdds>(), drill, beyond);
 	campaigner = bred.get();
 	planner = std::move(bred);
-	logAi->info("Vanguard %s: bred planner, %d months or %d ms a turn", playerID.toString(), drill.months, static_cast<int>(BredTime.count()));
+	logAi->info("Vanguard %s: bred planner, %d months or %d ms a turn, %s beyond the fog, judged on day %d", playerID.toString(), drill.months, static_cast<int>(BredTime.count()), past, drill.judged.value_or(0));
 }
 
 void VanguardAI::yourTurn(QueryID queryID)

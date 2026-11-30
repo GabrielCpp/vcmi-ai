@@ -135,6 +135,11 @@ const Start & Atlas::start() const
 	return start_;
 }
 
+const AtlasOptions & Atlas::options() const
+{
+	return options_;
+}
+
 int Atlas::size() const
 {
 	return static_cast<int>(nodes_.size());

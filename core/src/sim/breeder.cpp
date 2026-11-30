@@ -45,16 +45,16 @@ struct Pool
 	std::vector<Node> left;
 };
 
-Pool poolFrom(const Atlas & atlas, const Position & end)
+Pool poolFrom(const Atlas & atlas, const std::vector<uint8_t> & marks)
 {
 	Pool pool;
 	for(Node node = 0; node < atlas.size(); ++node)
 	{
 		NodeKind kind = atlas.node(node).kind;
-		if(!(end.marks[node] & Known) || kind == NodeKind::Camp)
+		if(!(marks[node] & Known) || kind == NodeKind::Camp)
 			continue;
 		pool.known.push_back(node);
-		if(kind == NodeKind::Place && !(end.marks[node] & (Taken | Ours)))
+		if(kind == NodeKind::Place && !(marks[node] & (Taken | Ours)))
 			pool.left.push_back(node);
 	}
 	return pool;
@@ -62,7 +62,8 @@ Pool poolFrom(const Atlas & atlas, const Position & end)
 
 Pool poolOf(const Season & season, const Plan & plan)
 {
-	return poolFrom(season.rulebook.atlas(), season.end(plan, season.seeds.front()));
+	const uint64_t seed = season.seeds.front();
+	return poolFrom(season.rulebook.atlas(), season.marks(season.end(plan, seed), seed));
 }
 
 template<typename Gene>
@@ -225,9 +226,15 @@ Plan cross(Plan child, const Plan & other, Dice & dice)
 
 Position Season::end(const Plan & plan, uint64_t seed) const
 {
-	Position position = first;
+	const Land * land = lands.empty() ? nullptr : lands[seed % lands.size()];
+	Position position = land ? land->first : first;
 	position.random = seed;
-	return play(rulebook, std::move(position), plan, lastDay);
+	return land ? play(land->rulebook, std::move(position), land->named(plan), lastDay) : play(rulebook, std::move(position), plan, lastDay);
+}
+
+std::vector<uint8_t> Season::marks(const Position & end, uint64_t seed) const
+{
+	return lands.empty() ? end.marks : lands[seed % lands.size()]->marks(end, first);
 }
 
 double Season::month(const Plan & plan, uint64_t seed) const
@@ -314,7 +321,7 @@ Bred Niches::breed(const Season & season, Plan from, const Budget & budget, uint
 			filled.push_back(kind);
 		}
 		double total = sum(scores);
-		elite = Elite{std::move(child), std::move(scores), poolFrom(atlas, end), total, true};
+		elite = Elite{std::move(child), std::move(scores), poolFrom(atlas, season.marks(end, season.seeds.front())), total, true};
 		++best.kept;
 		if(top < 0 || total > elites[top].total)
 			top = kind;

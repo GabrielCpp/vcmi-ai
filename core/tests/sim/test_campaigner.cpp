@@ -97,9 +97,15 @@ class Told : public Breeder
 public:
 	Plan plan;
 	std::vector<Plan> * given = nullptr;
+	std::vector<int> * horizons = nullptr;
+	std::vector<size_t> * lands = nullptr;
 
-	Bred breed(const Season &, Plan from, const Budget &, uint64_t) const override
+	Bred breed(const Season & season, Plan from, const Budget &, uint64_t) const override
 	{
+		if(horizons)
+			horizons->push_back(season.lastDay);
+		if(lands)
+			lands->push_back(season.lands.size());
 		if(given)
 			given->push_back(std::move(from));
 		Bred bred;
@@ -152,7 +158,7 @@ std::vector<Event> hires(const TurnReport & report)
 
 Campaigner campaigner(Start start, std::shared_ptr<const Breeder> breeder)
 {
-	return Campaigner([start] { return start; }, std::move(breeder), std::make_shared<FixedOdds>(1.0), Drill{200, 2, 3, 0, {}});
+	return Campaigner([start] { return start; }, std::move(breeder), std::make_shared<FixedOdds>(1.0), Drill{200, 2, 3, 0, {}, 3, {}});
 }
 
 }
@@ -348,6 +354,50 @@ TEST(Campaigning, TomorrowStartsFromTodaysPlan)
 	ASSERT_EQ(given.size(), 2u);
 	EXPECT_EQ(given[0], Plan{});
 	EXPECT_EQ(given[1], told->plan);
+}
+
+class Twins : public Beyond
+{
+public:
+	std::vector<Start> lands(const Start & seen, int count) const override
+	{
+		return std::vector<Start>(count, seen);
+	}
+};
+
+TEST(Campaigning, TheHorizonEndsOnTheJudgedDay)
+{
+	auto told = std::make_shared<Told>();
+	std::vector<int> horizons;
+	told->horizons = &horizons;
+	auto odds = std::make_shared<FixedOdds>(1.0);
+	Start start = choice();
+	start.day = 20;
+	Recorder game(start);
+	Drill drill{200, 2, 28, 14, {}, 3, {}};
+	Campaigner([start] { return start; }, told, odds, drill).takeTurn(game);
+	drill.judged = 28;
+	Campaigner([start] { return start; }, told, odds, drill).takeTurn(game);
+	start.day = 28;
+	Campaigner([start] { return start; }, told, odds, drill).takeTurn(game);
+
+	EXPECT_EQ(horizons, (std::vector<int>{34, 28, 42}));
+}
+
+TEST(Campaigning, APlanIsJudgedInTheLandsBeyond)
+{
+	auto told = std::make_shared<Told>();
+	std::vector<size_t> lands;
+	told->lands = &lands;
+	auto odds = std::make_shared<FixedOdds>(1.0);
+	Start start = choice();
+	Recorder game(start);
+	Drill drill{200, 2, 3, 0, {}, 3, {}};
+	drill.lands = 2;
+	Campaigner([start] { return start; }, told, odds, drill).takeTurn(game);
+	Campaigner([start] { return start; }, told, odds, drill, std::make_shared<Twins>()).takeTurn(game);
+
+	EXPECT_EQ(lands, (std::vector<size_t>{0, 2}));
 }
 
 TEST(Campaigning, ARealBreederFindsTheBuildAndTheGameGetsIt)

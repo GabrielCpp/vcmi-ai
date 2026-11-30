@@ -41,6 +41,9 @@ python3 arena/series.py --map <map.vmap> --ai Vanguard Nullkiller2 --out runs/<n
 `--planner bred` makes every Vanguard seat follow a bred month in place of the Kingdom.
 `--months` caps the simulated months a bred turn plays.
 `run.py --starts` saves the start and each day's view of a bred seat under the run's `starts/` folder.
+`--beyond bare|likeness|truth` picks the land past the fog a bred seat judges its plans in. `truth` reads past the fog, so use it to measure only.
+A bred seat's horizon ends on `--days`. `--rolling` gives it the two-week rolling horizon instead.
+`--build <dir>` runs the plugin from another build tree, such as a copy of `build/` made while a series uses the first.
 
 The scripts start the container themselves and read the game data from the VCMI flatpak under `~/.var/app/eu.vcmi.VCMI`.
 `run.py --debug` runs the game under gdb and prints every thread's stack on a crash.
@@ -78,5 +81,5 @@ The entry names the sections it changes and lands in the same commit as the code
 
 ## Outputs
 
-`build/`, `build-core/`, `runs/` and `.ccache/` are outputs that git ignores.
+`build/`, `build-trial/`, `build-core/`, `runs/` and `.ccache/` are outputs that git ignores.
 Never edit them by hand.

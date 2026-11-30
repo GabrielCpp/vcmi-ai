@@ -17,7 +17,7 @@ struct Bench
 
 	explicit Bench(Start start, int lastDay = 3)
 		: world(std::move(start))
-		, season{world.rules, worth, world.position, lastDay, {1, 2}}
+		, season{world.rules, worth, world.position, lastDay, {1, 2}, {}}
 	{
 	}
 };

@@ -31,6 +31,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--out", type=Path, required=True, help="the folder the series writes to, one subfolder per match")
     parser.add_argument("--planner", choices=["kingdom", "bred"], default="kingdom", help="the planner every Vanguard seat uses")
     parser.add_argument("--months", type=int, default=0, help="the simulated months a bred turn may play, by default the plugin's own")
+    parser.add_argument("--beyond", choices=["bare", "likeness", "truth"], default="bare", help="what a bred turn takes to lie past the fog")
+    parser.add_argument("--rolling", action="store_true", help="let a bred turn look two weeks past today and not end on the last day")
+    parser.add_argument("--build", type=Path, default=None, help="the build folder that holds the client and the plugin, by default the arena's own")
     parser.add_argument("--matches", type=int, default=0, help="the number of matches, by default one per seat")
     parser.add_argument("--jobs", type=int, default=2, help="the number of matches played at the same time")
     parser.add_argument("--timeout", type=int, default=900, help="seconds before one game is stopped")
@@ -54,7 +57,12 @@ def play(args: argparse.Namespace, match: int) -> tuple[int, list[str], int]:
         "--timeout", str(args.timeout),
         "--planner", args.planner,
         "--months", str(args.months),
+        "--beyond", args.beyond,
     ]
+    if args.rolling:
+        command.append("--rolling")
+    if args.build:
+        command += ["--build", str(args.build)]
     done = subprocess.run(command, capture_output=True, text=True, check=False)
     return match, seats, done.returncode
 

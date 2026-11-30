@@ -54,13 +54,6 @@ struct Index
 		}
 		return NoNode;
 	}
-
-	template<typename Key>
-	static Node found(const std::map<Key, Node> & nodes, const Key & key)
-	{
-		auto at = nodes.find(key);
-		return at == nodes.end() ? NoNode : at->second;
-	}
 };
 
 Aim aimAt(const Atlas & atlas, Node node, ObjectId hero)
@@ -291,11 +284,12 @@ Plan settle(const Brief & brief, const Atlas & atlas)
 	return plan;
 }
 
-Campaigner::Campaigner(Scout scout, std::shared_ptr<const Breeder> breeder, std::shared_ptr<const Meeting> meeting, Drill drill)
+Campaigner::Campaigner(Scout scout, std::shared_ptr<const Breeder> breeder, std::shared_ptr<const Meeting> meeting, Drill drill, std::shared_ptr<const Beyond> beyond)
 	: scout(std::move(scout))
 	, breeder(std::move(breeder))
 	, meeting(std::move(meeting))
 	, drill(drill)
+	, beyond(std::move(beyond))
 {
 }
 
@@ -306,9 +300,15 @@ TurnReport Campaigner::takeTurn(Game & game)
 	Rulebook rulebook(atlas, *meeting);
 	ArmyWorth worth;
 	const int day = atlas.start().day;
-	const int lastDay = std::max(drill.lastDay, day + drill.ahead);
+	const int lastDay = drill.judged && day < *drill.judged ? *drill.judged : std::max(drill.lastDay, day + drill.ahead);
 
-	Season season{rulebook, worth, first(atlas, 0), lastDay, {}};
+	std::vector<std::unique_ptr<Land>> lands;
+	for(Start & land : beyond->lands(atlas.start(), drill.lands))
+		lands.push_back(std::make_unique<Land>(std::move(land), atlas, *meeting));
+
+	Season season{rulebook, worth, first(atlas, 0), lastDay, {}, {}};
+	for(const std::unique_ptr<Land> & land : lands)
+		season.lands.push_back(land.get());
 	for(int i = 0; i < drill.seeds; ++i)
 		season.seeds.push_back(static_cast<uint64_t>(day) * 1000 + i);
 	last = breeder->breed(season, settle(carried, atlas), budget, static_cast<uint64_t>(day));

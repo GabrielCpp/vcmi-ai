@@ -444,6 +444,14 @@ Revision log:
   Kingdom stays the default: the Campaigner ends at 0.73 of a stock army on map 1 and
   0.58 on map 2, where the Kingdom ends at 0.98 and 0.88. A plan bred on the land the
   seat has seen puts no worth on the land it has not, so it builds and does not fight.
+- R25. Section 2, Planner. The Campaigner asks a new role, Beyond, for the land past the
+  fog (simulator note, r7). `VANGUARD_BEYOND` picks the variant: `bare` imagines nothing
+  and stays the default, `likeness` draws land like the land the seat has seen, and
+  `truth` reads the game's real land. Truth judges a plan on land its seat has not seen,
+  so a seat that runs it is a measure and never an opponent. `VANGUARD_JUDGED_DAY` ends
+  the bred horizon on the day the arena judges. Replayed in the tool on one map, the
+  true land doubles the bred army on day 1 and adds nothing from day 12 on. Likeness
+  gives no gain on any day and slows the search three to ten times.
 
 Lookups resolved:
 
