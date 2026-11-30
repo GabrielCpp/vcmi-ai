@@ -120,8 +120,8 @@ Two makers produce it: the live game, and a file saved from a live game.
 | Concept | Owns | Never knows |
 |---|---|---|
 | Meeting | The role: two sides in, a winner and each side's loss out | Places |
-| Ratio odds | One variant: the chance from the strength ratio | Logged fights |
-| Fitted odds | One variant: the chance from numbers fitted to real fights | The ratio rule |
+| Ratio odds | One variant: the chance from the strength ratio, with the sharpness and the toll the Fit measured (revised, r4) | Logged fights |
+| Fixed odds | One variant: the stronger side always wins. Tests and the replay's second reading use it (revised, r4) | The draw |
 
 **Campaign**
 
@@ -145,8 +145,8 @@ Two makers produce it: the live game, and a file saved from a live game.
 | Concept | Owns | Never knows |
 |---|---|---|
 | Start | The saved beginning of a real game | The simulator's internals |
-| Trial | One plan played in both worlds, with the gap between them | Breeding |
-| Fit | The numbers of the fitted odds, from logged fights | The map |
+| Trial | One real month replayed order by order in the simulator, with the gap between the two (revised, r4) | Breeding |
+| Fit | The numbers of the ratio odds, from logged fights (revised, r4) | The map |
 
 ## 3. Invariants
 
@@ -222,6 +222,15 @@ Revision log:
 - r1. Section 2, Seat. The game puts recruited troops in the town. A hero takes them by standing there. The Seat now owns the troops that wait inside.
 - r2. Section 2, Army worth. The arena writes the troops of every hero and every town, with no hero skill in the number (`lib/gameState/GameStatistics.cpp:89` and `:319`). Army worth now reads the same number.
 - r3. Section 4, L1 to L3 are resolved below. L4 became assumption A5.
+- r4. Section 2, Trial, Fit and the Odds variants. Findings from S3 and S7, on one match per map (`runs/trial-map1`, `runs/trial-map2`):
+  - The Trial replays the real month's orders. The plugin logs each build, recruit, hire, visit and reached tile, and the Trial feeds them to the Rulebook in order. An order that cannot be done yet waits and is tried again each day. An order still waiting at day 28 is counted by its cause.
+  - A captain routes hop by hop through places and around the ground a guard holds. It takes the troops that wait in a seat when it stands there.
+  - A hired hero brings the army the tavern offered. The Start carries the tavern's offers.
+  - A wandering guard grows 10% each week after the first, as in the game. A guard that stands on its place does not.
+  - The Fit gave one number. Real won attacks cost 1.55 times the loss curve, on each map alone and on both together over 36 attacks. The real game lost 2 of 38 attacks, at ratios 0.68 and 0.28, so the sharpness stays at 8. A fitted variant of Meeting is dropped: the Fit sets two numbers of the Ratio odds.
+  - With the toll, map 1 ends 21% over the real army at day 28, down from 35%. Income and hero level match. Map 1 is inside the band.
+  - Map 2 ends 50% over, down from 52%. Income is 20% under and the level one under, both inside. The army gap has named causes. The replay cannot say which hero carries the troops, so its main hero met a guard of 5,720 with 1,371 where the real one had 9,092, and died. Eight real fights were then never met, and their losses were never charged. The replay does not sell resources, and the real seat sold four kinds to reach its income.
+  - A6 holds with the sign reversed. The simulated hero reaches a target one to three days late more often than early.
 
 **Lookups resolved.**
 
