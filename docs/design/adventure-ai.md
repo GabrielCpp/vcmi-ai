@@ -438,6 +438,12 @@ Revision log:
   Start, the saved beginning of a real game, with a text form the game writes and the
   simulator reads. Foresight stays the planner in the game until a bred month wins in
   the arena.
+- R24. Section 2, Planner. The plugin asks one role for a turn, the Planner. The Kingdom,
+  the planner so far, is one variant. The Campaigner, which follows a bred month, is
+  the other (simulator note, r6). `VANGUARD_PLANNER=bred` picks the Campaigner. The
+  Kingdom stays the default: the Campaigner ends at 0.73 of a stock army on map 1 and
+  0.58 on map 2, where the Kingdom ends at 0.98 and 0.88. A plan bred on the land the
+  seat has seen puts no worth on the land it has not, so it builds and does not fight.
 
 Lookups resolved:
 

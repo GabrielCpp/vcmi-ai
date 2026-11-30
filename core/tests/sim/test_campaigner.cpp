@@ -18,6 +18,7 @@ public:
 	std::vector<Hero> band;
 	MoveResult moves = MoveResult::Arrived;
 	ObjectId nextHire = 42;
+	bool occupied = false;
 
 	explicit Recorder(const Start & start)
 	{
@@ -40,6 +41,7 @@ public:
 	MoveResult moveToward(ObjectId hero, Tile to) override
 	{
 		say("move", {hero, to.x, to.y});
+		occupied = false;
 		return moves;
 	}
 
@@ -60,6 +62,8 @@ public:
 	bool hire(ObjectId town) override
 	{
 		say("hire", {town});
+		if(occupied)
+			return false;
 		enrol(nextHire++);
 		return true;
 	}
@@ -94,7 +98,7 @@ public:
 	Plan plan;
 	std::vector<Plan> * given = nullptr;
 
-	Bred breed(const Season &, Plan from, int, uint64_t) const override
+	Bred breed(const Season &, Plan from, const Budget &, uint64_t) const override
 	{
 		if(given)
 			given->push_back(std::move(from));
@@ -136,9 +140,19 @@ Start turned()
 	return start;
 }
 
+std::vector<Event> hires(const TurnReport & report)
+{
+	std::vector<Event> found;
+	for(const Event & event : report.events)
+		if(const Spent * spent = std::get_if<Spent>(&event))
+			if(std::holds_alternative<Hire>(spent->purchase))
+				found.push_back(event);
+	return found;
+}
+
 Campaigner campaigner(Start start, std::shared_ptr<const Breeder> breeder)
 {
-	return Campaigner([start] { return start; }, std::move(breeder), std::make_shared<FixedOdds>(1.0), Drill{200, 2, 3, 0});
+	return Campaigner([start] { return start; }, std::move(breeder), std::make_shared<FixedOdds>(1.0), Drill{200, 2, 3, 0, {}});
 }
 
 }
@@ -276,6 +290,44 @@ TEST(Campaigning, AHiredHeroMarchesUnderItsNewIdentity)
 	EXPECT_NE(std::find(hired, game.said.end(), "move 42 11 11"), game.said.end());
 	ASSERT_EQ(planner.brief().routes.size(), 2u);
 	EXPECT_EQ(planner.brief().routes[1].hero, NoObject);
+}
+
+TEST(Campaigning, AHireRefusedWhileAHeroStandsInTownIsAskedAgainOnceItLeft)
+{
+	auto told = std::make_shared<Told>();
+	Start start = townStart();
+	start.heroes[0].tile = {6, 6, 0};
+	start.towns[0].id = 11;
+	int near = addPlace(start, 2, 2);
+	int far = addPlace(start, 11, 11);
+	Atlas atlas(start, quiet());
+	told->plan.targets = {{Target{atlas.placeNode(near), false}}, {Target{atlas.placeNode(far), false}}};
+	Recorder game(start);
+	game.occupied = true;
+	Campaigner planner = campaigner(start, told);
+	TurnReport report = planner.takeTurn(game);
+
+	auto left = std::find(game.said.begin(), game.said.end(), "move 0 2 2");
+	ASSERT_NE(left, game.said.end());
+	auto hired = std::find(left, game.said.end(), "hire 11");
+	ASSERT_NE(hired, game.said.end());
+	auto mustered = std::find(hired, game.said.end(), "garrison 42 11");
+	ASSERT_NE(mustered, game.said.end());
+	EXPECT_NE(std::find(mustered, game.said.end(), "move 42 11 11"), game.said.end());
+	EXPECT_EQ(hires(report), (std::vector<Event>{Event{(Spent{Hire{11}, 1})}}));
+}
+
+TEST(Campaigning, AHireStillRefusedAtTheEndOfTheTurnIsReportedOnce)
+{
+	auto told = std::make_shared<Told>();
+	Start start = townStart();
+	start.towns[0].id = 11;
+	Recorder game(start);
+	game.occupied = true;
+	Campaigner planner = campaigner(start, told);
+	TurnReport report = planner.takeTurn(game);
+
+	EXPECT_EQ(hires(report), (std::vector<Event>{Event{(Spent{Hire{11}, 0})}}));
 }
 
 TEST(Campaigning, TomorrowStartsFromTodaysPlan)

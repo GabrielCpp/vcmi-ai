@@ -34,6 +34,19 @@
 namespace
 {
 
+constexpr int BredMonths = 12000;
+constexpr std::chrono::milliseconds BredTime{6000};
+
+void saveBelief(const vanguard::sim::Start & start, PlayerColor player)
+{
+	const char * folder = std::getenv("VANGUARD_START_DIR");
+	if(!folder || !*folder)
+		return;
+	const std::string file = "belief-" + std::to_string(player.getNum()) + "-" + std::to_string(start.day) + ".txt";
+	std::ofstream out(std::filesystem::path(folder) / file);
+	vanguard::sim::write(start, out);
+}
+
 const char * name(vanguard::AimKind kind)
 {
 	switch(kind)
@@ -108,17 +121,21 @@ void VanguardAI::choosePlanner()
 	}
 
 	vanguard::sim::Drill drill;
+	drill.months = BredMonths;
+	drill.time = BredTime;
 	if(const char * months = std::getenv("VANGUARD_MONTHS"))
 		drill.months = std::max(1, std::atoi(months));
 	auto bred = std::make_unique<vanguard::sim::Campaigner>(
 		[this]()
 		{
-			return survey(*cb, playerID, foes, false);
+			vanguard::sim::Start start = survey(*cb, playerID, foes, false);
+			saveBelief(start, playerID);
+			return start;
 		},
 		std::make_shared<vanguard::sim::Niches>(), std::make_shared<vanguard::sim::RatioOdds>(), drill);
 	campaigner = bred.get();
 	planner = std::move(bred);
-	logAi->info("Vanguard %s: bred planner, %d months a turn", playerID.toString(), drill.months);
+	logAi->info("Vanguard %s: bred planner, %d months or %d ms a turn", playerID.toString(), drill.months, static_cast<int>(BredTime.count()));
 }
 
 void VanguardAI::yourTurn(QueryID queryID)

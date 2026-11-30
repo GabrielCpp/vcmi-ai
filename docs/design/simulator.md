@@ -120,7 +120,7 @@ Two makers produce it: the live game, and a file saved from a live game.
 | Concept | Owns | Never knows |
 |---|---|---|
 | Meeting | The role: two sides in, a winner and each side's loss out | Places |
-| Ratio odds | One variant: the chance from the strength ratio, with the sharpness and the toll the Fit measured (revised, r4) | Logged fights |
+| Ratio odds | One variant: the chance from the strength ratio, with the sharpness and the toll the Fit measured (revised, r4 and r6) | Logged fights |
 | Fixed odds | One variant: the stronger side always wins. Tests and the replay's second reading use it (revised, r4) | The draw |
 
 **Campaign**
@@ -134,6 +134,10 @@ Two makers produce it: the live game, and a file saved from a live game.
 | Season | The start, the last day and the seeds a plan is scored on, as one mean worth (r5) | How a plan is changed |
 | Evolution | One variant of the breeder: change one plan and keep the better of the two | Other variants |
 | Niches | One variant of the breeder: keep the best plan of each kind and breed from all of them (r5) | Other variants |
+| Budget | How long one search may run: a count of months, and a clock when the game sets one (r6) | What is searched |
+| Brief | A plan in the game's own names, object ids and tiles, so it outlives one day's Atlas (r6) | Node numbers |
+| Campaigner | One variant of the planner in the game: breed from yesterday's Brief on today's Start, then give today's orders to the Herald (r6) | How an order is carried out |
+| Herald | Carrying today's orders out in the game, in order, with a report of each (r6) | Why an order was chosen |
 
 **Appraisal**
 
@@ -242,6 +246,21 @@ Revision log:
   - With 4000 months the two score the same within the spread of the dice. With 16000 months Niches ends at 108k to 119k on map 1 where Evolution ends at 92k to 108k. On map 2 both end near 125k. Niches is the tool's default.
   - Open doubt. The bred army is 1.7 to 2.5 times the real Vanguard's, and the simulator runs 21% and 50% over the real month. S6 measures how much of the gain is real.
   - A6 holds with the sign reversed. The simulated hero reaches a target one to three days late more often than early.
+- r6. Section 2, Budget, Brief, Campaigner, Herald and the Ratio odds. Findings from S6, on three matches of map 1 (`runs/bred-smoke` to `runs/bred-smoke3`) and one series per map (`runs/series-bred`, `runs/map2-bred`):
+  - The plugin chooses the planner (F7). `VANGUARD_PLANNER=bred` picks the Campaigner. The Kingdom stays the default.
+  - The Campaigner breeds each turn on the Start its seat sees (I3). It carries the best plan to the next day as a Brief. The horizon is day 28 for the first two weeks, then two weeks ahead.
+  - The first match ended at 0.16 of a stock army. Three causes were found and fixed.
+  - A planned target skipped the caution check a default target passed, so heroes died on guards. Every leg of every order now passes the check at its start. A hero declines a leg when any fight on it fails its caution.
+  - The odds were too sure near even strength. Over 1,706 real fights the attacker wins 0.86 of the time at ratios 1.0 to 1.3, 0.93 at 1.3 to 1.6 and 0.98 at 2 to 4. The sharpness is now 6, where r4 kept 8.
+  - The game refuses a hire while a hero stands in the town. The Herald asks again before every leg.
+  - A simulated month cost ten times more late in the game, and a turn took up to 80 s. The route between two nodes depends on the Atlas alone, so the Atlas keeps each route it found. The search plays 130 to 400 months a second on a real day's Start, and gives the same plans as before.
+  - The Budget adds a clock. The plugin gives a turn 6 s, with 12,000 months as the cap. A bred turn takes 2 to 7 s (A5). A series takes 15 minutes.
+  - Outcome. The bred seat ends at 0.73 of a stock army on map 1, where the Kingdom ends at 0.98. On map 2 it ends at 0.58, where the Kingdom ends at 0.88. S6 did not raise the shares. No hero died in the last match.
+  - Cause, open. The bred seat beats 2 guards a month where the Kingdom beats 14 to 20. It earns half the gold, and spends 12,590 of it on troops where the Kingdom spends 63,022.
+  - The Season scores a plan on the Start alone. On day 3 the seat has seen 1.3% of the map and knows 43 places. Nothing beyond the fog has a worth. A plan that builds income and keeps its heroes safe then scores best: the breeder sets the caution to 0.999, a strength ratio of 3.2, and saves three days for a capitol.
+  - Replayed in the tool, the plan bred from the day 3 Start wins its first fight on day 13. The day 8 plan wins its first on day 15 and the day 14 plan on day 18. With the whole map known, the plan bred from day 1 wins 15 fights. The plugin saves each day's Start beside the run when `--starts` is given, so a day can be bred again in the tool.
+  - After day 14 the horizon lies past day 28. The seat then builds for days the arena never plays.
+  - A3 is neither shown nor refuted. The next change is a Start that holds imagined land beyond the fog, drawn from the land the seat has seen, with one draw per seed.
 
 **Lookups resolved.**
 
@@ -283,9 +302,9 @@ Code lives in the namespace `vanguard::sim`, because `Purse`, `Town` and `Hero` 
 | Receiver | Gets today | Enforced by | Before | Holds when |
 |---|---|---|---|---|
 | The player facing Vanguard | An opponent with 0.98 of a stock army at day 28 on map 1 and 0.88 on map 2 | Nothing | Measured, `runs/series-onescale` and `runs/map2-onescale` | No share falls by more than 0.2 in any slice before S6. S6 must raise both |
-| The person waiting on Vanguard's turn | A turn inside the game's 18 seconds | The Turn's budget | Not measured (A5) | The turn stays under 18 s with the search running |
+| The person waiting on Vanguard's turn | A turn inside the game's 18 seconds | The Budget's clock | 2 to 7 s with the bred planner, `runs/series-bred` (r6) | The turn stays under 18 s with the search running |
 | The person who changes the core | 93 tests that run in seconds | The test run | 93 pass | All pass, and the run stays under 10 s |
-| The person who runs a series | Six matches in 10 to 12 minutes | Nothing | 10 to 12 min | Saving a start adds under a second a match |
+| The person who runs a series | Six matches in 10 to 12 minutes | Nothing | 10 to 12 min with the Kingdom, 15 min with the bred planner (r6) | Saving a start adds under a second a match |
 | The player's installed game | Untouched files | The arena mounts them read-only | No write | No write |
 | A stock seat in the same match | The same information as Vanguard | Nothing | Vanguard reads only what its seat sees | The saved start reads past the fog for offline use only. The planner in the game never does (I3, kept on purpose) |
 
@@ -312,6 +331,6 @@ Ordered by the cost of being wrong.
 - **A2. One kingdom alone is close enough to a month among five rivals.** Decided: no rival in the simulator. Basis: none. If wrong: the Trial shows the simulated month running ahead late. The Rulebook then gains a rule that empties places over time.
 - **A3. A plan bred alone still helps when it is bred again each day from the real position.** Decided: S6 breeds every turn. Basis: rolling horizon evolution in the research on real-time strategy games. If wrong: S6 misses its outcome and the Breeder needs rivals (A2).
 - **A4. One strength number per army is enough for the odds.** Decided: an army is a number. Basis: fights won at a ratio of 0.70 cost about a fifth of the army (R9 in the adventure note). If wrong: the Fit shows a wide spread at one ratio, and the Meeting takes troop kinds.
-- **A5. Vanguard's turn takes far less than 18 seconds today.** Decided: the search gets a budget in months, set from a measurement in S6. Basis: none. If wrong: the budget shrinks.
+- **A5. Vanguard's turn takes far less than 18 seconds today.** Decided: the search gets a budget in months and a clock, set from a measurement in S6. Basis: the Kingdom's turn takes under a second, and a bred turn with a 6 s clock takes 2 to 7 s (r6). If wrong: the budget shrinks.
 - **A6. Hops between places are close enough to walking tile by tile.** Decided: a captain moves along ways, and a long trip hops over lookouts. Basis: none. If wrong: the Trial shows the simulated hero reaching more than the real one, and ways get a detour cost.
 - **A7. Army at day 28 is what the search should aim at first.** Decided: Army worth. Basis: the arena judges by it. If wrong: a bred plan trades the hero's growth for troops, and S5 brings the learned worth forward.

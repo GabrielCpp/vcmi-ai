@@ -243,7 +243,7 @@ double Season::score(const Plan & plan) const
 	return seeds.empty() ? 0.0 : total / static_cast<double>(seeds.size());
 }
 
-Bred Evolution::breed(const Season & season, Plan from, int months, uint64_t seed) const
+Bred Evolution::breed(const Season & season, Plan from, const Budget & budget, uint64_t seed) const
 {
 	Bred best;
 	best.plan = std::move(from);
@@ -261,7 +261,7 @@ Bred Evolution::breed(const Season & season, Plan from, int months, uint64_t see
 	best.worth = sum(marks) / count;
 	Pool pool = poolOf(season, best.plan);
 
-	while(best.months + count + 1 <= months)
+	while(budget.covers(best.months + count + 1))
 	{
 		Plan child = mutate(best.plan, start, pool, dice);
 		std::vector<double> scores;
@@ -277,7 +277,7 @@ Bred Evolution::breed(const Season & season, Plan from, int months, uint64_t see
 	return best;
 }
 
-Bred Niches::breed(const Season & season, Plan from, int months, uint64_t seed) const
+Bred Niches::breed(const Season & season, Plan from, const Budget & budget, uint64_t seed) const
 {
 	Bred best;
 	best.plan = std::move(from);
@@ -322,7 +322,7 @@ Bred Niches::breed(const Season & season, Plan from, int months, uint64_t seed) 
 
 	enter(best.plan);
 	best.kept = 0;
-	while(best.months + count <= months)
+	while(budget.covers(best.months + count))
 	{
 		const int kinds = static_cast<int>(filled.size());
 		const Elite & parent = elites[filled[dice.below(kinds)]];

@@ -17,8 +17,9 @@ TEST(Odds, RatioChanceRisesWithTheRatio)
 	RatioOdds odds;
 	EXPECT_LT(odds.chance(500, 1000), odds.chance(900, 1000));
 	EXPECT_LT(odds.chance(900, 1000), odds.chance(1100, 1000));
-	EXPECT_GT(odds.chance(2000, 1000), 0.99);
-	EXPECT_LT(odds.chance(500, 1000), 0.01);
+	EXPECT_GT(odds.chance(2000, 1000), 0.98);
+	EXPECT_LT(odds.chance(500, 1000), 0.02);
+	EXPECT_NEAR(odds.chance(1550, 1000), 0.93, 0.01);
 }
 
 TEST(Odds, NoGuardIsAFreeWin)

@@ -4,6 +4,7 @@
 
 #include <functional>
 #include <span>
+#include <unordered_map>
 #include <vector>
 
 namespace vanguard::sim
@@ -92,6 +93,7 @@ private:
 	std::vector<int> unitsBase_;
 	int unitsTotal_ = 0;
 	std::vector<std::vector<int>> buildingIndex_;
+	mutable std::unordered_map<uint64_t, Node> hops_;
 
 	void makeNodes(Scratch & scratch);
 	void makeLookouts(Scratch & scratch);

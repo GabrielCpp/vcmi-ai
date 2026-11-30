@@ -144,6 +144,39 @@ Reading read(const Context & context, const Position & position, int captain, No
 	return reading;
 }
 
+bool dares(const Context & context, const Position & position, int captain)
+{
+	const Captain & hero = position.captains[captain];
+	const double whole = static_cast<double>(hero.army) * hero.might;
+	double lossShare = 0.0;
+	double experience = 0.0;
+	auto faces = [&](Node guard)
+	{
+		if(position.marks[guard] & Fallen)
+			return true;
+		int64_t ours = static_cast<int64_t>(whole * std::max(0.0, 1.0 - lossShare));
+		return fightable(context, position, ours, guard, lossShare, experience);
+	};
+
+	bool met = false;
+	if(const Way * way = context.atlas.way(hero.at, hero.to))
+		for(const Stop & stop : context.atlas.stops(*way))
+		{
+			met = met || stop.guard == hero.to;
+			if(!faces(stop.guard))
+				return false;
+		}
+	const PlaceSpec * place = context.atlas.place(hero.to);
+	return met || !place || place->guard <= 0 || faces(hero.to);
+}
+
+void halt(Captain & hero)
+{
+	hero.to = NoNode;
+	hero.aim = NoNode;
+	hero.gone = 0;
+}
+
 bool orderFromPlan(const Context & context, Position & position, int captain)
 {
 	if(captain >= static_cast<int>(context.plan.targets.size()))
@@ -154,8 +187,11 @@ bool orderFromPlan(const Context & context, Position & position, int captain)
 			continue;
 		if(spent(context, position, captain, target.node))
 			continue;
-		if(context.rulebook.go(position, captain, target.node, target.learn))
+		if(!context.rulebook.go(position, captain, target.node, target.learn))
+			continue;
+		if(dares(context, position, captain))
 			return true;
+		halt(position.captains[captain]);
 	}
 	return false;
 }
@@ -192,8 +228,8 @@ void orderFromDefault(const Context & context, Position & position, int captain)
 			return reading.allowed && reading.gain > 0.0;
 		});
 	}
-	if(best != NoNode)
-		context.rulebook.go(position, captain, best, context.plan.habits.learn);
+	if(best != NoNode && context.rulebook.go(position, captain, best, context.plan.habits.learn) && !dares(context, position, captain))
+		halt(position.captains[captain]);
 }
 
 int defaultBuilding(const Context & context, const Position & position, int seat)
@@ -369,6 +405,11 @@ void act(const Context & context, Position & position)
 					done[i] = 1;
 					continue;
 				}
+			}
+			if(hero.gone == 0 && !dares(context, position, i))
+			{
+				halt(hero);
+				continue;
 			}
 			if(context.orders && hero.gone == 0)
 				route(context, position, i);

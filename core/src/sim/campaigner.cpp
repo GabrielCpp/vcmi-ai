@@ -103,6 +103,7 @@ public:
 	{
 		for(const Order & order : orders)
 			std::visit([this](const auto & each) { give(each); }, order);
+		answer(true);
 		muster();
 		report.rounds = 1;
 		return report;
@@ -113,7 +114,14 @@ private:
 	const Start & start;
 	Game & game;
 	TurnReport report;
+	struct Summons
+	{
+		int captain = 0;
+		int seat = 0;
+	};
+
 	std::vector<ObjectId> heroes;
+	std::vector<Summons> summoned;
 	std::set<int> halted;
 	std::set<int> levied;
 
@@ -126,19 +134,31 @@ private:
 
 	void give(const Call & call)
 	{
-		const ObjectId town = start.towns[call.seat].id;
-		std::set<ObjectId> before;
-		for(const Hero & hero : game.heroes())
-			before.insert(hero.id);
-		const bool done = game.hire(town);
-		ObjectId hired = NoObject;
-		if(done)
+		heroes.push_back(NoObject);
+		summoned.push_back({static_cast<int>(heroes.size()) - 1, call.seat});
+		answer(false);
+	}
+
+	void answer(bool last)
+	{
+		std::erase_if(summoned, [&](const Summons & summons)
+		{
+			const ObjectId town = start.towns[summons.seat].id;
+			std::set<ObjectId> before;
 			for(const Hero & hero : game.heroes())
-				if(!before.count(hero.id))
-					hired = hero.id;
-		heroes.push_back(hired);
-		levied.insert(call.seat);
-		report.events.push_back(Spent{Hire{town}, done ? 1 : 0});
+				before.insert(hero.id);
+			const bool done = game.hire(town);
+			if(done)
+			{
+				for(const Hero & hero : game.heroes())
+					if(!before.count(hero.id))
+						heroes[summons.captain] = hero.id;
+				levied.insert(summons.seat);
+			}
+			if(done || last)
+				report.events.push_back(Spent{Hire{town}, done ? 1 : 0});
+			return done;
+		});
 	}
 
 	void give(const Levy & levy)
@@ -150,6 +170,7 @@ private:
 
 	void give(const Leg & leg)
 	{
+		answer(false);
 		muster();
 		if(leg.captain >= static_cast<int>(heroes.size()) || heroes[leg.captain] == NoObject || halted.count(leg.captain))
 			return;
@@ -280,6 +301,7 @@ Campaigner::Campaigner(Scout scout, std::shared_ptr<const Breeder> breeder, std:
 
 TurnReport Campaigner::takeTurn(Game & game)
 {
+	const Budget budget = drill.time ? Budget(drill.months, *drill.time) : Budget(drill.months);
 	Atlas atlas(scout());
 	Rulebook rulebook(atlas, *meeting);
 	ArmyWorth worth;
@@ -289,7 +311,7 @@ TurnReport Campaigner::takeTurn(Game & game)
 	Season season{rulebook, worth, first(atlas, 0), lastDay, {}};
 	for(int i = 0; i < drill.seeds; ++i)
 		season.seeds.push_back(static_cast<uint64_t>(day) * 1000 + i);
-	last = breeder->breed(season, settle(carried, atlas), drill.months, static_cast<uint64_t>(day));
+	last = breeder->breed(season, settle(carried, atlas), budget, static_cast<uint64_t>(day));
 	carried = lift(last.plan, atlas);
 
 	Position position = season.first;

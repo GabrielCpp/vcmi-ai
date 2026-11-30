@@ -68,6 +68,14 @@ TEST_P(EveryBreeder, TheBudgetBoundsTheMonthsPlayed)
 	}
 }
 
+TEST_P(EveryBreeder, ABudgetWhoseTimeIsOutStopsTheSearch)
+{
+	Bench bench(choice());
+	Bred bred = GetParam()->breed(bench.season, Plan{}, Budget(100000, std::chrono::milliseconds(0)), 1);
+	EXPECT_LE(bred.months, 3);
+	EXPECT_GE(bred.worth, 1000.0);
+}
+
 TEST_P(EveryBreeder, NoSeedsGiveThePlanBack)
 {
 	Bench bench(choice());

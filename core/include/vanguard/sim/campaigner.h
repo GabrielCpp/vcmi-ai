@@ -54,6 +54,7 @@ struct Drill
 	int seeds = 8;
 	int lastDay = 28;
 	int ahead = 14;
+	std::optional<std::chrono::milliseconds> time;
 };
 
 class Campaigner : public Planner

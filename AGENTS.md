@@ -38,6 +38,10 @@ python3 arena/run.py --map <map.vmap> --ai Vanguard Nullkiller2 --out runs/<name
 python3 arena/series.py --map <map.vmap> --ai Vanguard Nullkiller2 --out runs/<name>
 ```
 
+`--planner bred` makes every Vanguard seat follow a bred month in place of the Kingdom.
+`--months` caps the simulated months a bred turn plays.
+`run.py --starts` saves the start and each day's view of a bred seat under the run's `starts/` folder.
+
 The scripts start the container themselves and read the game data from the VCMI flatpak under `~/.var/app/eu.vcmi.VCMI`.
 `run.py --debug` runs the game under gdb and prints every thread's stack on a crash.
 

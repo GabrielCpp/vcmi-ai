@@ -6,6 +6,7 @@ namespace vanguard::sim
 {
 
 constexpr double MeasuredToll = 1.55;
+constexpr double MeasuredSharpness = 6.0;
 
 struct Result
 {
@@ -25,7 +26,7 @@ public:
 class RatioOdds : public Meeting
 {
 public:
-	explicit RatioOdds(double sharpness = 8.0, double toll = MeasuredToll);
+	explicit RatioOdds(double sharpness = MeasuredSharpness, double toll = MeasuredToll);
 	double chance(int64_t ours, int64_t theirs) const override;
 	double loss(int64_t ours, int64_t theirs) const override;
 

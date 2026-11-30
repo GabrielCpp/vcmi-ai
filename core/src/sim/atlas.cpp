@@ -530,8 +530,12 @@ Node Atlas::next(Node from, Node to) const
 	const Way * direct = way(from, to);
 	if(direct && direct->stopCount == 0)
 		return to;
+	const uint64_t key = (static_cast<uint64_t>(from) << 32) | static_cast<uint32_t>(to);
+	if(auto found = hops_.find(key); found != hops_.end())
+		return found->second;
 	Node first = NoNode;
 	chain(from, to, nullptr, first);
+	hops_.emplace(key, first);
 	return first;
 }
 

@@ -318,6 +318,66 @@ TEST(Play, AnImpossibleEntryIsSkipped)
 	EXPECT_EQ(position.purse[Res::Gold], 100);
 }
 
+TEST(Play, APlannedTargetWhoseGuardTheHeroCannotBeatIsDeclined)
+{
+	Start start = grass(12, 12);
+	addHero(start, 0, 0);
+	int strong = addPlace(start, 3, 0);
+	int c = addPlace(start, 0, 5);
+	start.places[strong].guard = 9000;
+	start.places[strong].gift.once[Res::Gold] = 5000;
+	start.places[c].gift.once[Res::Gold] = 100;
+	FixedOdds odds;
+	Atlas atlas(start, quiet());
+	Rulebook rules(atlas, odds);
+	Plan plan;
+	plan.targets = {{{atlas.placeNode(strong), false}, {atlas.placeNode(c), false}}};
+	Position position = play(rules, first(atlas, 1), plan, 1);
+	EXPECT_TRUE(position.captains[0].alive);
+	EXPECT_EQ(position.lost, 0);
+	EXPECT_EQ(position.captains[0].at, atlas.placeNode(c));
+	EXPECT_EQ(position.purse[Res::Gold], 100);
+}
+
+TEST(Play, APlannedTargetIsDeclinedWhenAGuardOnTheWayIsTooStrong)
+{
+	Start start = corridor();
+	int beyond = addPlace(start, 10, 1);
+	int monster = addPlace(start, 5, 0);
+	start.places[beyond].gift.once[Res::Gold] = 5000;
+	start.places[monster].zone = true;
+	start.places[monster].guard = 9000;
+	FixedOdds odds;
+	Atlas atlas(start, quiet());
+	Rulebook rules(atlas, odds);
+	Plan plan;
+	plan.targets = {{{atlas.placeNode(beyond), false}}};
+	Position position = play(rules, first(atlas, 1), plan, 4);
+	EXPECT_TRUE(position.captains[0].alive);
+	EXPECT_EQ(position.lost, 0);
+	EXPECT_EQ(position.purse[Res::Gold], 0);
+}
+
+TEST(Play, AHeroWeakenedOnTheWayDeclinesTheNextGuard)
+{
+	Start start = corridor();
+	int beyond = addPlace(start, 10, 1);
+	int monster = addPlace(start, 5, 0);
+	start.places[beyond].guard = 900;
+	start.places[beyond].gift.once[Res::Gold] = 5000;
+	start.places[monster].zone = true;
+	start.places[monster].guard = 900;
+	FixedOdds odds;
+	Atlas atlas(start, quiet());
+	Rulebook rules(atlas, odds);
+	Plan plan;
+	plan.targets = {{{atlas.placeNode(beyond), false}}};
+	Position position = play(rules, first(atlas, 1), plan, 4);
+	EXPECT_TRUE(position.captains[0].alive);
+	EXPECT_EQ(position.lost, 0);
+	EXPECT_EQ(position.purse[Res::Gold], 0);
+}
+
 TEST(Play, ADefaultCaptainAvoidsAGuardItCannotBeat)
 {
 	Start start = grass(12, 12);

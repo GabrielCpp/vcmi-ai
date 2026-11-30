@@ -3,7 +3,9 @@
 #include "vanguard/sim/campaign.h"
 #include "vanguard/sim/worth.h"
 
+#include <chrono>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 namespace vanguard::sim
@@ -31,23 +33,47 @@ struct Bred
 	int kinds = 1;
 };
 
+struct Budget
+{
+	using Clock = std::chrono::steady_clock;
+
+	int months = 0;
+	std::optional<Clock::time_point> until;
+
+	Budget(int months)
+		: months(months)
+	{
+	}
+
+	Budget(int months, std::chrono::milliseconds time)
+		: months(months)
+		, until(Clock::now() + time)
+	{
+	}
+
+	bool covers(int played) const
+	{
+		return played <= months && (!until || Clock::now() < *until);
+	}
+};
+
 class Breeder
 {
 public:
 	virtual ~Breeder() = default;
-	virtual Bred breed(const Season & season, Plan from, int months, uint64_t seed) const = 0;
+	virtual Bred breed(const Season & season, Plan from, const Budget & budget, uint64_t seed) const = 0;
 };
 
 class Evolution : public Breeder
 {
 public:
-	Bred breed(const Season & season, Plan from, int months, uint64_t seed) const override;
+	Bred breed(const Season & season, Plan from, const Budget & budget, uint64_t seed) const override;
 };
 
 class Niches : public Breeder
 {
 public:
-	Bred breed(const Season & season, Plan from, int months, uint64_t seed) const override;
+	Bred breed(const Season & season, Plan from, const Budget & budget, uint64_t seed) const override;
 };
 
 }
