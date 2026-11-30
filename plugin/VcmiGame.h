@@ -19,6 +19,8 @@ class Busy;
 class Foes;
 
 std::vector<vanguard::Recruit> purchasesAt(const CGDwelling & dwelling, const ResourceSet & gold);
+vanguard::Resources resourcesOf(const ResourceSet & set);
+vanguard::Tile tileOf(const int3 & at);
 
 class VcmiGame : public vanguard::Game
 {
@@ -39,6 +41,8 @@ public:
 	std::vector<vanguard::Guard> guards() const override;
 	std::vector<vanguard::Dwelling> dwellings() const override;
 	std::optional<double> daysTo(vanguard::ObjectId hero, vanguard::Tile to) const override;
+	std::optional<vanguard::Prize> prizeOf(const CGObjectInstance * object) const;
+	std::optional<vanguard::Dwelling> dwellingOf(const CGObjectInstance * object) const;
 
 	vanguard::MoveResult moveToward(vanguard::ObjectId hero, vanguard::Tile to) override;
 	bool build(vanguard::ObjectId town, int building) override;
@@ -53,9 +57,7 @@ private:
 
 	Look & look() const;
 	std::unique_ptr<Look> read() const;
-	std::optional<vanguard::Prize> prizeOf(const CGObjectInstance * object) const;
 	vanguard::Town townOf(const CGTownInstance * town) const;
-	std::optional<vanguard::Dwelling> dwellingOf(const CGObjectInstance * object) const;
 	std::shared_ptr<CPathsInfo> pathsOf(const CGHeroInstance * hero) const;
 	const CGHeroInstance * ourHero(vanguard::ObjectId id) const;
 	const CGTownInstance * ourTown(vanguard::ObjectId id) const;

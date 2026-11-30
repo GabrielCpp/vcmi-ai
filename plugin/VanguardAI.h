@@ -51,6 +51,7 @@ private:
 	void answer(QueryID query, int selection);
 	std::function<bool(ObjectInstanceID)> seen();
 	int pickSkill(ObjectInstanceID heroId, const std::vector<SecondarySkill> & skills);
+	void saveStart();
 	void takeTurn();
 	void endTurn();
 
@@ -67,4 +68,5 @@ private:
 	std::optional<Attack> attack;
 	std::set<ObjectInstanceID> visited;
 	std::mutex visitedMx;
+	bool started = false;
 };

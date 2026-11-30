@@ -1,0 +1,484 @@
+#include "StdInc.h"
+#include "Survey.h"
+
+#include "Busy.h"
+#include "Foes.h"
+#include "Mechanics.h"
+#include "VcmiGame.h"
+
+#include "lib/CCreatureHandler.h"
+#include "lib/GameLibrary.h"
+#include "lib/IGameSettings.h"
+#include "lib/RoadHandler.h"
+#include "lib/TerrainHandler.h"
+#include "lib/callback/CCallback.h"
+#include "lib/constants/NumericConstants.h"
+#include "lib/entities/artifact/CArtifact.h"
+#include "lib/entities/building/CBuilding.h"
+#include "lib/entities/faction/CTown.h"
+#include "lib/entities/hero/CHeroHandler.h"
+#include "lib/gameState/CGameState.h"
+#include "lib/mapObjects/CGCreature.h"
+#include "lib/mapObjects/CGDwelling.h"
+#include "lib/mapObjects/CGHeroInstance.h"
+#include "lib/mapObjects/CGTownInstance.h"
+#include "lib/mapObjects/CRewardableObject.h"
+#include "lib/mapObjects/MiscObjects.h"
+#include "lib/mapping/CMap.h"
+#include "lib/mapping/TerrainTile.h"
+
+namespace sim = vanguard::sim;
+
+namespace
+{
+
+constexpr double HeroGain = 0.02;
+constexpr double PointMight = 1.025;
+constexpr int64_t StoneExperience = 1000;
+constexpr int64_t ChestGold = 1500;
+constexpr int64_t ChestExperience = 1000;
+constexpr int LevelCount = 30;
+constexpr int FortPercent = 50;
+constexpr int CastlePercent = 100;
+
+using Needs = std::set<int>;
+using Expression = CBuilding::TRequired;
+
+int64_t experienceOf(const CCreatureSet & army)
+{
+	int64_t total = 0;
+	for(const auto & slot : army.Slots())
+	{
+		const CCreature * type = slot.second->getCreature();
+		if(type)
+			total += static_cast<int64_t>(slot.second->getCount()) * type->getBaseHitPoints();
+	}
+	return total;
+}
+
+double mightPerArmy(const CGHeroInstance & hero)
+{
+	const int64_t army = static_cast<int64_t>(hero.getArmyStrength());
+	if(army <= 0)
+		return 1.0;
+	return static_cast<double>(strengthOf(hero)) / static_cast<double>(army);
+}
+
+Needs expand(const CTown & type, BuildingID id, std::set<BuildingID> & path);
+
+Needs choose(const CTown & type, const Expression::Variant & expression, std::set<BuildingID> & path)
+{
+	Needs out;
+	if(const auto * all = std::get_if<Expression::OperatorAll>(&expression))
+	{
+		for(const auto & part : all->expressions)
+		{
+			const Needs sub = choose(type, part, path);
+			out.insert(sub.begin(), sub.end());
+		}
+	}
+	else if(const auto * any = std::get_if<Expression::OperatorAny>(&expression))
+	{
+		bool first = true;
+		for(const auto & part : any->expressions)
+		{
+			Needs sub = choose(type, part, path);
+			if(first || sub.size() < out.size())
+				out = std::move(sub);
+			first = false;
+		}
+	}
+	else if(const auto * value = std::get_if<Expression::Value>(&expression))
+		out = expand(type, *value, path);
+	return out;
+}
+
+Needs before(const CTown & type, const CBuilding & building, std::set<BuildingID> & path)
+{
+	Needs out;
+	if(building.upgrade != BuildingID::NONE)
+		out = expand(type, building.upgrade, path);
+	const Needs sub = choose(type, building.requirements.get(), path);
+	out.insert(sub.begin(), sub.end());
+	return out;
+}
+
+Needs expand(const CTown & type, BuildingID id, std::set<BuildingID> & path)
+{
+	Needs out{id.getNum()};
+	const auto found = type.buildings.find(id);
+	if(found == type.buildings.end() || path.count(id))
+		return out;
+
+	path.insert(id);
+	const Needs sub = before(type, *found->second, path);
+	out.insert(sub.begin(), sub.end());
+	path.erase(id);
+	return out;
+}
+
+std::vector<int> needsOf(const CTown & type, const CBuilding & building)
+{
+	std::set<BuildingID> path{building.bid};
+	Needs out = before(type, building, path);
+	out.erase(building.bid.getNum());
+	return std::vector<int>(out.begin(), out.end());
+}
+
+const CCreature * creatureOf(const CTown & type, int level, int upgrade)
+{
+	if(level < 0 || level >= static_cast<int>(type.creatures.size()) || upgrade < 0 || upgrade >= static_cast<int>(type.creatures[level].size()))
+		return nullptr;
+	return type.creatures[level][upgrade].toCreature();
+}
+
+sim::BuildingSpec buildingOf(const CGTownInstance & town, const CBuilding & building)
+{
+	const CTown & type = *town.getTown();
+	sim::BuildingSpec out;
+	out.id = building.bid.getNum();
+	out.name = building.getJsonKey();
+	out.built = town.hasBuilt(building.bid);
+	out.cost = resourcesOf(building.resources);
+	out.daily = resourcesOf(building.produce);
+	out.replaces = building.upgrade.getNum();
+	out.needs = needsOf(type, building);
+
+	if(building.bid.isDwelling())
+	{
+		out.level = BuildingID::getLevelIndexFromDwelling(building.bid);
+		if(const CCreature * creature = creatureOf(type, out.level, BuildingID::getUpgradeNoFromDwelling(building.bid)))
+		{
+			out.growth = creature->getGrowth();
+			out.unitStrength = creature->getAIValue();
+			out.unitCost = resourcesOf(creature->getFullRecruitCost());
+		}
+	}
+
+	if(building.bid == BuildingID::CITADEL)
+		out.fort = FortPercent;
+	else if(building.bid == BuildingID::CASTLE)
+		out.fort = CastlePercent;
+
+	const int horde = building.bid == BuildingID::HORDE_1 ? 0 : (building.bid == BuildingID::HORDE_2 ? 1 : -1);
+	if(horde >= 0)
+	{
+		const auto level = type.hordeLvl.find(horde);
+		if(level != type.hordeLvl.end() && level->second >= 0 && level->second < static_cast<int>(type.creatures.size()) && !type.creatures[level->second].empty())
+		{
+			out.hordeLevel = level->second;
+			out.hordeGrowth = type.creatures[level->second].back().toCreature()->getHorde();
+		}
+	}
+	return out;
+}
+
+sim::TownSpec townSpecOf(const CGTownInstance & town)
+{
+	sim::TownSpec out;
+	out.id = town.id.getNum();
+	out.tile = tileOf(town.visitablePos());
+	out.garrison = static_cast<int64_t>(town.getArmyStrength());
+	out.builtToday = town.built > 0;
+
+	for(const auto & [id, building] : town.getTown()->buildings)
+	{
+		if(vstd::contains(town.forbiddenBuildings, id))
+			continue;
+		const bool built = town.hasBuilt(id);
+		if(!built && (building->mode == CBuilding::BUILD_SPECIAL || building->mode == CBuilding::BUILD_GRAIL))
+			continue;
+		out.buildings.push_back(buildingOf(town, *building));
+	}
+
+	for(const auto & offer : town.creatures)
+		out.waiting.push_back(static_cast<int>(offer.first));
+	return out;
+}
+
+sim::HeroSpec heroSpecOf(const CGHeroInstance & hero)
+{
+	sim::HeroSpec out;
+	out.id = hero.id.getNum();
+	const CGTownInstance * town = hero.getVisitedTown();
+	out.tile = tileOf(town ? town->visitablePos() : hero.visitablePos());
+	out.army = static_cast<int64_t>(hero.getArmyStrength());
+	out.might = mightPerArmy(hero);
+	out.gain = HeroGain;
+	out.level = static_cast<int>(hero.level);
+	out.experience = static_cast<int64_t>(hero.exp);
+	out.points = static_cast<int>(hero.movementPointsRemaining());
+	out.daily = hero.movementPointsLimit(true);
+	return out;
+}
+
+sim::Gift boostGift(const CGObjectInstance & object)
+{
+	sim::Gift gift;
+	if(object.ID == Obj::ARENA)
+		gift.might = PointMight * PointMight;
+	else if(object.ID == Obj::MARLETTO_TOWER || object.ID == Obj::MERCENARY_CAMP)
+		gift.might = PointMight;
+	else if(object.ID == Obj::LEARNING_STONE)
+		gift.experience = StoneExperience;
+	return gift;
+}
+
+void readChest(const CRewardableObject & chest, sim::Gift & gift)
+{
+	bool gold = false;
+	bool experience = false;
+	for(const auto & info : chest.configuration.info)
+	{
+		if(info.visitType != Rewardable::EEventType::EVENT_FIRST_VISIT)
+			continue;
+		if(!gold && info.reward.resources[GameResID::GOLD] > 0)
+		{
+			gift.once = resourcesOf(info.reward.resources);
+			gold = true;
+		}
+		if(!experience && info.reward.heroExperience > 0)
+		{
+			gift.experience = info.reward.heroExperience;
+			experience = true;
+		}
+	}
+	if(!gold)
+		gift.once[vanguard::Res::Gold] = ChestGold;
+	if(!experience)
+		gift.experience = ChestExperience;
+}
+
+void readBank(const CRewardableObject & bank, sim::Gift & gift)
+{
+	for(const auto & info : bank.configuration.info)
+	{
+		if(info.visitType != Rewardable::EEventType::EVENT_FIRST_VISIT)
+			continue;
+		gift.once = resourcesOf(info.reward.resources);
+		for(const ArtifactID & artifact : info.reward.grantedArtifacts)
+			gift.once[vanguard::Res::Gold] += artifact.toArtifact()->getPrice();
+		gift.experience = info.reward.heroExperience;
+		for(const auto & creature : info.reward.creatures)
+			if(creature.getCreature())
+				gift.army += static_cast<int64_t>(creature.getCreature()->getAIValue()) * creature.getCount();
+		return;
+	}
+}
+
+struct Reader
+{
+	CCallback & cb;
+	PlayerColor player;
+	const Foes & foes;
+	VcmiGame & game;
+
+	sim::PlaceSpec place(const CGObjectInstance & object, bool seen) const
+	{
+		sim::PlaceSpec out;
+		out.id = object.id.getNum();
+		out.tile = tileOf(object.visitablePos());
+		out.seen = seen;
+		out.kind = "other";
+
+		const PlayerColor owner = object.getOwner();
+		if(owner == player)
+			out.owner = vanguard::Owner::Us;
+		else if(owner.isValidPlayer())
+			out.owner = vanguard::Owner::Other;
+
+		if(object.ID == Obj::MONSTER)
+		{
+			const auto & monster = dynamic_cast<const CGCreature &>(object);
+			out.kind = "monster";
+			out.zone = true;
+			out.guard = foes.strength(monster);
+			out.guardExperience = experienceOf(monster);
+			return out;
+		}
+
+		if(object.ID != Obj::TOWN)
+		{
+			if(const auto dwelling = game.dwellingOf(&object))
+			{
+				const auto & source = dynamic_cast<const CGDwelling &>(object);
+				out.kind = "dwelling";
+				out.owner = dwelling->owner;
+				out.renewal = sim::Renewal::Weekly;
+				out.guard = dwelling->ownGuard;
+				for(const vanguard::RecruitOption & option : dwelling->recruits)
+				{
+					sim::Units units;
+					units.available = option.available;
+					units.unitStrength = option.unitStrength;
+					units.unitCost = option.unitCost;
+					const CCreature * creature = source.creatures[option.level].second.back().toCreature();
+					units.growth = creature ? creature->getGrowth() : 0;
+					out.gift.units.push_back(units);
+				}
+				return out;
+			}
+		}
+
+		if(const auto prize = game.prizeOf(&object))
+		{
+			out.owner = prize->owner;
+			out.guard = prize->ownGuard;
+			const auto * guarded = dynamic_cast<const CArmedInstance *>(&object);
+			if(guarded && out.guard > 0)
+				out.guardExperience = experienceOf(*guarded);
+
+			switch(prize->kind)
+			{
+			case vanguard::PrizeKind::Pile:
+				out.kind = "pile";
+				out.gift.once = prize->once;
+				break;
+			case vanguard::PrizeKind::Mine:
+				out.kind = "mine";
+				out.renewal = sim::Renewal::Owned;
+				out.gift.daily = prize->daily;
+				break;
+			case vanguard::PrizeKind::Artifact:
+				out.kind = "artifact";
+				out.gift.once = prize->once;
+				break;
+			case vanguard::PrizeKind::Boost:
+				out.kind = "boost";
+				out.renewal = sim::Renewal::PerHero;
+				out.gift = boostGift(object);
+				break;
+			case vanguard::PrizeKind::Town:
+				out.kind = "town";
+				out.renewal = sim::Renewal::Owned;
+				out.gift.daily = resourcesOf(dynamic_cast<const CGTownInstance &>(object).dailyIncome());
+				break;
+			case vanguard::PrizeKind::Treasure:
+				out.kind = "chest";
+				out.gift.once = prize->once;
+				if(object.ID == Obj::TREASURE_CHEST)
+				{
+					out.gift.either = true;
+					if(const auto * chest = dynamic_cast<const CRewardableObject *>(&object))
+						readChest(*chest, out.gift);
+					else
+					{
+						out.gift.once[vanguard::Res::Gold] = ChestGold;
+						out.gift.experience = ChestExperience;
+					}
+				}
+				else if(object.ID != Obj::CAMPFIRE)
+					out.renewal = sim::Renewal::Weekly;
+				break;
+			}
+			return out;
+		}
+
+		if(const auto * bank = dynamic_cast<const CRewardableObject *>(&object))
+		{
+			if(!bank->Slots().empty())
+			{
+				out.kind = "bank";
+				out.guard = foes.strength(*bank);
+				out.guardExperience = experienceOf(*bank);
+				readBank(*bank, out.gift);
+			}
+		}
+		return out;
+	}
+};
+
+}
+
+sim::Start survey(CCallback & cb, PlayerColor player, const Foes & foes, bool pastFog)
+{
+	Busy busy;
+	VcmiGame game(cb, player, busy, foes, [](ObjectInstanceID)
+	{
+		return false;
+	});
+
+	const IGameInfoCallback & info = cb;
+	const CMap & map = info.gameState().getMap();
+	const int3 size = cb.getMapSize();
+
+	sim::Start start;
+	start.day = cb.getDate(Date::DAY);
+	start.seat = player.getNum();
+	start.purse = resourcesOf(cb.getResourceAmount());
+
+	const std::vector<const CGHeroInstance *> heroes = cb.getHeroesInfo();
+	const std::vector<const CGTownInstance *> towns = cb.getTownsInfo();
+
+	start.rules.sight = heroes.empty() ? 5 : heroes.front()->getSightRadius();
+	for(int level = 1; level <= LevelCount; ++level)
+		start.rules.levels.push_back(static_cast<int64_t>(LIBRARY->heroh->reqExp(level)));
+	start.rules.hireCost[vanguard::Res::Gold] = GameConstants::HERO_GOLD_COST;
+	start.rules.heroCap = cb.getSettings().getInteger(EGameSettings::HEROES_PER_PLAYER_ON_MAP_CAP);
+	start.rules.hireGain = HeroGain;
+	if(!towns.empty())
+	{
+		const auto offered = cb.getAvailableHeroes(towns.front());
+		if(!offered.empty())
+		{
+			const CGHeroInstance & hire = *offered.front();
+			start.rules.hireArmy = static_cast<int64_t>(hire.getArmyStrength());
+			start.rules.hireMight = mightPerArmy(hire);
+			start.rules.hireDaily = hire.movementPointsLimit(true);
+		}
+	}
+
+	sim::Ground & ground = start.ground;
+	ground.size = tileOf(size);
+	const size_t tiles = static_cast<size_t>(size.x) * size.y * size.z;
+	ground.step.assign(tiles, 0);
+	ground.road.assign(tiles, 0);
+	ground.seen.assign(tiles, 0);
+	for(int z = 0; z < size.z; ++z)
+	{
+		for(int y = 0; y < size.y; ++y)
+		{
+			for(int x = 0; x < size.x; ++x)
+			{
+				const int3 pos(x, y, z);
+				const size_t index = ground.index(tileOf(pos));
+				const bool seen = cb.isVisibleFor(pos, player);
+				ground.seen[index] = seen ? 1 : 0;
+				if(!seen && !pastFog)
+					continue;
+
+				const TerrainTile & tile = map.getTile(pos);
+				const TerrainType * terrain = tile.getTerrain();
+				if(terrain->isWater() || !terrain->isPassable() || (tile.blocked() && !tile.visitable()))
+					continue;
+				ground.step[index] = static_cast<uint16_t>(terrain->moveCost);
+				if(tile.hasRoad())
+					ground.road[index] = tile.getRoad()->movementCost;
+			}
+		}
+	}
+
+	const Reader reader{cb, player, foes, game};
+	for(const auto & instance : map.objects)
+	{
+		const CGObjectInstance * object = instance.get();
+		if(!object || !object->isVisitable() || object->ID == Obj::HERO)
+			continue;
+		if(object->ID == Obj::TOWN && object->getOwner() == player)
+			continue;
+
+		const int3 at = object->visitablePos();
+		if(!map.isInTheMap(at))
+			continue;
+		const bool seen = ground.seen[ground.index(tileOf(at))] != 0;
+		if(!seen && !pastFog)
+			continue;
+		start.places.push_back(reader.place(*object, seen));
+	}
+
+	for(const CGHeroInstance * hero : heroes)
+		start.heroes.push_back(heroSpecOf(*hero));
+	for(const CGTownInstance * town : towns)
+		start.towns.push_back(townSpecOf(*town));
+	return start;
+}

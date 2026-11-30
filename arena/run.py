@@ -40,6 +40,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--source", type=Path, default=REPO.parent / "vcmi", help="the VCMI source the build links its config to")
     parser.add_argument("--debug", action="store_true", help="run under gdb and print the stack when the game crashes")
     parser.add_argument("--gdb", nargs="+", default=["run", "thread apply all bt 18"], help="the gdb commands a --debug run executes")
+    parser.add_argument("--starts", action="store_true", help="make Vanguard write a full start file per seat to <run>/starts")
     parser.add_argument("--timeout", type=int, default=3600, help="seconds before the game is stopped")
     return parser.parse_args()
 
@@ -52,6 +53,8 @@ def prepare(args: argparse.Namespace) -> tuple[Path, str]:
     for folder in (*GAME_FOLDERS, "Maps/arena", "Saves"):
         (data / folder).mkdir(parents=True)
     (run / "cache").mkdir()
+    if args.starts:
+        (run / "starts").mkdir()
     config = run / "config/vcmi"
     config.mkdir(parents=True)
     for name in CONFIG_FILES:
@@ -90,6 +93,8 @@ def command(args: argparse.Namespace, run: Path, map_name: str) -> list[str]:
         "-v", f"{args.source.resolve()}:/vcmi:ro",
         "-v", f"{run}:/arena",
     ]
+    if args.starts:
+        docker += ["-e", "VANGUARD_START_DIR=/arena/starts"]
     for folder in GAME_FOLDERS:
         docker += ["-v", f"{args.game_data / folder}:/arena/data/vcmi/{folder}:ro"]
     docker += ["-w", "/work/build/bin", IMAGE]

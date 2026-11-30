@@ -36,22 +36,9 @@ constexpr int64_t WheelGold = 1000;
 constexpr int64_t GardenGold = 500;
 constexpr int64_t TownDailyGold = 1000;
 
-vanguard::Tile tileOf(const int3 & at)
-{
-	return vanguard::Tile{at.x, at.y, at.z};
-}
-
 int3 posOf(const vanguard::Tile & at)
 {
 	return int3(at.x, at.y, at.z);
-}
-
-vanguard::Resources resourcesOf(const ResourceSet & set)
-{
-	vanguard::Resources out;
-	for(int i = 0; i < vanguard::ResCount; ++i)
-		out.amount[i] = set[static_cast<size_t>(i)];
-	return out;
 }
 
 constexpr int MaxUpgradeSteps = 4;
@@ -171,6 +158,19 @@ int64_t repeatGold(const CGObjectInstance * object)
 	return 0;
 }
 
+}
+
+vanguard::Tile tileOf(const int3 & at)
+{
+	return vanguard::Tile{at.x, at.y, at.z};
+}
+
+vanguard::Resources resourcesOf(const ResourceSet & set)
+{
+	vanguard::Resources out;
+	for(int i = 0; i < vanguard::ResCount; ++i)
+		out.amount[i] = set[static_cast<size_t>(i)];
+	return out;
 }
 
 std::vector<vanguard::Recruit> purchasesAt(const CGDwelling & dwelling, const ResourceSet & gold)

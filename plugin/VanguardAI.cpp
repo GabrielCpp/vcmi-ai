@@ -2,6 +2,7 @@
 #include "VanguardAI.h"
 
 #include "Mechanics.h"
+#include "Survey.h"
 #include "VcmiGame.h"
 
 #include "lib/AsyncRunner.h"
@@ -22,6 +23,11 @@
 
 #include "vanguard/foresight.h"
 #include "vanguard/kingdom.h"
+#include "vanguard/sim/start.h"
+
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
 
 namespace
 {
@@ -107,6 +113,36 @@ void VanguardAI::finish()
 		tasks->wait();
 }
 
+void VanguardAI::saveStart()
+{
+	const char * folder = std::getenv("VANGUARD_START_DIR");
+	if(!folder || !*folder || started)
+		return;
+	started = true;
+
+	try
+	{
+		const vanguard::sim::Start start = survey(*cb, playerID, foes, true);
+		const std::filesystem::path path = std::filesystem::path(folder) / ("start-" + std::to_string(playerID.getNum()) + ".txt");
+		std::ofstream out(path);
+		vanguard::sim::write(start, out);
+		out.close();
+		if(!out)
+			throw std::runtime_error("the file could not be written");
+
+		size_t seen = 0;
+		for(const uint8_t mark : start.ground.seen)
+			seen += mark;
+		logAi->info("Vanguard %s: start written to %s: %d places, %d heroes, %d towns, %d of %d tiles seen", playerID.toString(), path.string(),
+			static_cast<int>(start.places.size()), static_cast<int>(start.heroes.size()), static_cast<int>(start.towns.size()),
+			static_cast<int>(seen), static_cast<int>(start.ground.seen.size()));
+	}
+	catch(const std::exception & e)
+	{
+		logAi->error("Vanguard %s: saving the start failed: %s", playerID.toString(), e.what());
+	}
+}
+
 void VanguardAI::takeTurn()
 {
 	try
@@ -120,6 +156,7 @@ void VanguardAI::takeTurn()
 
 	std::shared_lock gsLock(CGameState::mutex);
 	const int day = cb->getDate(Date::DAY);
+	saveStart();
 	try
 	{
 		VcmiGame game(*cb, playerID, busy, foes, seen());
