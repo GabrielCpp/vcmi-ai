@@ -165,7 +165,8 @@ R19).
 | A sketch never sends a command to the real game (added, R19). | Sketch |
 | A projection plays by the live kingdom's way of deciding and its prices, so no offer has a rule of its own (added, R19). | Projection |
 | An effect the traits cannot state changes no projection. It is worth nothing, never a guess (added, R19). | Boon |
-| Offers of equal worth keep the first one offered (added, R19). | Choice |
+| Offers of equal worth keep the first one offered, unless one is at least the other in every trait. Then the larger one wins (added, R19, revised, R21). | Choice |
+| A boon that takes nothing away is never worth less than no boon (added, R21). | Choice |
 | The strength the live kingdom reads for a hero counts every trait a projection counts (added, R19). | Traits |
 | A lasting change to a hero is credited for the projected days only, whatever its kind. What the hero takes with it, a mine or a town, pays to the horizon (added, R19). | Projection |
 | Each AI sits in each seat the same number of times in a series. | Series |
@@ -368,6 +369,22 @@ Revision log:
   stock army on both maps. Day 28 does not move on either map. The day 24 fall is one
   seat in six that ends at 0.17, so it is inside the noise of a series. The rules stay.
   The late stall is the open gap, and it is the same on both maps.
+- R21. Section 3 Choice, slice S7 and A10. S7 played in the plugin. In its first series a
+  skill with no stated effect beat logistics once, by a tenth of the projected worth. The
+  cause is the kingdom's greedy order of errands. A hero five percent faster reaches a
+  different first prize, and its seven days end somewhere else. The core's tests
+  reproduce it on a scripted map with every tile seen. Choice gains two rules from one
+  fact: a hero that gains can still do what it would have done. A boon that takes
+  nothing away is never worth less than no boon, and on equal worth the offer at least
+  as large in every trait wins. In the series played after it, an offer with a stated
+  effect won all eleven meetings with an offer that had none. The army share read 1.06,
+  1.12 and 0.93 at days 14, 24 and 28 against 0.99, 1.03 and 0.76, so the fifth row of
+  5b holds. The day 28 share rose in both series by a little more than the spread of a
+  series, which is not enough to call a gain. A pick takes 74 ms at the median and 784 ms
+  at worst. Still open: between two small boons, such as offence against logistics, the
+  swing of the projection decides. One match of the first series stopped on day 9 with
+  an arithmetic fault inside a stock seat's turn. A replay of that seat under the
+  debugger and the six matches after it ran clean. It is unexplained, one match in 78.
 
 Lookups resolved:
 
@@ -501,7 +518,8 @@ our AI stays under 18 seconds, and the match stays under 4 GB.
   Decided: S7 leaves the other heroes out, so every offer is over-credited alike. Basis:
   none. If wrong: the Sketch carries every hero, at several times the cost.
 - A10. An effect the traits cannot state is worth nothing in S7: luck, morale, sight,
-  rough ground, spell power, the magic schools. Decided: such an offer wins only a tie.
+  rough ground, spell power, the magic schools. Decided: such an offer wins only a tie
+  with another offer of its kind (revised, R21).
   Basis: the invariant that a boon is never a guess. If wrong: each effect waits for the
   slice that plays its mechanism, as S8 does for spells.
 - A11. A projection may price the unseen land as Yield does, per tile revealed. Decided:

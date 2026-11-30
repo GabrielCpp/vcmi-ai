@@ -48,6 +48,8 @@ private:
 	void later(const std::string & what, std::function<void()> task);
 	void answerLater(const std::string & what, QueryID query, int selection);
 	void answer(QueryID query, int selection);
+	std::function<bool(ObjectInstanceID)> seen();
+	int pickSkill(ObjectInstanceID heroId, const std::vector<SecondarySkill> & skills);
 	void takeTurn();
 	void endTurn();
 

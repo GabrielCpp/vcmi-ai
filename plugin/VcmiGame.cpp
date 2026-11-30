@@ -2,6 +2,7 @@
 #include "VcmiGame.h"
 
 #include "Busy.h"
+#include "Mechanics.h"
 
 #include "lib/CCreatureHandler.h"
 #include "lib/IGameSettings.h"
@@ -188,8 +189,9 @@ std::unique_ptr<VcmiGame::Look> VcmiGame::read() const
 		vanguard::Hero entry;
 		entry.id = hero->id.getNum();
 		entry.tile = tileOf(hero->visitablePos());
-		entry.strength = static_cast<int64_t>(hero->getTotalStrength());
+		entry.strength = strengthOf(*hero);
 		entry.movePoints = hero->movementPointsRemaining();
+		entry.traits = traitsOf(*hero);
 		out->heroes.push_back(entry);
 		heroTiles.insert(hero->visitablePos());
 	}

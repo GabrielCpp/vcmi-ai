@@ -1,11 +1,13 @@
 #include "StdInc.h"
 #include "VanguardAI.h"
 
+#include "Mechanics.h"
 #include "VcmiGame.h"
 
 #include "lib/AsyncRunner.h"
 #include "lib/CConfigHandler.h"
 #include "lib/CPlayerState.h"
+#include "lib/CSkillHandler.h"
 #include "lib/UnlockGuard.h"
 #include "lib/battle/BattleAction.h"
 #include "lib/callback/CCallback.h"
@@ -18,6 +20,7 @@
 #include "lib/networkPacks/PacksForServer.h"
 #include "lib/serializer/CTypeList.h"
 
+#include "vanguard/foresight.h"
 #include "vanguard/kingdom.h"
 
 namespace
@@ -118,11 +121,7 @@ void VanguardAI::takeTurn()
 	const int day = cb->getDate(Date::DAY);
 	try
 	{
-		VcmiGame game(*cb, playerID, busy, [this](ObjectInstanceID id)
-		{
-			std::lock_guard lock(visitedMx);
-			return visited.count(id) > 0;
-		});
+		VcmiGame game(*cb, playerID, busy, seen());
 		vanguard::Kingdom kingdom = vanguard::makeKingdom();
 		const vanguard::TurnReport report = kingdom.takeTurn(game);
 
@@ -222,7 +221,52 @@ void VanguardAI::answer(QueryID query, int selection)
 void VanguardAI::heroGotLevel(const CGHeroInstance * hero, PrimarySkill pskill, std::vector<SecondarySkill> & skills, QueryID queryID)
 {
 	busy.queryOpened(queryID);
-	answerLater("heroGotLevel", queryID, 0);
+	later("heroGotLevel", [this, heroId = hero->id, skills, queryID]()
+	{
+		int pick = 0;
+		try
+		{
+			pick = pickSkill(heroId, skills);
+		}
+		catch(const std::exception & e)
+		{
+			logAi->error("Vanguard: choosing a skill failed: %s", e.what());
+		}
+		answer(queryID, pick);
+	});
+}
+
+std::function<bool(ObjectInstanceID)> VanguardAI::seen()
+{
+	return [this](ObjectInstanceID id)
+	{
+		std::lock_guard lock(visitedMx);
+		return visited.count(id) > 0;
+	};
+}
+
+int VanguardAI::pickSkill(ObjectInstanceID heroId, const std::vector<SecondarySkill> & skills)
+{
+	const CGHeroInstance * hero = cb->getHero(heroId);
+	if(!hero || skills.size() < 2)
+		return 0;
+
+	const auto started = std::chrono::steady_clock::now();
+	std::vector<vanguard::Boon> offers;
+	for(const SecondarySkill & skill : skills)
+		offers.push_back(boonOf(*hero, skill));
+
+	VcmiGame game(*cb, playerID, busy, seen());
+	vanguard::Foresight foresight = vanguard::makeForesight();
+	const vanguard::Choice choice = foresight.choose(game, heroId.getNum(), offers);
+	const auto spent = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
+
+	for(size_t i = 0; i < skills.size(); ++i)
+		logAi->info("Vanguard %s: hero %d is offered %s, pace %.2f might %.2f gold %d, worth %.0f%s", playerID.toString(), heroId.getNum(),
+			skills[i].toSkill()->getJsonKey(), offers[i].pace, offers[i].might, static_cast<int>(offers[i].dailyGold), choice.worth[i],
+			i == choice.pick ? ", taken" : "");
+	logAi->info("Vanguard %s: skill choice for hero %d took %d ms", playerID.toString(), heroId.getNum(), static_cast<int>(spent));
+	return static_cast<int>(choice.pick);
 }
 
 void VanguardAI::commanderGotLevel(const CCommanderInstance * commander, std::vector<ui32> skills, QueryID queryID)

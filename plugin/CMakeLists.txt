@@ -6,6 +6,7 @@ set(Vanguard_SRCS
 		Busy.cpp
 		VanguardAI.cpp
 		VcmiGame.cpp
+		Mechanics.cpp
 )
 
 set(Vanguard_HEADERS
@@ -13,6 +14,7 @@ set(Vanguard_HEADERS
 		Busy.h
 		VanguardAI.h
 		VcmiGame.h
+		Mechanics.h
 )
 
 add_library(Vanguard SHARED ${Vanguard_SRCS} ${Vanguard_HEADERS})
