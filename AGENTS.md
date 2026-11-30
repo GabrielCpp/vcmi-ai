@@ -1,0 +1,77 @@
+# Vanguard
+
+Vanguard is an adventure-map AI for VCMI 1.7.5, written in C++20 with CMake.
+
+| Folder | Holds |
+|---|---|
+| `core/` | Every decision, game-free, tested with GoogleTest in seconds |
+| `plugin/` | The VCMI adapter, built inside VCMI's tree as the `Vanguard` target |
+| `arena/` | Python scripts that play AI-only matches and series and score them |
+| `docker/` | The recipe for the image `vcmi-ai-build` |
+| `patches/` | Changes this repo needs in VCMI |
+| `docs/design/adventure-ai.md` | The design record, with its revision log in section 5 |
+
+## Build and run in the container (load-bearing)
+
+The host lacks VCMI's libraries, so every configure, build, test and game runs in the image `vcmi-ai-build`.
+Build the image with `docker build -t vcmi-ai-build docker/`.
+Mount this repo at `/work` and the VCMI source at `/vcmi` on every run.
+The CMake caches in `build/` and `build-core/` hold those absolute paths, so any other mount breaks them.
+
+Core tests, the fast loop:
+
+```bash
+docker run --rm -u "$(id -u):$(id -g)" -e CCACHE_DIR=/work/.ccache -v "$PWD:/work" -v /home/gabriel/Documents/workspace/vcmi:/vcmi:ro -w /work vcmi-ai-build sh -c 'cmake -S /work/core -B /work/build-core -G Ninja -DCMAKE_BUILD_TYPE=Debug -DGTEST_DIR=/vcmi/test/googletest && cmake --build /work/build-core && /work/build-core/vanguard_core_tests --gtest_brief=1'
+```
+
+The plugin, after `build/` was configured from `/vcmi` with `-DEXTRA_AI_DIR=/work/plugin`:
+
+```bash
+docker run --rm -u "$(id -u):$(id -g)" -e CCACHE_DIR=/work/.ccache -v "$PWD:/work" -v /home/gabriel/Documents/workspace/vcmi:/vcmi:ro -w /work vcmi-ai-build cmake --build /work/build --target Vanguard
+```
+
+A game, once the plugin is built:
+
+```bash
+python3 arena/run.py --map <map.vmap> --ai Vanguard Nullkiller2 --out runs/<name>
+python3 arena/series.py --map <map.vmap> --ai Vanguard Nullkiller2 --out runs/<name>
+```
+
+The scripts start the container themselves and read the game data from the VCMI flatpak under `~/.var/app/eu.vcmi.VCMI`.
+`run.py --debug` runs the game under gdb and prints every thread's stack on a crash.
+
+## Where the C++ skills do not apply here
+
+- The repo has no `CMakePresets.json`, `.clang-format` or `.clang-tidy`, and the image has no clang tools. The closing commands are the core tests and the plugin build above.
+- There is no sanitizer build.
+- `plugin/` follows VCMI's style and headers: tabs, Allman braces, `StdInc.h` as the precompiled header, `DLL_EXPORT` entry points. VCMI's tree sets hidden visibility.
+- The worker in `plugin/` runs on VCMI's task pool, not a `std::jthread`. It holds `CGameState::mutex` shared while it reads the game, because VCMI requires that lock. It releases the lock while it waits for the game to answer.
+
+## core/ stays game-free (load-bearing)
+
+`core/` includes no VCMI header and links the standard library alone.
+The game reaches the core through the ports `vanguard::View`, `Commands` and `Game` in `core/include/vanguard/game.h`.
+Core tests drive the ports with the scripted fake in `core/tests/scripted_game.h` and the `play()` helper in `core/tests/play.h`.
+A rule lands in `core/` with its test, and the plugin changes only to feed it.
+
+## The game's threads (load-bearing)
+
+VCMI calls the AI on the thread that applies game changes.
+A command that waits for its result inside such a call waits on itself.
+Every callback in `plugin/` therefore records its query and hands the answer to `later()`, which runs on the worker.
+
+## VCMI is read-only
+
+The VCMI source sits in `/home/gabriel/Documents/workspace/vcmi`, at 1.7.5 plus the patches in `patches/`, committed there as one commit each.
+Never edit that checkout.
+A change VCMI needs becomes a new patch file in `patches/`, named for what it enables, and the user applies it.
+
+## The design record
+
+A change to a part, rule or invariant in the design adds the next `R<n>` entry to the revision log in section 5.
+The entry names the sections it changes and lands in the same commit as the code.
+
+## Outputs
+
+`build/`, `build-core/`, `runs/` and `.ccache/` are outputs that git ignores.
+Never edit them by hand.
