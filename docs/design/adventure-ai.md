@@ -429,6 +429,15 @@ Revision log:
   strength ratios of 1.6 to 2.1. Next slices from these: Forecast plays the fight from
   unit traits, Ranking prices the troops a won fight costs and Muster gathers the army
   on one hero, and Threat (S6) answers a raid.
+- R23. Section 2 Foresight, and slices S8 to S10. The seven-day projection settles a
+  strategy it cannot search: its private copy of the game neither builds nor hires, and
+  it plays one greedy kingdom. A month simulator joins the core to play whole months of
+  orders fast enough to breed them. Its design has its own note,
+  `docs/design/simulator.md`, with its own revision log. Its code lives under
+  `core/include/vanguard/sim/` in the namespace `vanguard::sim`. The first piece is the
+  Start, the saved beginning of a real game, with a text form the game writes and the
+  simulator reads. Foresight stays the planner in the game until a bred month wins in
+  the arena.
 
 Lookups resolved:
 

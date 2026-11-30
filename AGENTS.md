@@ -10,6 +10,7 @@ Vanguard is an adventure-map AI for VCMI 1.7.5, written in C++20 with CMake.
 | `docker/` | The recipe for the image `vcmi-ai-build` |
 | `patches/` | Changes this repo needs in VCMI |
 | `docs/design/adventure-ai.md` | The design record, with its revision log in section 5 |
+| `docs/design/simulator.md` | The month simulator's design record, for the code under `core/include/vanguard/sim/` |
 
 ## Build and run in the container (load-bearing)
 

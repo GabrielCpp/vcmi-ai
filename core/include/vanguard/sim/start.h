@@ -1,0 +1,167 @@
+#pragma once
+
+#include "vanguard/types.h"
+
+#include <cstdint>
+#include <iosfwd>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace vanguard::sim
+{
+
+inline constexpr int StartVersion = 1;
+
+enum class Renewal
+{
+	Never,
+	PerHero,
+	Weekly,
+	Owned
+};
+
+struct Units
+{
+	int available = 0;
+	int growth = 0;
+	int64_t unitStrength = 0;
+	Resources unitCost;
+
+	friend bool operator==(const Units &, const Units &) = default;
+};
+
+struct Gift
+{
+	Resources once;
+	Resources daily;
+	int64_t experience = 0;
+	int64_t army = 0;
+	double might = 1.0;
+	bool either = false;
+	std::vector<Units> units;
+
+	friend bool operator==(const Gift &, const Gift &) = default;
+};
+
+struct PlaceSpec
+{
+	int id = 0;
+	Tile tile;
+	std::string kind;
+	Owner owner = Owner::None;
+	bool seen = false;
+	bool zone = false;
+	int64_t guard = 0;
+	int64_t guardExperience = 0;
+	Renewal renewal = Renewal::Never;
+	Gift gift;
+
+	friend bool operator==(const PlaceSpec &, const PlaceSpec &) = default;
+};
+
+struct HeroSpec
+{
+	int id = 0;
+	Tile tile;
+	int64_t army = 0;
+	double might = 1.0;
+	double gain = 0.0;
+	int level = 1;
+	int64_t experience = 0;
+	int points = 0;
+	int daily = 0;
+
+	friend bool operator==(const HeroSpec &, const HeroSpec &) = default;
+};
+
+struct BuildingSpec
+{
+	int id = 0;
+	std::string name;
+	bool built = false;
+	Resources cost;
+	Resources daily;
+	int replaces = -1;
+	int level = -1;
+	int growth = 0;
+	int64_t unitStrength = 0;
+	Resources unitCost;
+	int fort = 0;
+	int hordeLevel = -1;
+	int hordeGrowth = 0;
+	std::vector<int> needs;
+
+	friend bool operator==(const BuildingSpec &, const BuildingSpec &) = default;
+};
+
+struct TownSpec
+{
+	int id = 0;
+	Tile tile;
+	int64_t garrison = 0;
+	bool builtToday = false;
+	std::vector<BuildingSpec> buildings;
+	std::vector<int> waiting;
+
+	friend bool operator==(const TownSpec &, const TownSpec &) = default;
+};
+
+struct Rules
+{
+	int sight = 5;
+	std::vector<int64_t> levels;
+	Resources hireCost;
+	int64_t hireArmy = 0;
+	double hireMight = 1.0;
+	double hireGain = 0.0;
+	int hireDaily = 1500;
+	int heroCap = 8;
+
+	friend bool operator==(const Rules &, const Rules &) = default;
+};
+
+struct Ground
+{
+	Tile size;
+	std::vector<uint16_t> step;
+	std::vector<uint16_t> road;
+	std::vector<uint8_t> seen;
+
+	size_t index(Tile at) const
+	{
+		return (static_cast<size_t>(at.z) * size.y + at.y) * size.x + at.x;
+	}
+
+	bool holds(Tile at) const
+	{
+		return at.x >= 0 && at.y >= 0 && at.z >= 0 && at.x < size.x && at.y < size.y && at.z < size.z;
+	}
+
+	friend bool operator==(const Ground &, const Ground &) = default;
+};
+
+struct Start
+{
+	int day = 1;
+	int seat = 0;
+	Resources purse;
+	Rules rules;
+	Ground ground;
+	std::vector<PlaceSpec> places;
+	std::vector<HeroSpec> heroes;
+	std::vector<TownSpec> towns;
+
+	friend bool operator==(const Start &, const Start &) = default;
+};
+
+class BadStart : public std::runtime_error
+{
+public:
+	using std::runtime_error::runtime_error;
+};
+
+void write(const Start & start, std::ostream & out);
+Start read(std::istream & in);
+
+}

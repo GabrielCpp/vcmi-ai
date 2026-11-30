@@ -1,0 +1,534 @@
+#include "vanguard/sim/start.h"
+
+#include <array>
+#include <cctype>
+#include <iomanip>
+#include <istream>
+#include <map>
+#include <ostream>
+#include <sstream>
+
+namespace vanguard::sim
+{
+
+namespace
+{
+
+constexpr std::array<const char *, ResCount> ResNames{"wood", "mercury", "ore", "sulfur", "crystal", "gems", "gold"};
+constexpr std::array<const char *, 4> RenewalNames{"never", "hero", "week", "owned"};
+constexpr std::array<const char *, 3> OwnerNames{"none", "us", "other"};
+const std::string Letters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+
+std::string text(const Resources & resources)
+{
+	std::string out;
+	for(int i = 0; i < ResCount; ++i)
+	{
+		if(resources.amount[i] == 0)
+			continue;
+		if(!out.empty())
+			out += ',';
+		out += ResNames[i];
+		out += ':';
+		out += std::to_string(resources.amount[i]);
+	}
+	return out.empty() ? "-" : out;
+}
+
+std::string word(const std::string & name)
+{
+	std::string out = name.empty() ? "-" : name;
+	for(char & c : out)
+		if(std::isspace(static_cast<unsigned char>(c)))
+			c = '_';
+	return out;
+}
+
+std::map<uint16_t, char> legend(const std::vector<uint16_t> & values)
+{
+	std::map<uint16_t, char> out;
+	for(uint16_t value : values)
+	{
+		if(value == 0 || out.count(value))
+			continue;
+		if(out.size() >= Letters.size())
+			throw BadStart("the ground has more distinct costs than the legend has letters");
+		out[value] = Letters[out.size()];
+	}
+	return out;
+}
+
+void writeRows(std::ostream & out, const Ground & ground, const std::vector<uint16_t> & values, const std::map<uint16_t, char> & letters, char none)
+{
+	for(int z = 0; z < ground.size.z; ++z)
+	{
+		for(int y = 0; y < ground.size.y; ++y)
+		{
+			std::string row(static_cast<size_t>(ground.size.x), none);
+			for(int x = 0; x < ground.size.x; ++x)
+			{
+				const uint16_t value = values[ground.index({x, y, z})];
+				if(value != 0)
+					row[static_cast<size_t>(x)] = letters.at(value);
+			}
+			out << row << '\n';
+		}
+	}
+}
+
+class Line
+{
+public:
+	Line(const std::string & content, int row)
+		: in(content)
+		, row(row)
+	{
+	}
+
+	bool next(std::string & out)
+	{
+		return static_cast<bool>(in >> out);
+	}
+
+	std::string word()
+	{
+		std::string out;
+		if(!(in >> out))
+			fail("a word is missing");
+		return out;
+	}
+
+	template<typename T>
+	T value()
+	{
+		T out{};
+		if(!(in >> out))
+			fail("a number is missing");
+		return out;
+	}
+
+	bool flag()
+	{
+		return value<int>() != 0;
+	}
+
+	void expect(const char * key)
+	{
+		if(word() != key)
+			fail(std::string("expected ") + key);
+	}
+
+	Tile tile()
+	{
+		Tile at;
+		at.x = value<int>();
+		at.y = value<int>();
+		at.z = value<int>();
+		return at;
+	}
+
+	Resources resources()
+	{
+		const std::string token = word();
+		Resources out;
+		if(token == "-")
+			return out;
+		std::istringstream parts(token);
+		std::string part;
+		while(std::getline(parts, part, ','))
+		{
+			const size_t colon = part.find(':');
+			if(colon == std::string::npos)
+				fail("a resource needs name:amount");
+			const std::string name = part.substr(0, colon);
+			int found = -1;
+			for(int i = 0; i < ResCount; ++i)
+				if(name == ResNames[i])
+					found = i;
+			if(found < 0)
+				fail("unknown resource " + name);
+			try
+			{
+				out.amount[found] = std::stoll(part.substr(colon + 1));
+			}
+			catch(const std::exception &)
+			{
+				fail("a resource amount is not a number");
+			}
+		}
+		return out;
+	}
+
+	template<size_t N>
+	int oneOf(const std::array<const char *, N> & names)
+	{
+		const std::string token = word();
+		for(size_t i = 0; i < N; ++i)
+			if(token == names[i])
+				return static_cast<int>(i);
+		fail("unknown word " + token);
+	}
+
+	std::vector<int> rest()
+	{
+		std::vector<int> out;
+		int number = 0;
+		while(in >> number)
+			out.push_back(number);
+		return out;
+	}
+
+	[[noreturn]] void fail(const std::string & why) const
+	{
+		throw BadStart("line " + std::to_string(row) + ": " + why);
+	}
+
+private:
+	std::istringstream in;
+	int row;
+};
+
+template<typename T, typename Set>
+void readRows(std::istream & in, int & row, const Ground & ground, std::vector<T> & values, Set set)
+{
+	if(values.empty() && ground.size.x * ground.size.y * ground.size.z > 0)
+		throw BadStart("line " + std::to_string(row) + ": rows came before the size");
+	std::string content;
+	for(int z = 0; z < ground.size.z; ++z)
+	{
+		for(int y = 0; y < ground.size.y; ++y)
+		{
+			++row;
+			if(!std::getline(in, content) || static_cast<int>(content.size()) != ground.size.x)
+				throw BadStart("line " + std::to_string(row) + ": a row does not match the width of the map");
+			for(int x = 0; x < ground.size.x; ++x)
+				values[ground.index({x, y, z})] = set(content[static_cast<size_t>(x)], row);
+		}
+	}
+}
+
+uint16_t costOf(const std::map<char, uint16_t> & letters, char letter, char none, int row)
+{
+	if(letter == none)
+		return 0;
+	const auto found = letters.find(letter);
+	if(found == letters.end())
+		throw BadStart("line " + std::to_string(row) + ": a letter is not in the legend");
+	return found->second;
+}
+
+template<typename T>
+T & byId(std::vector<T> & items, int id, Line & line)
+{
+	for(auto it = items.rbegin(); it != items.rend(); ++it)
+		if(it->id == id)
+			return *it;
+	line.fail("no earlier line carries id " + std::to_string(id));
+}
+
+}
+
+void write(const Start & start, std::ostream & out)
+{
+	const Ground & ground = start.ground;
+	const size_t tiles = static_cast<size_t>(ground.size.x) * ground.size.y * ground.size.z;
+	if(ground.step.size() != tiles || ground.road.size() != tiles || ground.seen.size() != tiles)
+		throw BadStart("the ground does not match its size");
+
+	out << std::setprecision(17);
+	out << "vanguard-start " << StartVersion << '\n';
+	out << "day " << start.day << '\n';
+	out << "seat " << start.seat << '\n';
+	out << "purse " << text(start.purse) << '\n';
+	out << "sight " << start.rules.sight << '\n';
+	out << "levels";
+	for(int64_t level : start.rules.levels)
+		out << ' ' << level;
+	out << '\n';
+	out << "hire cost " << text(start.rules.hireCost) << " army " << start.rules.hireArmy << " might " << start.rules.hireMight << " gain " << start.rules.hireGain << " daily " << start.rules.hireDaily << " cap " << start.rules.heroCap << '\n';
+
+	out << "size " << ground.size.x << ' ' << ground.size.y << ' ' << ground.size.z << '\n';
+	const auto steps = legend(ground.step);
+	const auto roads = legend(ground.road);
+	for(const auto & [value, letter] : steps)
+		out << "cost " << letter << ' ' << value << '\n';
+	for(const auto & [value, letter] : roads)
+		out << "road " << letter << ' ' << value << '\n';
+	out << "terrain\n";
+	writeRows(out, ground, ground.step, steps, '#');
+	out << "roads\n";
+	writeRows(out, ground, ground.road, roads, '.');
+	out << "fog\n";
+	for(int z = 0; z < ground.size.z; ++z)
+	{
+		for(int y = 0; y < ground.size.y; ++y)
+		{
+			std::string row(static_cast<size_t>(ground.size.x), '?');
+			for(int x = 0; x < ground.size.x; ++x)
+				if(ground.seen[ground.index({x, y, z})])
+					row[static_cast<size_t>(x)] = '.';
+			out << row << '\n';
+		}
+	}
+
+	for(const PlaceSpec & place : start.places)
+	{
+		out << "place " << place.id << ' ' << place.tile.x << ' ' << place.tile.y << ' ' << place.tile.z << ' ' << word(place.kind)
+			<< " owner " << OwnerNames[static_cast<size_t>(place.owner)]
+			<< " seen " << (place.seen ? 1 : 0)
+			<< " zone " << (place.zone ? 1 : 0)
+			<< " guard " << place.guard << ' ' << place.guardExperience
+			<< " renew " << RenewalNames[static_cast<size_t>(place.renewal)]
+			<< " either " << (place.gift.either ? 1 : 0)
+			<< " exp " << place.gift.experience
+			<< " army " << place.gift.army
+			<< " might " << place.gift.might
+			<< " once " << text(place.gift.once)
+			<< " daily " << text(place.gift.daily) << '\n';
+		for(const Units & units : place.gift.units)
+			out << "units " << place.id << ' ' << units.available << ' ' << units.growth << ' ' << units.unitStrength << ' ' << text(units.unitCost) << '\n';
+	}
+
+	for(const HeroSpec & hero : start.heroes)
+	{
+		out << "hero " << hero.id << ' ' << hero.tile.x << ' ' << hero.tile.y << ' ' << hero.tile.z
+			<< " army " << hero.army
+			<< " might " << hero.might
+			<< " gain " << hero.gain
+			<< " level " << hero.level
+			<< " exp " << hero.experience
+			<< " points " << hero.points
+			<< " daily " << hero.daily << '\n';
+	}
+
+	for(const TownSpec & town : start.towns)
+	{
+		out << "town " << town.id << ' ' << town.tile.x << ' ' << town.tile.y << ' ' << town.tile.z
+			<< " garrison " << town.garrison
+			<< " built-today " << (town.builtToday ? 1 : 0) << '\n';
+		for(const BuildingSpec & building : town.buildings)
+		{
+			out << "building " << town.id << ' ' << building.id << ' ' << word(building.name)
+				<< " built " << (building.built ? 1 : 0)
+				<< " cost " << text(building.cost)
+				<< " daily " << text(building.daily)
+				<< " replaces " << building.replaces
+				<< " level " << building.level
+				<< " growth " << building.growth
+				<< " unit " << building.unitStrength << ' ' << text(building.unitCost)
+				<< " fort " << building.fort
+				<< " horde " << building.hordeLevel << ' ' << building.hordeGrowth
+				<< " needs";
+			for(int need : building.needs)
+				out << ' ' << need;
+			out << '\n';
+		}
+		out << "waiting " << town.id;
+		for(int count : town.waiting)
+			out << ' ' << count;
+		out << '\n';
+	}
+
+	out << "end\n";
+}
+
+Start read(std::istream & in)
+{
+	Start start;
+	std::map<char, uint16_t> steps;
+	std::map<char, uint16_t> roads;
+	std::string content;
+	int row = 0;
+	bool ended = false;
+
+	while(!ended && std::getline(in, content))
+	{
+		++row;
+		Line line(content, row);
+		std::string key;
+		if(!line.next(key))
+			continue;
+		if(row == 1)
+		{
+			if(key != "vanguard-start" || line.value<int>() != StartVersion)
+				line.fail("not a start of version " + std::to_string(StartVersion));
+			continue;
+		}
+
+		if(key == "day")
+			start.day = line.value<int>();
+		else if(key == "seat")
+			start.seat = line.value<int>();
+		else if(key == "purse")
+			start.purse = line.resources();
+		else if(key == "sight")
+			start.rules.sight = line.value<int>();
+		else if(key == "levels")
+		{
+			start.rules.levels.clear();
+			std::string token;
+			while(line.next(token))
+				start.rules.levels.push_back(std::stoll(token));
+		}
+		else if(key == "hire")
+		{
+			line.expect("cost");
+			start.rules.hireCost = line.resources();
+			line.expect("army");
+			start.rules.hireArmy = line.value<int64_t>();
+			line.expect("might");
+			start.rules.hireMight = line.value<double>();
+			line.expect("gain");
+			start.rules.hireGain = line.value<double>();
+			line.expect("daily");
+			start.rules.hireDaily = line.value<int>();
+			line.expect("cap");
+			start.rules.heroCap = line.value<int>();
+		}
+		else if(key == "size")
+		{
+			Ground & ground = start.ground;
+			ground.size = line.tile();
+			if(ground.size.x < 0 || ground.size.y < 0 || ground.size.z < 0)
+				line.fail("a size is negative");
+			const size_t tiles = static_cast<size_t>(ground.size.x) * ground.size.y * ground.size.z;
+			ground.step.assign(tiles, 0);
+			ground.road.assign(tiles, 0);
+			ground.seen.assign(tiles, 0);
+		}
+		else if(key == "cost")
+		{
+			const char letter = line.word()[0];
+			steps[letter] = line.value<uint16_t>();
+		}
+		else if(key == "road")
+		{
+			const char letter = line.word()[0];
+			roads[letter] = line.value<uint16_t>();
+		}
+		else if(key == "terrain")
+			readRows(in, row, start.ground, start.ground.step, [&](char letter, int at) { return costOf(steps, letter, '#', at); });
+		else if(key == "roads")
+			readRows(in, row, start.ground, start.ground.road, [&](char letter, int at) { return costOf(roads, letter, '.', at); });
+		else if(key == "fog")
+			readRows(in, row, start.ground, start.ground.seen, [](char letter, int) { return static_cast<uint8_t>(letter == '.' ? 1 : 0); });
+		else if(key == "place")
+		{
+			PlaceSpec place;
+			place.id = line.value<int>();
+			place.tile = line.tile();
+			place.kind = line.word();
+			line.expect("owner");
+			place.owner = static_cast<Owner>(line.oneOf(OwnerNames));
+			line.expect("seen");
+			place.seen = line.flag();
+			line.expect("zone");
+			place.zone = line.flag();
+			line.expect("guard");
+			place.guard = line.value<int64_t>();
+			place.guardExperience = line.value<int64_t>();
+			line.expect("renew");
+			place.renewal = static_cast<Renewal>(line.oneOf(RenewalNames));
+			line.expect("either");
+			place.gift.either = line.flag();
+			line.expect("exp");
+			place.gift.experience = line.value<int64_t>();
+			line.expect("army");
+			place.gift.army = line.value<int64_t>();
+			line.expect("might");
+			place.gift.might = line.value<double>();
+			line.expect("once");
+			place.gift.once = line.resources();
+			line.expect("daily");
+			place.gift.daily = line.resources();
+			start.places.push_back(std::move(place));
+		}
+		else if(key == "units")
+		{
+			PlaceSpec & place = byId(start.places, line.value<int>(), line);
+			Units units;
+			units.available = line.value<int>();
+			units.growth = line.value<int>();
+			units.unitStrength = line.value<int64_t>();
+			units.unitCost = line.resources();
+			place.gift.units.push_back(units);
+		}
+		else if(key == "hero")
+		{
+			HeroSpec hero;
+			hero.id = line.value<int>();
+			hero.tile = line.tile();
+			line.expect("army");
+			hero.army = line.value<int64_t>();
+			line.expect("might");
+			hero.might = line.value<double>();
+			line.expect("gain");
+			hero.gain = line.value<double>();
+			line.expect("level");
+			hero.level = line.value<int>();
+			line.expect("exp");
+			hero.experience = line.value<int64_t>();
+			line.expect("points");
+			hero.points = line.value<int>();
+			line.expect("daily");
+			hero.daily = line.value<int>();
+			start.heroes.push_back(hero);
+		}
+		else if(key == "town")
+		{
+			TownSpec town;
+			town.id = line.value<int>();
+			town.tile = line.tile();
+			line.expect("garrison");
+			town.garrison = line.value<int64_t>();
+			line.expect("built-today");
+			town.builtToday = line.flag();
+			start.towns.push_back(std::move(town));
+		}
+		else if(key == "building")
+		{
+			TownSpec & town = byId(start.towns, line.value<int>(), line);
+			BuildingSpec building;
+			building.id = line.value<int>();
+			building.name = line.word();
+			line.expect("built");
+			building.built = line.flag();
+			line.expect("cost");
+			building.cost = line.resources();
+			line.expect("daily");
+			building.daily = line.resources();
+			line.expect("replaces");
+			building.replaces = line.value<int>();
+			line.expect("level");
+			building.level = line.value<int>();
+			line.expect("growth");
+			building.growth = line.value<int>();
+			line.expect("unit");
+			building.unitStrength = line.value<int64_t>();
+			building.unitCost = line.resources();
+			line.expect("fort");
+			building.fort = line.value<int>();
+			line.expect("horde");
+			building.hordeLevel = line.value<int>();
+			building.hordeGrowth = line.value<int>();
+			line.expect("needs");
+			building.needs = line.rest();
+			town.buildings.push_back(std::move(building));
+		}
+		else if(key == "waiting")
+		{
+			TownSpec & town = byId(start.towns, line.value<int>(), line);
+			town.waiting = line.rest();
+		}
+		else if(key == "end")
+			ended = true;
+		else
+			line.fail("unknown line " + key);
+	}
+
+	if(!ended)
+		throw BadStart("the start has no end line");
+	return start;
+}
+
+}

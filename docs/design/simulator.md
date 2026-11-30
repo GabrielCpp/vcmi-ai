@@ -1,0 +1,297 @@
+# The month simulator
+
+This note designs a fast, game-free model of one month on the adventure map.
+Vanguard plans in it, and offline tools breed plans in it.
+
+Disclosure: I wrote the existing planner and had read it before this note.
+Each part and concept below was checked against the test "would I have named this from the problem alone".
+The design decisions that reached me from the request are listed as claims in section 1b.
+
+## 1. Problem
+
+**Who feels it.** A player who faces Vanguard meets heroes that stay at level 3 and never cast a spell.
+A stock opponent's best hero reaches level 5 or 6 in the same month.
+Vanguard picks each move from a seven-day view of income, so a payoff that takes weeks never looks good.
+
+**Who else feels it.** The person who improves Vanguard waits 12 minutes for six matches.
+The result moves by 0.2 with nothing changed, so two plans cannot be told apart.
+
+**Why chain.**
+
+1. The player wants an opponent that is hard because it plays well. (stated)
+2. Playing well over a month means committing to a hero and growing it. (stated: "Heroes are either good at spellcasting or good at fighting... The strategy start there")
+3. A commitment is only found by comparing whole months, not single moves. (inferred from 2)
+4. Whole months can only be compared when a month is cheap to play and gives the same result twice. (inferred from 3 and the 12 minutes)
+
+The root need is link 4: a month that plays in milliseconds and repeats exactly.
+
+**Done.**
+
+- A saved start of a real game plays a full month in the simulator in under 10 ms.
+- The same start, plan and seed give the same end, bit for bit.
+- A plan bred in the simulator beats the plain default plan in the simulator.
+- The simulated month of a plan lands near the real month of the same plan (section 5b sets the band).
+- In the arena, Vanguard's army share at day 28 rises by more than 0.2 on both maps, and its best hero reaches level 5.
+
+**Out of scope.**
+
+- Playing a battle. The battle AI owns it. The simulator draws its result.
+- Other players in the simulated month. The first simulator grows one kingdom alone (A2).
+- Water, teleports and the underground link, until a slice names them.
+- Adventure spells and artifact sets. They enter later as new gifts and new ways.
+
+## 1b. Claims
+
+From the request, in the user's words:
+
+- C1. "Exclude battle, battle are battle AI realm and we can do them probabislistically."
+- C2. "We would exclude moving the hero on any tile of the map, it can only move on a target tile (visitable only or other hero/monster, edge of sight considering hero sight radius)."
+- C3. "thing which are already visited disapear form the list (e.g. creature bank are visitable once, skill building too but once per hero."
+- C4. "Either we can evolve strategies as you said or target (buy a build, reach a target on the map, start a fight)."
+- C5. "Rather, than optimising for an objective only we may need to look for a specific 'state' we want to be in."
+- C6. "let keep c++ then."
+
+From my own earlier answers:
+
+- C7. One kingdom alone first.
+- C8. The same code plans in the game and offline.
+- C9. A truth check holds the simulator against real games.
+
+## 2. Parts and concepts
+
+### Level 1: parts
+
+| Part | Owns | Never knows | Hands over |
+|---|---|---|---|
+| **Atlas** | The map as places and the ways between them | Who moves, or what has been taken | Ways and sightlines to the Rulebook |
+| **Position** | Everything that changes during a month | Why it changed | Itself to the Rulebook and the Appraisal |
+| **Rulebook** | What an order or a new day does to a Position | Which order is good | The next Position to the Campaign |
+| **Odds** | The result of a fight between two sides | The map | A result to the Rulebook |
+| **Campaign** | A month of orders, and the breeding of better months | How an order is carried out | Orders to the Rulebook, the first orders to the game |
+| **Appraisal** | What a Position is worth at the horizon | How the Position was reached | A score to the Campaign |
+| **Proof** | The match between simulated months and real ones | How plans are bred | A saved start to the Atlas, fitted numbers to the Odds |
+
+**Flow.**
+
+- At a start: a Start becomes an Atlas and a first Position. This happens once offline, and again in a game whenever new land comes into sight.
+- Each simulated day: the Campaign names the next order for each hero and town. The Rulebook carries it out on the Position. It asks the Atlas for the way and the Odds when armies meet. Then it ends the day.
+- At the horizon: the Appraisal scores the Position. The Campaign keeps the better months and breeds from them.
+- In a real game: the first orders of the best month become the day's commands.
+- Offline: the Proof plays one plan in the simulator and in the arena, and compares the two months. It refits the Odds from logged fights.
+
+**Start** is a shared value: the full description of a game on one day.
+Two makers produce it: the live game, and a file saved from a live game.
+
+### Level 2: concepts
+
+**Atlas**
+
+| Concept | Owns | Never knows |
+|---|---|---|
+| Place | One spot a hero can go to, and the fixed facts of what stands there | Whether it is spent |
+| Gift | What a visit gives, stated as data: resources, income, army, experience, a skill point | The place kinds that carry it |
+| Renewal | When a place can give again: never, once per hero, each week, or while owned | The gift |
+| Way | The cost between two places and the guards whose ground it crosses | The traveller's pace |
+| Lookout | A place with nothing on it, from which unseen land comes into sight | Gifts |
+| Sightline | Which places come into sight from a place | The Position |
+
+**Position**
+
+| Concept | Owns | Never knows |
+|---|---|---|
+| Holding | For each place: owner, spent marks and whether its guard still stands | The gift |
+| Captain | One hero: where it is, the distance left on its way, move points, army and growth | The Atlas |
+| Seat | One town: what is built, what waits to be recruited and the troops that wait inside (revised, r1) | Prices |
+| Purse | The resources in hand | Income sources |
+| Known | The places the player has seen | Sightlines |
+
+**Rulebook**
+
+| Concept | Owns | Never knows |
+|---|---|---|
+| March | Moving a captain along a way, day by day, into the guards on it | What the destination gives |
+| Visit | Applying a place's gift under its renewal | How the captain got there |
+| Works | Building and recruiting in a seat | The map |
+| Dawn | What a new day and a new week bring | Orders |
+| Growth | Experience into levels, levels into skill | Where the experience came from |
+
+**Odds**
+
+| Concept | Owns | Never knows |
+|---|---|---|
+| Meeting | The role: two sides in, a winner and each side's loss out | Places |
+| Ratio odds | One variant: the chance from the strength ratio | Logged fights |
+| Fitted odds | One variant: the chance from numbers fitted to real fights | The ratio rule |
+
+**Campaign**
+
+| Concept | Owns | Never knows |
+|---|---|---|
+| Order | One thing to do: go to a place, build, recruit, hire | Its cost |
+| Plan | The orders of a month, read leniently: an order that cannot be done is skipped | The Rulebook's rules |
+| Default | What a captain or seat does when its orders run out | The plan |
+| Breeder | The role: a better plan from scored plans | The Rulebook |
+| Evolution | One variant of the breeder: mutate and keep the best | Other variants |
+
+**Appraisal**
+
+| Concept | Owns | Never knows |
+|---|---|---|
+| Worth | The role: a Position in, a number out | The plan |
+| Army worth | One variant: the troops of every captain and seat at the horizon, the number the arena writes (revised, r2) | Other variants |
+
+**Proof**
+
+| Concept | Owns | Never knows |
+|---|---|---|
+| Start | The saved beginning of a real game | The simulator's internals |
+| Trial | One plan played in both worlds, with the gap between them | Breeding |
+| Fit | The numbers of the fitted odds, from logged fights | The map |
+
+## 3. Invariants
+
+- **I1. A month repeats.** The same Start, plan and seed give the same final Position, bit for bit. Owner: Rulebook. Upheld by Odds, which draws only from the seed it is handed.
+- **I2. The Atlas never changes during a month.** Every change lives in the Position. Owner: Atlas. This is what makes a Position cheap to copy.
+- **I3. A player acts only on what it has seen.** An order to an unseen place is skipped. Owner: Plan.
+- **I4. Nothing is gained twice.** A spent place gives nothing until its renewal says so. Owner: Visit.
+- **I5. One Rulebook.** The planner in the game and the offline tools link the same library. Owner: the build.
+- **I6. The simulated month stays near the real one.** Owner: Trial. Section 5b sets the band.
+- **I7. The Purse never goes below zero.** Owner: Works.
+- **I8. The core stays game-free.** No part above includes a game header. Owner: the build.
+
+## 4. Forces and patterns
+
+**Forces.**
+
+- F1. A search plays thousands of months, so copying a Position and looking up a way must be cheap.
+- F2. Fight results are random, and their numbers will be refitted from real fights. Tests need a fixed result.
+- F3. What is worth aiming at will change, from army size to a value learned from games.
+- F4. The way plans are improved will change, and a turn in the game has a time limit.
+- F5. New kinds of place keep arriving, with mods and with each mechanism the simulator learns.
+- F6. A Start has two makers, the live game and a file.
+- F7. The existing planner must keep working until the new one wins in the arena.
+
+**Between parts.** One value, the Position, is handed along a fixed sequence each day: Campaign, Rulebook, Appraisal. The Atlas is a read-only reference every part consults (F1, I2).
+
+**Inside parts.**
+
+| Force | Pattern | Where |
+|---|---|---|
+| F1 | Flat arrays indexed by place number. The Position holds no pointer into the Atlas | Atlas, Position |
+| F2 | Role with variants, drawn from a seed passed in | Meeting |
+| F3 | Role with variants | Worth |
+| F4 | Role with variants, stopped by a budget of months played | Breeder |
+| F5 | Data, not code: a place carries a Gift and a Renewal, so a new kind is a new line in the Start | Gift, Renewal |
+| F6 | Plain value with a text form. No pattern | Start |
+| F7 | The plugin chooses the planner. The old one stays one choice among two | Assembly in the plugin |
+
+March, Visit, Works, Dawn and Growth have no variation. They are plain functions over a Position.
+
+**Claims.**
+
+- C1 holds, from F2.
+- C2 holds, from F1. The Lookout is how "edge of sight" becomes a place.
+- C3 holds as I4, with four renewals where the claim names two. Weekly refills and owned places are the other two.
+- C4 holds for orders, from F4. Evolving strategies is a later variant of the Breeder.
+- C5 holds as the Worth role, from F3. The first variant is army size. A value learned from games is a later variant.
+- C6, C8 hold as I5 and I8.
+- C7 is assumption A2.
+- C9 holds as I6.
+
+**SOLID check.**
+
+- Single responsibility: each Owns reads without "and", except Captain, whose growth is split out into Growth.
+- Open/closed: a new odds, worth or breeder adds one concept and one line where the plugin or the tool assembles the parts.
+- Liskov: each variant is a kind of its role only.
+- Interface segregation: Meeting takes two sides and a seed. Worth takes a Position. Breeder takes scored plans.
+- Dependency inversion: the Rulebook names Meeting, never a variant. The Campaign names Worth and Breeder, never a variant.
+
+**Open lookups.**
+
+- L1. Can the plugin read the whole map on day 1, past the fog? The offline Start waits on it.
+- L2. What does a step cost in the game, and how many points does a hero have per day? The Way's cost waits on it.
+- L3. What does the arena log per day and per fight? The Trial and the Fit wait on it.
+- L4. How fast is the existing seven-day projection? It sets the budget the new planner must stay inside.
+
+## 5. Mapping onto the existing system
+
+The existing system is Vanguard's core and plugin at `70195ab`, and VCMI 1.7.5.
+
+Revision log:
+
+- r1. Section 2, Seat. The game puts recruited troops in the town. A hero takes them by standing there. The Seat now owns the troops that wait inside.
+- r2. Section 2, Army worth. The arena writes the troops of every hero and every town, with no hero skill in the number (`lib/gameState/GameStatistics.cpp:89` and `:319`). Army worth now reads the same number.
+- r3. Section 4, L1 to L3 are resolved below. L4 became assumption A5.
+
+**Lookups resolved.**
+
+- L1. The client holds the whole game state. Fog is checked only in the callback's own getters (`lib/callback/CGameInfoCallback.cpp:498` and `:114`). The map's tiles and objects are public on the map (`lib/mapping/CMap.h:85` and `:92`). Whether the client's copy holds hidden land is A1. The first slice checks it.
+- L2. A step costs what the tile it leaves costs: 100 on dirt, grass, lava and cave, 125 on rough, 150 on sand and snow, 175 on swamp. A road under both tiles costs 75, 65 or 50. A diagonal step costs 1.41 times as much (`lib/pathfinder/CPathfinder.cpp:712` to `:732` and `:687`). A hero has 1,500 to 2,000 points a day from its slowest troop (`config/gameConfig.json:527`). A monster guards its own tile and the eight around it (`lib/mapping/CMap.cpp:361`). A hero sees 5 tiles (`config/gameConfig.json:536`).
+- L3. The arena writes one row per player per day: army, income, mines, towns, heroes, best hero level, explored share, fights won. It writes who won each fight. It writes no losses per fight, so the Fit needs a new log line.
+
+**Parts.**
+
+| Part | Verdict | Where |
+|---|---|---|
+| Atlas | New | `core/include/vanguard/sim/atlas.h` |
+| Position | New | `core/include/vanguard/sim/position.h` |
+| Rulebook | New | `core/include/vanguard/sim/rulebook.h` |
+| Odds | Reshape | `Forecast` in `core/include/vanguard/judgement.h` |
+| Campaign | New | `core/include/vanguard/sim/campaign.h` |
+| Appraisal | New | `core/include/vanguard/sim/worth.h` |
+| Proof | New | `core/include/vanguard/sim/start.h`, `core/tools/vanguard_sim.cpp`, `arena/trial.py` |
+
+**Mismatches.**
+
+- The existing projection copies a tile grid and every object list for each month it plays (`Sketch`, `core/src/foresight.cpp:21`). It cannot build or hire (`:39`, `:42`). The design is right: F1 needs a Position that copies in microseconds. The Sketch stays for the skill choice until S6 (F7).
+- The existing fight rule gives one fixed result for a strength pair (`core/src/judgement.cpp:15`). The design is right for the search: a fixed threshold makes a plan look safe at 1.5 and deadly at 1.49. Ratio odds keep its loss curve and draw the win. The old rule stays one variant of Meeting, for tests and for the old planner.
+- The game port gives the ground as open or blocked, with no step cost (`core/include/vanguard/types.h:68`). A Start needs the cost. The plugin builds a Start from the game directly, beside the port, not through it.
+- The port lists a town's buildings only when they can be built today (`plugin/VcmiGame.cpp:449`). A Start needs the whole tree, so the plugin's Start maker reads the tree from the town.
+
+**What the existing system has that the design lacks.**
+
+- Territories and gates (`core/include/vanguard/sight.h`). Waste for the simulator: a Way already carries the guards it crosses.
+- The Bestiary's lessons from lost fights. A concept the design has under another name: it is a Fit made during the game. S7 joins them.
+- Selling resources, upgrading troops, and taking over enemy towns' garrisons. Missed. Selling and upgrades enter as orders in S5. They are out of the first slices.
+
+**Claims.** The existing system follows C1 in part (a fixed result, no draw), C3 in part (piles and chests leave, per-hero marks are in the plugin), C8 (one core) and none of C2, C4, C5, C9. The design follows all nine.
+
+Code lives in the namespace `vanguard::sim`, because `Purse`, `Town` and `Hero` already name other things in the core.
+
+## 5b. What must not move
+
+| Receiver | Gets today | Enforced by | Before | Holds when |
+|---|---|---|---|---|
+| The player facing Vanguard | An opponent with 0.98 of a stock army at day 28 on map 1 and 0.88 on map 2 | Nothing | Measured, `runs/series-onescale` and `runs/map2-onescale` | No share falls by more than 0.2 in any slice before S6. S6 must raise both |
+| The person waiting on Vanguard's turn | A turn inside the game's 18 seconds | The Turn's budget | Not measured (A5) | The turn stays under 18 s with the search running |
+| The person who changes the core | 93 tests that run in seconds | The test run | 93 pass | All pass, and the run stays under 10 s |
+| The person who runs a series | Six matches in 10 to 12 minutes | Nothing | 10 to 12 min | Saving a start adds under a second a match |
+| The player's installed game | Untouched files | The arena mounts them read-only | No write | No write |
+| A stock seat in the same match | The same information as Vanguard | Nothing | Vanguard reads only what its seat sees | The saved start reads past the fog for offline use only. The planner in the game never does (I3, kept on purpose) |
+
+The band for I6: the simulated army and income at day 28 stay within 30% of the real ones, and the best hero's level within one.
+A series mean moves by 0.2 with nothing changed, so a tighter band could not be checked.
+
+## 6. Slices
+
+- **S1. A saved start.** Start, with the plugin as its first maker. Done when a real match leaves one start file per Vanguard seat, and the tool reads it and prints the same towns, heroes and mines as the game's first row.
+- **S2. A solo month.** Atlas, Position, Rulebook, Ratio odds, Default, Army worth. Done when the tool plays 28 days from the saved start in under 10 ms, and twice with one seed gives the same end.
+- **S3. The truth check.** Trial. Done when a table shows the simulated and the real month side by side, day by day, and the day 28 gaps are inside the band or each gap has a named cause.
+- **S4. Breeding.** Plan, Breeder, Evolution. Done when a bred plan beats the Default over eight seeds in the simulator, and the tool prints months per second.
+- **S5. The hero grows.** Growth, and the chest's choice as part of an order. Done when the simulated best hero is within one level of the real one, and breeding picks experience where it pays.
+- **S6. In the game.** The plugin as the second maker of a Start, and the choice of planner. Done when Vanguard follows the bred plan in the arena and the section 1 outcome is measured on both maps.
+- **S7. Fitted odds.** Fit, with a loss line in the plugin's log. Done when fitted odds shrink the Trial's gap.
+
+Every slice re-reads the rows of 5b that it can move. S1 to S5 move the tests and the series time. S6 and S7 move all six.
+
+## 7. Assumptions
+
+Ordered by the cost of being wrong.
+
+- **A1. The client's copy of the game holds the land the seat has not seen.** Decided: the plugin saves a full start with a fog mark per tile. Basis: fog is enforced in the getters, not in the data. If wrong: S1 needs a change in VCMI, which is a patch the user applies. S2 to S5 then run on starts that hold only the seen land.
+- **A2. One kingdom alone is close enough to a month among five rivals.** Decided: no rival in the simulator. Basis: none. If wrong: the Trial shows the simulated month running ahead late. The Rulebook then gains a rule that empties places over time.
+- **A3. A plan bred alone still helps when it is bred again each day from the real position.** Decided: S6 breeds every turn. Basis: rolling horizon evolution in the research on real-time strategy games. If wrong: S6 misses its outcome and the Breeder needs rivals (A2).
+- **A4. One strength number per army is enough for the odds.** Decided: an army is a number. Basis: fights won at a ratio of 0.70 cost about a fifth of the army (R9 in the adventure note). If wrong: the Fit shows a wide spread at one ratio, and the Meeting takes troop kinds.
+- **A5. Vanguard's turn takes far less than 18 seconds today.** Decided: the search gets a budget in months, set from a measurement in S6. Basis: none. If wrong: the budget shrinks.
+- **A6. Hops between places are close enough to walking tile by tile.** Decided: a captain moves along ways, and a long trip hops over lookouts. Basis: none. If wrong: the Trial shows the simulated hero reaching more than the real one, and ways get a detour cost.
+- **A7. Army at day 28 is what the search should aim at first.** Decided: Army worth. Basis: the arena judges by it. If wrong: a bred plan trades the hero's growth for troops, and S5 brings the learned worth forward.
