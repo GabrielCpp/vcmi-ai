@@ -317,8 +317,16 @@ std::unique_ptr<VcmiGame::Look> VcmiGame::read() const
 	return out;
 }
 
+bool VcmiGame::allied(PlayerColor owner) const
+{
+	return owner.isValidPlayer() && owner != player && cb.getPlayerRelations(player, owner) == PlayerRelations::ALLIES;
+}
+
 std::optional<vanguard::Prize> VcmiGame::prizeOf(const CGObjectInstance * object) const
 {
+	if(allied(object->getOwner()))
+		return std::nullopt;
+
 	vanguard::Prize prize;
 	prize.id = object->id.getNum();
 	prize.tile = tileOf(object->visitablePos());
@@ -425,12 +433,10 @@ std::optional<vanguard::Dwelling> VcmiGame::dwellingOf(const CGObjectInstance * 
 	const PlayerColor owner = dwelling->getOwner();
 	if(owner == player)
 		out.owner = vanguard::Owner::Us;
+	else if(allied(owner))
+		return std::nullopt;
 	else if(owner.isValidPlayer())
-	{
-		if(cb.getPlayerRelations(player, owner) == PlayerRelations::ALLIES)
-			return std::nullopt;
 		out.owner = vanguard::Owner::Other;
-	}
 	if(owner != player)
 		out.ownGuard = foes.strength(*dwelling);
 	out.recruits = offersOf(*dwelling);

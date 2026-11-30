@@ -66,6 +66,7 @@ private:
 	Busy busy;
 	Foes foes;
 	std::optional<Attack> attack;
+	BattleSide fighting{};
 	std::set<ObjectInstanceID> visited;
 	std::mutex visitedMx;
 	bool started = false;

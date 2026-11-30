@@ -402,6 +402,19 @@ void VanguardAI::heroExchangeStarted(ObjectInstanceID hero1, ObjectInstanceID he
 	answerLater("heroExchangeStarted", queryID, 0);
 }
 
+namespace
+{
+
+int64_t fallenIn(const std::map<CreatureID, si32> & casualties)
+{
+	int64_t total = 0;
+	for(const auto & [creature, count] : casualties)
+		total += static_cast<int64_t>(creature.toCreature()->getAIValue()) * count;
+	return total;
+}
+
+}
+
 void VanguardAI::battleStart(const BattleID & battleID, const CCreatureSet * army1, const CCreatureSet * army2, int3 tile, const CGHeroInstance * hero1, const CGHeroInstance * hero2, BattleSide side, bool replayAllowed)
 {
 	busy.battleOngoing();
@@ -409,6 +422,7 @@ void VanguardAI::battleStart(const BattleID & battleID, const CCreatureSet * arm
 		playerID.toString(), tile.x, tile.y, tile.z,
 		army1->getArmyStrength(), hero1 ? hero1->getTotalStrength() : 0, army2->getArmyStrength(), static_cast<int>(side));
 	attack.reset();
+	fighting = side;
 	if(side == BattleSide::ATTACKER && hero1 && !hero2)
 		attack = Attack{strengthOf(*hero1), Foes::troops(*army2)};
 	CAdventureAI::battleStart(battleID, army1, army2, tile, hero1, hero2, side, replayAllowed);
@@ -418,6 +432,9 @@ void VanguardAI::battleEnd(const BattleID & battleID, const BattleResult * br, Q
 {
 	busy.battleEnding();
 	logAi->info("Vanguard %s battle over: side %d won", playerID.toString(), static_cast<int>(br->winner));
+	const BattleSide facing = fighting == BattleSide::ATTACKER ? BattleSide::DEFENDER : BattleSide::ATTACKER;
+	logAi->info("Vanguard %s battle cost: ours %d, theirs %d", playerID.toString(),
+		static_cast<int>(fallenIn(br->casualties.at(fighting))), static_cast<int>(fallenIn(br->casualties.at(facing))));
 	if(attack && br->winner == BattleSide::DEFENDER)
 	{
 		const double factor = foes.defeat(attack->ours, attack->theirs);

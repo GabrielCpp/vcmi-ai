@@ -416,15 +416,20 @@ sim::Start survey(CCallback & cb, PlayerColor player, const Foes & foes, bool pa
 	start.rules.hireCost[vanguard::Res::Gold] = GameConstants::HERO_GOLD_COST;
 	start.rules.heroCap = cb.getSettings().getInteger(EGameSettings::HEROES_PER_PLAYER_ON_MAP_CAP);
 	start.rules.hireGain = HeroGain;
+	start.rules.guardGrowth = static_cast<int>(cb.getSettings().getInteger(EGameSettings::CREATURES_WEEKLY_GROWTH_PERCENT));
 	if(!towns.empty())
 	{
-		const auto offered = cb.getAvailableHeroes(towns.front());
-		if(!offered.empty())
+		for(const CGHeroInstance * hire : cb.getAvailableHeroes(towns.front()))
 		{
-			const CGHeroInstance & hire = *offered.front();
-			start.rules.hireArmy = static_cast<int64_t>(hire.getArmyStrength());
-			start.rules.hireMight = mightPerArmy(hire);
-			start.rules.hireDaily = hire.movementPointsLimit(true);
+			const int64_t army = static_cast<int64_t>(hire->getArmyStrength());
+			start.rules.tavern.push_back(army);
+			if(army <= start.rules.hireArmy)
+				continue;
+			start.rules.hireArmy = army;
+			if(!hire->Slots().empty())
+				start.rules.hireToken = hire->Slots().begin()->second->getType()->getAIValue();
+			start.rules.hireMight = mightPerArmy(*hire);
+			start.rules.hireDaily = hire->movementPointsLimit(true);
 		}
 	}
 
@@ -465,6 +470,8 @@ sim::Start survey(CCallback & cb, PlayerColor player, const Foes & foes, bool pa
 		if(!object || !object->isVisitable() || object->ID == Obj::HERO)
 			continue;
 		if(object->ID == Obj::TOWN && object->getOwner() == player)
+			continue;
+		if(game.allied(object->getOwner()))
 			continue;
 
 		const int3 at = object->visitablePos();

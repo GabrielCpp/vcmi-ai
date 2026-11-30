@@ -43,6 +43,7 @@ public:
 	std::optional<double> daysTo(vanguard::ObjectId hero, vanguard::Tile to) const override;
 	std::optional<vanguard::Prize> prizeOf(const CGObjectInstance * object) const;
 	std::optional<vanguard::Dwelling> dwellingOf(const CGObjectInstance * object) const;
+	bool allied(PlayerColor owner) const;
 
 	vanguard::MoveResult moveToward(vanguard::ObjectId hero, vanguard::Tile to) override;
 	bool build(vanguard::ObjectId town, int building) override;
