@@ -20,6 +20,15 @@ const std::vector<std::string> GuardedHoard = {
 	"##########",
 };
 
+const std::vector<std::string> Scattered = {
+	"############",
+	"#Mg...g....#",
+	"#..gg.H....#",
+	"#g..M......#",
+	"#........M.#",
+	"############",
+};
+
 const std::vector<std::string> EmptyRoom = {
 	"#####",
 	"#H..#",
@@ -95,8 +104,8 @@ TEST(Foresight, HeroWithAFreeRoadAheadTakesPace)
 	const ObjectId hero = game.heroes().front().id;
 	Foresight planner = foresight(3);
 
-	EXPECT_EQ(planner.choose(game, hero, {might(1.5), pace(1.5)}), 1u);
-	EXPECT_EQ(planner.choose(game, hero, {pace(1.5), might(1.5)}), 0u);
+	EXPECT_EQ(planner.choose(game, hero, {might(1.5), pace(1.5)}).pick, 1u);
+	EXPECT_EQ(planner.choose(game, hero, {pace(1.5), might(1.5)}).pick, 0u);
 }
 
 TEST(Foresight, HeroJustShortOfARichGuardTakesMight)
@@ -105,7 +114,7 @@ TEST(Foresight, HeroJustShortOfARichGuardTakesMight)
 	const ObjectId hero = game.heroes().front().id;
 	Foresight planner = foresight(3);
 
-	EXPECT_EQ(planner.choose(game, hero, {pace(1.1), might(1.1)}), 1u);
+	EXPECT_EQ(planner.choose(game, hero, {pace(1.1), might(1.1)}).pick, 1u);
 	EXPECT_GT(planner.worth(game, hero, might(1.1)), 3 * 1500.0);
 	EXPECT_DOUBLE_EQ(planner.worth(game, hero, pace(1.1)), 1400 * GoldPerStrength);
 }
@@ -138,8 +147,8 @@ TEST(Foresight, EqualOffersKeepTheFirst)
 	const ObjectId hero = game.heroes().front().id;
 	Foresight planner = foresight(3);
 
-	EXPECT_EQ(planner.choose(game, hero, {Boon{}, Boon{}}), 0u);
-	EXPECT_EQ(planner.choose(game, hero, {Boon{}, pace(1.5)}), 1u);
+	EXPECT_EQ(planner.choose(game, hero, {Boon{}, Boon{}}).pick, 0u);
+	EXPECT_EQ(planner.choose(game, hero, {Boon{}, pace(1.5)}).pick, 1u);
 }
 
 TEST(Foresight, FasterHeroLiftsMoreFog)
@@ -166,4 +175,42 @@ TEST(Foresight, MineTakenInProjectionPaysToTheHorizon)
 	Yield yield;
 
 	EXPECT_DOUBLE_EQ(planner.worth(game, hero, Boon{}), 250.0 * 3 + 250.0 * (yield.horizonDays - 3) + 1000 * GoldPerStrength);
+}
+
+TEST(Foresight, BoonIsNeverWorthLessThanNone)
+{
+	ScriptedGame game(Scattered, allSeen(3, 1000));
+	const ObjectId hero = game.heroes().front().id;
+	Foresight planner = foresight(3);
+	const Boon quicker = pace(1.0 + 1.0 / 3);
+
+	ASSERT_LT(planner.worth(game, hero, quicker), planner.worth(game, hero, Boon{}));
+
+	const Choice choice = planner.choose(game, hero, {Boon{}, quicker});
+
+	EXPECT_DOUBLE_EQ(choice.worth[1], choice.worth[0]);
+	EXPECT_EQ(choice.pick, 1u);
+}
+
+TEST(Foresight, DailyGoldStillCountsWhenTheProjectionFallsShort)
+{
+	ScriptedGame game(Scattered, allSeen(3, 1000));
+	const ObjectId hero = game.heroes().front().id;
+	Foresight planner = foresight(3);
+	Boon quickAndPaid = pace(1.0 + 1.0 / 3);
+	quickAndPaid.dailyGold = 100;
+
+	const Choice choice = planner.choose(game, hero, {Boon{}, quickAndPaid});
+
+	EXPECT_GE(choice.worth[1], choice.worth[0] + 3 * 100.0);
+}
+
+TEST(Foresight, OnATieTheLargerBoonWins)
+{
+	ScriptedGame game(EmptyRoom, allSeen(8, 1000));
+	const ObjectId hero = game.heroes().front().id;
+	Foresight planner = foresight(3);
+
+	EXPECT_EQ(planner.choose(game, hero, {Boon{}, pace(1.5)}).pick, 1u);
+	EXPECT_EQ(planner.choose(game, hero, {pace(1.5), Boon{}}).pick, 0u);
 }

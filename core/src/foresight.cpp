@@ -13,6 +13,11 @@ namespace
 
 constexpr int SightRadius = 5;
 
+bool atLeast(const Boon & a, const Boon & b)
+{
+	return a.pace >= b.pace && a.might >= b.might && a.dailyGold >= b.dailyGold;
+}
+
 class Sketch : public Game
 {
 public:
@@ -474,20 +479,23 @@ double Foresight::worth(const View & now, ObjectId hero, const Boon & boon)
 	return total;
 }
 
-size_t Foresight::choose(const View & now, ObjectId hero, const std::vector<Boon> & offers)
+Choice Foresight::choose(const View & now, ObjectId hero, const std::vector<Boon> & offers)
 {
-	size_t best = 0;
-	double bestWorth = 0.0;
-	for(size_t i = 0; i < offers.size(); ++i)
+	Choice choice;
+	const Boon none;
+	const double plain = worth(now, hero, none);
+	for(const Boon & offer : offers)
 	{
-		const double offered = worth(now, hero, offers[i]);
-		if(i == 0 || offered > bestWorth)
-		{
-			best = i;
-			bestWorth = offered;
-		}
+		double value = offer == none ? plain : worth(now, hero, offer);
+		if(atLeast(offer, none))
+			value = std::max(value, plain + static_cast<double>(offer.dailyGold) * days);
+		choice.worth.push_back(value);
+		const Boon & kept = offers[choice.pick];
+		const double best = choice.worth[choice.pick];
+		if(value > best || (value == best && atLeast(offer, kept) && !(offer == kept)))
+			choice.pick = choice.worth.size() - 1;
 	}
-	return best;
+	return choice;
 }
 
 Foresight makeForesight()
