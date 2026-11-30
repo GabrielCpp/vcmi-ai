@@ -103,6 +103,7 @@ referee keeps score. Two different code bases could fit that.
 |---|---|---|
 | Forecast | The outcome of one army meeting another: who wins, at what loss | Why the fight is wanted |
 | Muster | The army the kingdom can put on one hero by a given day | Where that hero goes |
+| Bestiary | What one kind of creature is worth in a hostile army, with what each lost attack taught (added, R22) | Which fight is wanted |
 | Yield | What a prize, a building or an opened gate pays, in gold a day | Who collects it |
 | Purse | The gold and resources free to spend, after what is promised | What they buy |
 
@@ -160,7 +161,9 @@ R19).
 | No hero starts a fight the forecast says it loses. | Ranking |
 | The same gold is never promised twice. | Purse |
 | A kingdom under its hero cap hires before it buys anything else (added, R7, revised, R11). | Outlay |
-| Troops are paid for only when a hero stands in the town to take them (added, R6). | Outlay |
+| Gold that no hire, no building and no awaited income building claims buys the troops on offer the same day (added, R6, revised, R22). | Outlay |
+| An upgraded creature is never read as weaker than the creature it upgrades from (added, R22). | Bestiary |
+| A hostile army that beat our attack is read from then on as worth at least what we brought (added, R22). | Bestiary |
 | The same game state and seed give the same decisions. | Ranking |
 | A sketch never sends a command to the real game (added, R19). | Sketch |
 | A projection plays by the live kingdom's way of deciding and its prices, so no offer has a rule of its own (added, R19). | Projection |
@@ -229,10 +232,11 @@ Rules the plain functions follow (added, R4 to R9):
 - Yield prices a prize we own at nothing. It prices unseen land at a floor per tile. An
   aim to explore pays one tile of walking for each tile it reveals. The loot lying beside
   a guard counts toward beating that guard (R5).
-- Outlay spends each day's gold on buildings and heroes only. It buys troops at the moment
-  a hero arrives to fetch them. Gold spent on troops that stay in town buys nothing, from
-  F5 (R6). Before it pays for a dwelling it sets aside the price of the troops on offer in
-  every town, so the gold is there at pickup (R12).
+- Outlay spends each day's gold on heroes and buildings first. A hero that arrives in a
+  town buys the troops and the upgrades it can carry (R6, R22). Before Outlay pays for a
+  dwelling it sets aside the price of the troops on offer in every town (R12). What is
+  left after the hire price and the builds buys the troops on offer into the town the
+  same day, where the next gathering hero takes them (R22).
 - An aim to gather is worth the strength gained, plus what lies behind every gate the hero
   loses to alone and beats with the muster. One hero gathers at each town: the strongest
   hero within two days of it, or the kingdom's strongest when none is that near, from F5
@@ -246,8 +250,10 @@ Rules the plain functions follow (added, R4 to R9):
 - Forecast's first variant asks for one and a half times the enemy's strength. It reads
   the loss from Lanchester's square law: the share lost is one less the root of one less
   the squared ratio of strengths (R9).
-- Sight reads an enemy stack's strength as its count times the larger of the game's two
-  creature values, the one the AI is given and the one battles use (R10).
+- Sight reads an enemy stack's strength from the Bestiary: its count times the value the
+  game gives the AI for that creature, the same value our own armies are read at,
+  floored by the creature it upgrades from and raised by each attack lost to it (R10,
+  revised, R22).
 
 Claims:
 
@@ -385,6 +391,44 @@ Revision log:
   swing of the projection decides. One match of the first series stopped on day 9 with
   an arithmetic fault inside a stock seat's turn. A replay of that seat under the
   debugger and the six matches after it ran clean. It is unexplained, one match in 78.
+- R22. Section 2 Bestiary, section 3, Sight's reading in section 4, and 5b. The late
+  stall. Three causes were found and each fix met its own check. First, gold sat idle:
+  about 15,000 a seat at day 28. Outlay now buys upgrades, and it buys the troops on
+  offer every day with the gold no hire, no building and no awaited income building
+  claims. Those claims come first, so the purchase cannot starve the hires as it did in
+  R6. Idle gold at day 28 fell to between 1,400 and 2,850 on the first map. On the
+  second about 10,000 stays unspent, a little under a stock seat's. Second, hostile creatures
+  from mods were misread. Over three series all 25 lost attacks were against mod
+  creatures, and none of 160 fights against creatures of the base game was lost. Seven
+  creatures of one mod carry a value below the creature they upgrade from, one of them
+  292 where its base has 1,068. Bestiary floors an upgrade at its base and raises a
+  kind that beat our attack to what we brought. The floor raises eight creatures. The
+  lesson fired six times in play. Third, Sight had read every hostile stack at the
+  larger of the game's two values since R10, while our own armies are read at the
+  value the AI is given. That reads thirteen creatures of the base game 8% to 43% too
+  strong, among them pikemen, skeletons, dwarves, zombies and ogres, which guard much
+  of the early map. R10 took the larger value for one mod creature with a broken value.
+  The floor now covers that creature, so both sides are read on one scale. With one
+  scale the kingdom took 112 attacks where it took 88, and lost none of 98 against
+  creatures of the base game over two maps.
+  Army share at days 14, 24 and 28, first map: 1.06, 1.12, 0.93 before (R21). 1.07,
+  0.94, 0.74 with upgrades. 1.11, 1.03, 0.80 with the daily purchase. 0.84, 0.78, 0.71
+  with the Bestiary on the larger value. 0.99, 1.29, 0.98 on one scale. Second map:
+  0.79, 0.71, 0.59 before, 0.68, 0.94, 0.58 on the larger value, 1.13, 0.87, 0.88 on
+  one scale. The mean of a series moves by about 0.2 with nothing changed, and the
+  stock median itself by about a tenth, so the fifth row of 5b now allows 0.2. The gain
+  from one scale is 0.27 and 0.30 at day 28 on the two maps. It is the first reading
+  near 0.9 on the second map.
+  What the stall still is: at day 28 the kingdom has spent as much gold on troops as a
+  stock seat and holds less army for it, 1.11 to 1.22 of army per gold against 1.24 to
+  1.28. Its best hero is level 3 where a stock seat's is level 5 or 6, after as many
+  fights. It spreads its fights over four to seven heroes. At a chest it takes the gold,
+  never the experience. On the second map it holds 2 dwellings against 8, and it lost
+  eight defences to enemy heroes in two seats. Still lost on first contact: five
+  attacks in 191 against mod creatures with abilities their value does not show, at
+  strength ratios of 1.6 to 2.1. Next slices from these: Forecast plays the fight from
+  unit traits, Ranking prices the troops a won fight costs and Muster gathers the army
+  on one hero, and Threat (S6) answers a raid.
 
 Lookups resolved:
 
@@ -421,6 +465,7 @@ Concepts:
 | Threat | New | Later slice |
 | Forecast | Exists as a formula | The stock AI compares hero strength times army strength with the guard's strength. It is the first variant |
 | Muster, Yield, Purse | New | |
+| Bestiary | New | `core/bestiary`. The plugin fills it once from the game's creature list and keeps it for the match (`plugin/Foes`). The kingdom is rebuilt every turn, so what a lost attack taught lives beside it, not in it |
 | Aim, Ranking, Posting, Outlay | New | |
 | Errand, Order, Answer, Turn | New | The stock AI's query pattern is the domain fact behind R2 |
 | Match | Reshape | VCMI's test-map start plus the patch |
@@ -452,7 +497,7 @@ Claims against the existing system: the stock AI follows claims 1 to 6. The desi
 | The person waiting on a turn | A stock turn takes 1 to 18 seconds | The Turn's budget | 1 to 18 s | Our turn stays under 18 s |
 | The machine's other work | Cores and memory | Nothing | Slice 0 measures a match's time and memory | One match at a time, under 4 GB |
 
-| The kingdom's standing against the stock seats | Army share 0.99, 1.03 and 0.76 at days 14, 24 and 28 (R18) | Nothing | Measured, `runs/series-sell-surplus` | No share falls by more than 0.1, the noise of a series (added, R19) |
+| The kingdom's standing against the stock seats | Army share 0.99, 1.29 and 0.98 at days 14, 24 and 28 on the first map (R22) | Nothing | Measured, `runs/series-onescale` | No share falls by more than 0.2, the spread of a series mean (added, R19, revised, R22) |
 
 The second row is kept on purpose: the patch reads only its own options. Foresight spends
 from the third row. Each projection is timed, and the time is written to the log beside the

@@ -16,6 +16,7 @@ struct CPathsInfo;
 VCMI_LIB_NAMESPACE_END
 
 class Busy;
+class Foes;
 
 std::vector<vanguard::Recruit> purchasesAt(const CGDwelling & dwelling, const ResourceSet & gold);
 
@@ -24,7 +25,7 @@ class VcmiGame : public vanguard::Game
 public:
 	using Visited = std::function<bool(ObjectInstanceID)>;
 
-	VcmiGame(CCallback & cb, PlayerColor player, Busy & busy, Visited visited);
+	VcmiGame(CCallback & cb, PlayerColor player, Busy & busy, const Foes & foes, Visited visited);
 	~VcmiGame() override;
 
 	vanguard::Tile mapSize() const override;
@@ -65,6 +66,7 @@ private:
 	CCallback & cb;
 	PlayerColor player;
 	Busy & busy;
+	const Foes & foes;
 	Visited visited;
 	mutable std::unique_ptr<Look> seen;
 };

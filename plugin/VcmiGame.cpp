@@ -2,6 +2,7 @@
 #include "VcmiGame.h"
 
 #include "Busy.h"
+#include "Foes.h"
 #include "Mechanics.h"
 
 #include "lib/CCreatureHandler.h"
@@ -51,18 +52,6 @@ vanguard::Resources resourcesOf(const ResourceSet & set)
 	for(int i = 0; i < vanguard::ResCount; ++i)
 		out.amount[i] = set[static_cast<size_t>(i)];
 	return out;
-}
-
-int64_t hostileStrength(const CCreatureSet & army)
-{
-	int64_t total = 0;
-	for(const auto & slot : army.Slots())
-	{
-		const CCreature * type = slot.second->getCreature();
-		if(type)
-			total += static_cast<int64_t>(std::max(type->getAIValue(), type->getFightValue())) * slot.second->getCount();
-	}
-	return total;
 }
 
 constexpr int MaxUpgradeSteps = 4;
@@ -213,10 +202,11 @@ struct VcmiGame::Look
 	}
 };
 
-VcmiGame::VcmiGame(CCallback & cb, PlayerColor player, Busy & busy, Visited visited)
+VcmiGame::VcmiGame(CCallback & cb, PlayerColor player, Busy & busy, const Foes & foes, Visited visited)
 	: cb(cb)
 	, player(player)
 	, busy(busy)
+	, foes(foes)
 	, visited(std::move(visited))
 {
 }
@@ -255,7 +245,7 @@ std::unique_ptr<VcmiGame::Look> VcmiGame::read() const
 	for(const CGTownInstance * town : cb.getTownsInfo())
 		out->towns.push_back(townOf(town));
 
-	const auto addGuard = [&out](const CGObjectInstance * object)
+	const auto addGuard = [&out, this](const CGObjectInstance * object)
 	{
 		const auto * monster = dynamic_cast<const CGCreature *>(object);
 		if(!monster)
@@ -264,7 +254,7 @@ std::unique_ptr<VcmiGame::Look> VcmiGame::read() const
 		vanguard::Guard guard;
 		guard.id = monster->id.getNum();
 		guard.tile = tileOf(monster->visitablePos());
-		guard.strength = hostileStrength(*monster);
+		guard.strength = foes.strength(*monster);
 		out->guards.push_back(guard);
 		out->guardAt[monster->visitablePos()] = guard.id;
 	};
@@ -350,7 +340,7 @@ std::optional<vanguard::Prize> VcmiGame::prizeOf(const CGObjectInstance * object
 
 		prize.kind = vanguard::PrizeKind::Pile;
 		prize.once.amount[index] = pile->getAmount();
-		prize.ownGuard = hostileStrength(*pile);
+		prize.ownGuard = foes.strength(*pile);
 		return prize;
 	}
 
@@ -366,7 +356,7 @@ std::optional<vanguard::Prize> VcmiGame::prizeOf(const CGObjectInstance * object
 		const bool common = index == static_cast<int>(vanguard::Res::Wood) || index == static_cast<int>(vanguard::Res::Ore);
 		prize.kind = vanguard::PrizeKind::Mine;
 		prize.daily.amount[index] = index == static_cast<int>(vanguard::Res::Gold) ? 1000 : (common ? 2 : 1);
-		prize.ownGuard = hostileStrength(*mine);
+		prize.ownGuard = foes.strength(*mine);
 		return prize;
 	}
 
@@ -385,7 +375,7 @@ std::optional<vanguard::Prize> VcmiGame::prizeOf(const CGObjectInstance * object
 
 		prize.kind = vanguard::PrizeKind::Artifact;
 		prize.once[vanguard::Res::Gold] = item->getArtifactType().toArtifact()->getPrice();
-		prize.ownGuard = hostileStrength(*item);
+		prize.ownGuard = foes.strength(*item);
 		return prize;
 	}
 
@@ -397,7 +387,7 @@ std::optional<vanguard::Prize> VcmiGame::prizeOf(const CGObjectInstance * object
 
 		prize.kind = vanguard::PrizeKind::Town;
 		prize.daily[vanguard::Res::Gold] = TownDailyGold;
-		prize.ownGuard = hostileStrength(*town->getUpperArmy());
+		prize.ownGuard = foes.strength(*town->getUpperArmy());
 		if(town->getVisitingHero())
 			prize.ownGuard += static_cast<int64_t>(town->getVisitingHero()->getTotalStrength());
 		return prize;
@@ -442,7 +432,7 @@ std::optional<vanguard::Dwelling> VcmiGame::dwellingOf(const CGObjectInstance * 
 		out.owner = vanguard::Owner::Other;
 	}
 	if(owner != player)
-		out.ownGuard = hostileStrength(*dwelling);
+		out.ownGuard = foes.strength(*dwelling);
 	out.recruits = offersOf(*dwelling);
 	return out;
 }

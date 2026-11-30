@@ -3,6 +3,7 @@
 #include "lib/callback/CAdventureAI.h"
 
 #include "Busy.h"
+#include "Foes.h"
 
 VCMI_LIB_NAMESPACE_BEGIN
 class AsyncRunner;
@@ -55,7 +56,15 @@ private:
 
 	std::shared_ptr<CCallback> cb;
 	std::unique_ptr<AsyncRunner> tasks;
+	struct Attack
+	{
+		int64_t ours = 0;
+		std::vector<vanguard::Troop> theirs;
+	};
+
 	Busy busy;
+	Foes foes;
+	std::optional<Attack> attack;
 	std::set<ObjectInstanceID> visited;
 	std::mutex visitedMx;
 };

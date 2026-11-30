@@ -86,6 +86,7 @@ void VanguardAI::initGameInterface(std::shared_ptr<Environment> environment, std
 	cbc = callback;
 	playerID = *cb->getPlayerID();
 	cb->waitTillRealize = true;
+	foes.load();
 }
 
 void VanguardAI::yourTurn(QueryID queryID)
@@ -121,7 +122,7 @@ void VanguardAI::takeTurn()
 	const int day = cb->getDate(Date::DAY);
 	try
 	{
-		VcmiGame game(*cb, playerID, busy, seen());
+		VcmiGame game(*cb, playerID, busy, foes, seen());
 		vanguard::Kingdom kingdom = vanguard::makeKingdom();
 		const vanguard::TurnReport report = kingdom.takeTurn(game);
 
@@ -258,7 +259,7 @@ int VanguardAI::pickSkill(ObjectInstanceID heroId, const std::vector<SecondarySk
 	for(const SecondarySkill & skill : skills)
 		offers.push_back(boonOf(*hero, skill));
 
-	VcmiGame game(*cb, playerID, busy, seen());
+	VcmiGame game(*cb, playerID, busy, foes, seen());
 	vanguard::Foresight foresight = vanguard::makeForesight();
 	const vanguard::Choice choice = foresight.choose(game, heroId.getNum(), offers);
 	const auto spent = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
@@ -370,6 +371,9 @@ void VanguardAI::battleStart(const BattleID & battleID, const CCreatureSet * arm
 	logAi->info("Vanguard %s battle at %d,%d,%d: attacker army %d hero %d, defender army %d, we are side %d",
 		playerID.toString(), tile.x, tile.y, tile.z,
 		army1->getArmyStrength(), hero1 ? hero1->getTotalStrength() : 0, army2->getArmyStrength(), static_cast<int>(side));
+	attack.reset();
+	if(side == BattleSide::ATTACKER && hero1 && !hero2)
+		attack = Attack{strengthOf(*hero1), Foes::troops(*army2)};
 	CAdventureAI::battleStart(battleID, army1, army2, tile, hero1, hero2, side, replayAllowed);
 }
 
@@ -377,6 +381,13 @@ void VanguardAI::battleEnd(const BattleID & battleID, const BattleResult * br, Q
 {
 	busy.battleEnding();
 	logAi->info("Vanguard %s battle over: side %d won", playerID.toString(), static_cast<int>(br->winner));
+	if(attack && br->winner == BattleSide::DEFENDER)
+	{
+		const double factor = foes.defeat(attack->ours, attack->theirs);
+		logAi->info("Vanguard %s lost an attack it brought %d to: the victors now count %.2f times more",
+			playerID.toString(), static_cast<int>(attack->ours), factor);
+	}
+	attack.reset();
 	CAdventureAI::battleEnd(battleID, br, queryID);
 
 	if(queryID != QueryID::NONE && cb->getPlayerState(playerID)->isHuman())
