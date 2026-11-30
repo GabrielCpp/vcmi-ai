@@ -501,7 +501,7 @@ int breed(const Args & args)
 	Season fresh{rules, worth, season.first, season.lastDay, seedsFrom(seed + 1000, static_cast<int>(args.number("fresh", 16)))};
 
 	auto from = Clock::now();
-	Bred bred = breederNamed(args.text("breeder", "evolution"))->breed(season, Plan{}, months, seed);
+	Bred bred = breederNamed(args.text("breeder", "niches"))->breed(season, Plan{}, months, seed);
 	auto to = Clock::now();
 	double seconds = millis(from, to) / 1000.0;
 	std::printf("bred on %d seeds: default %.0f, bred %.0f, %d changes kept, %d kinds\n", seeds, season.score(Plan{}), bred.worth, bred.kept, bred.kinds);

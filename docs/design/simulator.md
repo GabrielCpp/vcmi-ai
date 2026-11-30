@@ -128,10 +128,12 @@ Two makers produce it: the live game, and a file saved from a live game.
 | Concept | Owns | Never knows |
 |---|---|---|
 | Order | One thing to do: go to a place, build, recruit, hire | Its cost |
-| Plan | The orders of a month, read leniently: an order that cannot be done is skipped | The Rulebook's rules |
+| Plan | The orders of a month, read leniently: an order that cannot be done is skipped. A build is a goal the seat reaches through the buildings it needs (revised, r5) | The Rulebook's rules |
 | Default | What a captain or seat does when its orders run out | The plan |
 | Breeder | The role: a better plan from scored plans | The Rulebook |
-| Evolution | One variant of the breeder: mutate and keep the best | Other variants |
+| Season | The start, the last day and the seeds a plan is scored on, as one mean worth (r5) | How a plan is changed |
+| Evolution | One variant of the breeder: change one plan and keep the better of the two | Other variants |
+| Niches | One variant of the breeder: keep the best plan of each kind and breed from all of them (r5) | Other variants |
 
 **Appraisal**
 
@@ -230,6 +232,15 @@ Revision log:
   - The Fit gave one number. Real won attacks cost 1.55 times the loss curve, on each map alone and on both together over 36 attacks. The real game lost 2 of 38 attacks, at ratios 0.68 and 0.28, so the sharpness stays at 8. A fitted variant of Meeting is dropped: the Fit sets two numbers of the Ratio odds.
   - With the toll, map 1 ends 21% over the real army at day 28, down from 35%. Income and hero level match. Map 1 is inside the band.
   - Map 2 ends 50% over, down from 52%. Income is 20% under and the level one under, both inside. The army gap has named causes. The replay cannot say which hero carries the troops, so its main hero met a guard of 5,720 with 1,371 where the real one had 9,092, and died. Eight real fights were then never met, and their losses were never charged. The replay does not sell resources, and the real seat sold four kinds to reach its income.
+- r5. Section 2, Plan, Season, Evolution and Niches. Findings from S4, on the two saved starts:
+  - A Season scores a plan as its mean worth over a set of seeds. A changed plan is scored on the same seeds as the plan it challenges, so the luck of the fights cancels. It is dropped after two seeds when it is behind.
+  - A build in a plan is a goal. A list of exact next buildings broke at every change, because one swap made the rest of the list impossible.
+  - New targets come from the places the plan's own month came to know. Half of the picks come from known places the month left untaken.
+  - Evolution with 4000 months ends at 2.2 times the Default's army on map 1 and 2.4 times on map 2, on 16 seeds the search never saw. It plays 120 to 430 months a second.
+  - Evolution depends on its dice. Five searches end between 66k and 102k on map 1 and between 99k and 133k on map 2. Four times the budget moves it by 1% to 6%. It stalls where one change no longer helps.
+  - Niches was added for that reason. A kind is the number of heroes alive at the end and the share of gold that went to troops, three bands each. A changed plan challenges the best plan of its own kind only, so a plan that is behind the overall best still survives as the best of its kind. One child in four crosses two kinds.
+  - With 4000 months the two score the same within the spread of the dice. With 16000 months Niches ends at 108k to 119k on map 1 where Evolution ends at 92k to 108k. On map 2 both end near 125k. Niches is the tool's default.
+  - Open doubt. The bred army is 1.7 to 2.5 times the real Vanguard's, and the simulator runs 21% and 50% over the real month. S6 measures how much of the gain is real.
   - A6 holds with the sign reversed. The simulated hero reaches a target one to three days late more often than early.
 
 **Lookups resolved.**
@@ -286,7 +297,7 @@ A series mean moves by 0.2 with nothing changed, so a tighter band could not be 
 - **S1. A saved start.** Start, with the plugin as its first maker. Done when a real match leaves one start file per Vanguard seat, and the tool reads it and prints the same towns, heroes and mines as the game's first row.
 - **S2. A solo month.** Atlas, Position, Rulebook, Ratio odds, Default, Army worth. Done when the tool plays 28 days from the saved start in under 10 ms, and twice with one seed gives the same end.
 - **S3. The truth check.** Trial. Done when a table shows the simulated and the real month side by side, day by day, and the day 28 gaps are inside the band or each gap has a named cause.
-- **S4. Breeding.** Plan, Breeder, Evolution. Done when a bred plan beats the Default over eight seeds in the simulator, and the tool prints months per second.
+- **S4. Breeding.** Plan, Season, Breeder, Evolution, Niches. Done when a bred plan beats the Default over eight seeds in the simulator, and the tool prints months per second.
 - **S5. The hero grows.** Growth, and the chest's choice as part of an order. Done when the simulated best hero is within one level of the real one, and breeding picks experience where it pays.
 - **S6. In the game.** The plugin as the second maker of a Start, and the choice of planner. Done when Vanguard follows the bred plan in the arena and the section 1 outcome is measured on both maps.
 - **S7. Fitted odds.** Fit, with a loss line in the plugin's log. Done when fitted odds shrink the Trial's gap.
