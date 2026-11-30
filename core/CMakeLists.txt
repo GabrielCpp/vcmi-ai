@@ -20,6 +20,7 @@ add_library(vanguard_core STATIC
 	src/sim/position.cpp
 	src/sim/rulebook.cpp
 	src/sim/campaign.cpp
+	src/sim/breeder.cpp
 	src/sim/worth.cpp
 	src/sim/trial.cpp
 )
@@ -44,6 +45,7 @@ if(VANGUARD_TOP_LEVEL)
 		tests/sim/test_atlas.cpp
 		tests/sim/test_rulebook.cpp
 		tests/sim/test_campaign.cpp
+		tests/sim/test_breeder.cpp
 		tests/sim/test_trial.cpp
 	)
 	target_link_libraries(vanguard_core_tests PRIVATE vanguard_core gtest gtest_main)

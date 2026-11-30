@@ -11,6 +11,8 @@ struct Target
 {
 	Node node = NoNode;
 	bool learn = false;
+
+	friend bool operator==(const Target &, const Target &) = default;
 };
 
 struct Habits
@@ -22,6 +24,8 @@ struct Habits
 	int64_t reserve = 0;
 	int heroes = 2;
 	bool learn = false;
+
+	friend bool operator==(const Habits &, const Habits &) = default;
 };
 
 struct Plan
@@ -29,6 +33,8 @@ struct Plan
 	std::vector<std::vector<int>> builds;
 	std::vector<std::vector<Target>> targets;
 	Habits habits;
+
+	friend bool operator==(const Plan &, const Plan &) = default;
 };
 
 struct DayRow

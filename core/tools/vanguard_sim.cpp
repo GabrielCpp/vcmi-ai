@@ -1,4 +1,5 @@
 #include "vanguard/sim/atlas.h"
+#include "vanguard/sim/breeder.h"
 #include "vanguard/sim/campaign.h"
 #include "vanguard/sim/start.h"
 #include "vanguard/sim/worth.h"
@@ -13,8 +14,10 @@
 #include <iostream>
 #include <cmath>
 #include <map>
+#include <memory>
 #include <random>
 #include <set>
+#include <stdexcept>
 #include <string>
 
 using vanguard::Owner;
@@ -385,13 +388,33 @@ int describe(const Args & args)
 	return 0;
 }
 
+void table(const std::vector<DayRow> & log)
+{
+	std::printf("day   army income   gold lvl heroes taken known won lost  troops  builds   found  fallen\n");
+	for(const DayRow & row : log)
+		std::printf("%3d %7lld %6lld %6lld %3d %6d %5d %5d %3d %4d %7lld %7lld %7lld %7lld\n", row.day, static_cast<long long>(row.army), static_cast<long long>(row.income), static_cast<long long>(row.gold), row.level, row.heroes, row.taken, row.known, row.won, row.lost, static_cast<long long>(row.tally.troopGold), static_cast<long long>(row.tally.buildGold), static_cast<long long>(row.tally.foundGold), static_cast<long long>(row.tally.fallen));
+}
+
+struct Setup
+{
+	Start start;
+	int lastDay;
+	uint64_t seed;
+
+	explicit Setup(const Args & args)
+		: start(load(args.words.at(0)))
+		, lastDay(start.day + static_cast<int>(args.number("days", 28)) - 1)
+		, seed(static_cast<uint64_t>(args.number("seed", 1)))
+	{
+	}
+};
+
 int play(const Args & args)
 {
-	if(args.words.empty())
-		return 2;
-	Start start = load(args.words[0]);
-	int days = static_cast<int>(args.number("days", 28));
-	uint64_t seed = static_cast<uint64_t>(args.number("seed", 1));
+	Setup setup(args);
+	const Start & start = setup.start;
+	uint64_t seed = setup.seed;
+	int lastDay = setup.lastDay;
 	int seeds = static_cast<int>(args.number("seeds", 1));
 	auto atlasFrom = Clock::now();
 	Atlas atlas(start);
@@ -400,7 +423,6 @@ int play(const Args & args)
 	Rulebook rules(atlas, odds);
 	ArmyWorth worth;
 	Plan plan;
-	int lastDay = start.day + days - 1;
 
 	std::printf("atlas %.1f ms, %d nodes\n", millis(atlasFrom, atlasTo), atlas.size());
 	double total = 0.0;
@@ -416,15 +438,83 @@ int play(const Args & args)
 		double value = worth.of(end);
 		total += value;
 		if(daily)
-		{
-			std::printf("day   army income   gold lvl heroes taken known won lost\n");
-			for(const DayRow & row : log)
-				std::printf("%3d %7lld %6lld %6lld %3d %6d %5d %5d %3d %4d\n", row.day, static_cast<long long>(row.army), static_cast<long long>(row.income), static_cast<long long>(row.gold), row.level, row.heroes, row.taken, row.known, row.won, row.lost);
-		}
+			table(log);
 		std::printf("seed %llu worth %.0f\n", static_cast<unsigned long long>(seed + i), value);
 	}
 	std::printf("mean worth %.1f\n", total / seeds);
 	std::printf("%.3f ms per month\n", elapsed / seeds);
+	return 0;
+}
+
+std::vector<uint64_t> seedsFrom(uint64_t from, int count)
+{
+	std::vector<uint64_t> seeds;
+	for(int i = 0; i < count; ++i)
+		seeds.push_back(from + static_cast<uint64_t>(i));
+	return seeds;
+}
+
+void show(const Atlas & atlas, const Plan & plan)
+{
+	const Habits & habits = plan.habits;
+	std::printf("habits: caution %.3f explore %.1f armyGold %.2f experienceGold %.2f reserve %lld heroes %d learn %d\n", habits.caution, habits.explore, habits.armyGold, habits.experienceGold, static_cast<long long>(habits.reserve), habits.heroes, habits.learn ? 1 : 0);
+	for(size_t seat = 0; seat < plan.builds.size(); ++seat)
+	{
+		std::printf("seat %zu builds:", seat);
+		for(int index : plan.builds[seat])
+			std::printf(" %s", atlas.start().towns[seat].buildings[index].name.c_str());
+		std::printf("\n");
+	}
+	for(size_t captain = 0; captain < plan.targets.size(); ++captain)
+	{
+		std::printf("captain %zu targets:", captain);
+		for(const Target & target : plan.targets[captain])
+		{
+			const NodeInfo & info = atlas.node(target.node);
+			const PlaceSpec * place = atlas.place(target.node);
+			std::printf(" %s@%d,%d,%d%s", place ? place->kind.c_str() : info.kind == NodeKind::Seat ? "seat" : "lookout", info.tile.x, info.tile.y, info.tile.z, target.learn ? "+learn" : "");
+		}
+		std::printf("\n");
+	}
+}
+
+std::unique_ptr<Breeder> breederNamed(const std::string & name)
+{
+	if(name == "evolution")
+		return std::make_unique<Evolution>();
+	if(name == "niches")
+		return std::make_unique<Niches>();
+	throw std::runtime_error("unknown breeder " + name);
+}
+
+int breed(const Args & args)
+{
+	Setup setup(args);
+	uint64_t seed = setup.seed;
+	int months = static_cast<int>(args.number("months", 4000));
+	int seeds = static_cast<int>(args.number("seeds", 8));
+	Atlas atlas(setup.start);
+	RatioOdds odds;
+	Rulebook rules(atlas, odds);
+	ArmyWorth worth;
+	Season season{rules, worth, first(atlas, seed), setup.lastDay, seedsFrom(seed, seeds)};
+	Season fresh{rules, worth, season.first, season.lastDay, seedsFrom(seed + 1000, static_cast<int>(args.number("fresh", 16)))};
+
+	auto from = Clock::now();
+	Bred bred = breederNamed(args.text("breeder", "evolution"))->breed(season, Plan{}, months, seed);
+	auto to = Clock::now();
+	double seconds = millis(from, to) / 1000.0;
+	std::printf("bred on %d seeds: default %.0f, bred %.0f, %d changes kept, %d kinds\n", seeds, season.score(Plan{}), bred.worth, bred.kept, bred.kinds);
+	std::printf("fresh %zu seeds: default %.0f, bred %.0f\n", fresh.seeds.size(), fresh.score(Plan{}), fresh.score(bred.plan));
+	std::printf("%d months in %.1f s, %.0f months per second\n", bred.months, seconds, bred.months / std::max(0.001, seconds));
+	show(atlas, bred.plan);
+	if(args.has("daily"))
+	{
+		std::vector<DayRow> log;
+		Position position = season.first;
+		vanguard::sim::play(rules, std::move(position), bred.plan, season.lastDay, &log);
+		table(log);
+	}
 	return 0;
 }
 
@@ -434,7 +524,7 @@ int main(int argc, char ** argv)
 {
 	if(argc < 2)
 	{
-		std::fprintf(stderr, "usage: vanguard_sim sample|describe|play|replay ...\n");
+		std::fprintf(stderr, "usage: vanguard_sim sample|describe|play|replay|breed ...\n");
 		return 2;
 	}
 	std::string command = argv[1];
@@ -449,6 +539,8 @@ int main(int argc, char ** argv)
 			return play(args);
 		if(command == "replay")
 			return replayCommand(args);
+		if(command == "breed")
+			return breed(args);
 	}
 	catch(const std::exception & error)
 	{

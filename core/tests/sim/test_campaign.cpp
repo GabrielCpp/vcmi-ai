@@ -227,6 +227,33 @@ TEST(Play, APlansBuildOrderIsFollowed)
 	EXPECT_EQ(byPlan.seats[0].built, (std::vector<uint8_t>{0, 1}));
 }
 
+TEST(Play, APlanAimsAtABuildingThroughWhatItNeeds)
+{
+	Start start = grass(10, 10);
+	start.purse[Res::Gold] = 1000;
+	TownSpec town;
+	town.tile = {5, 5, 0};
+	BuildingSpec income = building(1, 100);
+	income.daily[Res::Gold] = 500;
+	BuildingSpec base = building(2, 100);
+	BuildingSpec middle = building(3, 100);
+	middle.needs = {2};
+	BuildingSpec top = building(4, 100);
+	top.needs = {3};
+	town.buildings = {income, base, middle, top};
+	start.towns.push_back(town);
+	addHero(start, 0, 0);
+	FixedOdds odds;
+	Atlas atlas(start, quiet());
+	Rulebook rules(atlas, odds);
+	Plan plan;
+	plan.builds = {{3}};
+	Position first = play(rules, sim::first(atlas, 1), plan, 1);
+	EXPECT_EQ(first.seats[0].built, (std::vector<uint8_t>{0, 1, 0, 0}));
+	Position third = play(rules, sim::first(atlas, 1), plan, 3);
+	EXPECT_EQ(third.seats[0].built, (std::vector<uint8_t>{0, 1, 1, 1}));
+}
+
 TEST(Play, APlanBuildWaitsForGoldInsteadOfSkipping)
 {
 	Start start = grass(10, 10);

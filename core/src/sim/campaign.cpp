@@ -245,16 +245,43 @@ int defaultBuilding(const Context & context, const Position & position, int seat
 	return cheapest;
 }
 
+int stepToward(const Context & context, const Position & position, int seat, int goal)
+{
+	const TownSpec & town = context.atlas.start().towns[seat];
+	const Seat & state = position.seats[seat];
+	std::vector<uint8_t> queued(town.buildings.size(), 0);
+	std::vector<int> pending{goal};
+	queued[goal] = 1;
+	while(!pending.empty())
+	{
+		int at = pending.back();
+		pending.pop_back();
+		if(context.rulebook.needsMet(position, seat, at))
+			return at;
+		for(int need : town.buildings[at].needs)
+		{
+			int index = context.atlas.buildingIndex(seat, need);
+			if(index >= 0 && !state.built[index] && !queued[index])
+			{
+				queued[index] = 1;
+				pending.push_back(index);
+			}
+		}
+	}
+	return -1;
+}
+
 int64_t works(const Context & context, Position & position, int seat)
 {
 	const TownSpec & town = context.atlas.start().towns[seat];
 	const Rulebook & rulebook = context.rulebook;
 	if(seat < static_cast<int>(context.plan.builds.size()))
-		for(int index : context.plan.builds[seat])
+		for(int goal : context.plan.builds[seat])
 		{
-			if(index < 0 || index >= static_cast<int>(town.buildings.size()) || position.seats[seat].built[index])
+			if(goal < 0 || goal >= static_cast<int>(town.buildings.size()) || position.seats[seat].built[goal])
 				continue;
-			if(!rulebook.needsMet(position, seat, index))
+			int index = stepToward(context, position, seat, goal);
+			if(index < 0)
 				continue;
 			if(rulebook.build(position, seat, index))
 				return 0;
