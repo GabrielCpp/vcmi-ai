@@ -1,0 +1,270 @@
+#include "world.h"
+
+using namespace vanguard;
+using namespace vanguard::sim;
+using namespace vanguard::sim::fixture;
+
+namespace
+{
+
+int costOf(const Atlas & atlas, Node from, Node to)
+{
+	const Way * way = atlas.way(from, to);
+	return way ? way->cost : -1;
+}
+
+}
+
+TEST(Atlas, StraightGrassCostsAHundredATile)
+{
+	Start start = grass(10, 3);
+	addHero(start, 0, 0);
+	int a = addPlace(start, 5, 0);
+	Atlas atlas(start, quiet());
+	EXPECT_EQ(costOf(atlas, atlas.campNode(0), atlas.placeNode(a)), 500);
+}
+
+TEST(Atlas, ADiagonalCostsOneHundredFortyOne)
+{
+	Start start = grass(10, 10);
+	addHero(start, 0, 0);
+	int a = addPlace(start, 3, 3);
+	Atlas atlas(start, quiet());
+	EXPECT_EQ(costOf(atlas, atlas.campNode(0), atlas.placeNode(a)), 3 * 141);
+}
+
+TEST(Atlas, ARoadUnderBothTilesCostsSeventyFive)
+{
+	Start start = grass(10, 3);
+	addHero(start, 0, 0);
+	int a = addPlace(start, 5, 0);
+	for(int x = 0; x <= 5; ++x)
+		start.ground.road[start.ground.index({x, 0, 0})] = 75;
+	Atlas atlas(start, quiet());
+	EXPECT_EQ(costOf(atlas, atlas.campNode(0), atlas.placeNode(a)), 5 * 75);
+}
+
+TEST(Atlas, ABlockedWallForcesTheDetourCost)
+{
+	Start start = grass(7, 5);
+	addHero(start, 0, 0);
+	int a = addPlace(start, 4, 0);
+	for(int y = 0; y < 4; ++y)
+		start.ground.step[start.ground.index({2, y, 0})] = 0;
+	Atlas atlas(start, quiet());
+	EXPECT_EQ(costOf(atlas, atlas.campNode(0), atlas.placeNode(a)), 2 * (2 * 141 + 2 * 100));
+}
+
+TEST(Atlas, APathNeverPassesThroughAnotherPlacesTile)
+{
+	Start start = grass(5, 1);
+	addHero(start, 0, 0);
+	int a = addPlace(start, 2, 0);
+	int b = addPlace(start, 4, 0);
+	Atlas atlas(start, quiet());
+	EXPECT_EQ(costOf(atlas, atlas.campNode(0), atlas.placeNode(a)), 200);
+	EXPECT_EQ(atlas.way(atlas.campNode(0), atlas.placeNode(b)), nullptr);
+	EXPECT_EQ(costOf(atlas, atlas.placeNode(a), atlas.placeNode(b)), 200);
+}
+
+TEST(Atlas, AZoneCrossedIsAStopWithTheRightOffsetAndNotInTheCost)
+{
+	Start start = corridor();
+	int far = addPlace(start, 10, 1);
+	int monster = addPlace(start, 5, 0);
+	start.places[monster].zone = true;
+	start.places[monster].guard = 900;
+	Atlas atlas(start, quiet());
+	const Way * way = atlas.way(atlas.campNode(0), atlas.placeNode(far));
+	ASSERT_NE(way, nullptr);
+	EXPECT_EQ(way->cost, 1000);
+	auto stops = atlas.stops(*way);
+	ASSERT_EQ(stops.size(), 1u);
+	EXPECT_EQ(stops[0].guard, atlas.placeNode(monster));
+	EXPECT_EQ(stops[0].at, 400);
+}
+
+TEST(Atlas, AWayEndingOnTheMonsterListsNoStopForIt)
+{
+	Start start = corridor();
+	int monster = addPlace(start, 5, 0);
+	start.places[monster].zone = true;
+	Atlas atlas(start, quiet());
+	const Way * way = atlas.way(atlas.campNode(0), atlas.placeNode(monster));
+	ASSERT_NE(way, nullptr);
+	EXPECT_EQ(way->cost, 400 + 141);
+	EXPECT_TRUE(atlas.stops(*way).empty());
+}
+
+TEST(Atlas, APathGoesAroundAZoneWhenTheDetourIsCheap)
+{
+	Start start = grass(11, 9);
+	addHero(start, 0, 4);
+	int far = addPlace(start, 10, 4);
+	int monster = addPlace(start, 5, 4);
+	start.places[monster].zone = true;
+	Atlas atlas(start, quiet());
+	const Way * way = atlas.way(atlas.campNode(0), atlas.placeNode(far));
+	ASSERT_NE(way, nullptr);
+	EXPECT_TRUE(atlas.stops(*way).empty());
+	EXPECT_GT(way->cost, 1000);
+}
+
+TEST(Atlas, NoWayCrossesLevels)
+{
+	Start start = grass(5, 5, 2);
+	addHero(start, 0, 0, 0);
+	int up = addPlace(start, 1, 1, 1);
+	int same = addPlace(start, 1, 1, 0);
+	Atlas atlas(start, quiet());
+	EXPECT_EQ(atlas.way(atlas.campNode(0), atlas.placeNode(up)), nullptr);
+	EXPECT_NE(atlas.way(atlas.campNode(0), atlas.placeNode(same)), nullptr);
+}
+
+TEST(Atlas, WaysAreSortedCheapestFirst)
+{
+	Start start = grass(20, 20);
+	addHero(start, 10, 10);
+	addPlace(start, 18, 3);
+	addPlace(start, 11, 10);
+	addPlace(start, 2, 17);
+	addPlace(start, 10, 14);
+	Atlas atlas(start, quiet());
+	auto ways = atlas.ways(atlas.campNode(0));
+	ASSERT_GE(ways.size(), 4u);
+	for(size_t i = 1; i < ways.size(); ++i)
+		EXPECT_LE(ways[i - 1].cost, ways[i].cost);
+}
+
+TEST(Atlas, TheReachCutsFarNodes)
+{
+	Start start = grass(20, 1);
+	addHero(start, 0, 0);
+	int near = addPlace(start, 2, 0);
+	int far = addPlace(start, 15, 0);
+	AtlasOptions options = quiet();
+	options.reach = 300;
+	Atlas atlas(start, options);
+	EXPECT_NE(atlas.way(atlas.campNode(0), atlas.placeNode(near)), nullptr);
+	EXPECT_EQ(atlas.way(atlas.campNode(0), atlas.placeNode(far)), nullptr);
+}
+
+TEST(Atlas, NextHopsOverALookoutToAFarNode)
+{
+	Start start = grass(20, 1);
+	addHero(start, 0, 0);
+	int far = addPlace(start, 15, 0);
+	AtlasOptions options;
+	options.lookoutGap = 5;
+	options.reach = 800;
+	Atlas atlas(start, options);
+	Node from = atlas.campNode(0);
+	Node to = atlas.placeNode(far);
+	ASSERT_EQ(atlas.way(from, to), nullptr);
+	Node hop = atlas.next(from, to);
+	ASSERT_NE(hop, NoNode);
+	EXPECT_EQ(atlas.node(hop).kind, NodeKind::Lookout);
+	EXPECT_NE(atlas.way(from, hop), nullptr);
+	EXPECT_EQ(atlas.next(from, hop), hop);
+}
+
+TEST(Atlas, NextIsNoNodeWhenNothingChains)
+{
+	Start start = grass(20, 1);
+	addHero(start, 0, 0);
+	int far = addPlace(start, 15, 0);
+	AtlasOptions options = quiet();
+	options.reach = 800;
+	Atlas atlas(start, options);
+	EXPECT_EQ(atlas.next(atlas.campNode(0), atlas.placeNode(far)), NoNode);
+}
+
+TEST(Atlas, NearestFindsTheFirstWantedNodeByChainCost)
+{
+	Start start = grass(30, 1);
+	addHero(start, 0, 0);
+	int far = addPlace(start, 25, 0);
+	AtlasOptions options;
+	options.lookoutGap = 5;
+	options.reach = 800;
+	Atlas atlas(start, options);
+	Node found = atlas.nearest(atlas.campNode(0), [&](Node node) { return node == atlas.placeNode(far); });
+	EXPECT_EQ(found, atlas.placeNode(far));
+	EXPECT_EQ(atlas.nearest(atlas.campNode(0), [](Node) { return false; }), NoNode);
+}
+
+TEST(Atlas, SightedListsAPlaceBesidePathButNotOneFarAway)
+{
+	Start start = grass(11, 21);
+	addHero(start, 0, 5);
+	int goal = addPlace(start, 10, 5);
+	int beside = addPlace(start, 5, 8);
+	int away = addPlace(start, 5, 18);
+	Atlas atlas(start, quiet());
+	const Way * way = atlas.way(atlas.campNode(0), atlas.placeNode(goal));
+	ASSERT_NE(way, nullptr);
+	auto seen = atlas.sighted(*way);
+	auto has = [&](int index) { return std::find(seen.begin(), seen.end(), atlas.placeNode(index)) != seen.end(); };
+	EXPECT_TRUE(has(beside));
+	EXPECT_FALSE(has(away));
+}
+
+TEST(Atlas, AroundListsTheNodesInSightOfATile)
+{
+	Start start = grass(20, 20);
+	int a = addPlace(start, 5, 5);
+	int b = addPlace(start, 8, 9);
+	int c = addPlace(start, 15, 15);
+	addHero(start, 0, 0);
+	Atlas atlas(start, quiet());
+	auto around = atlas.around(atlas.placeNode(a));
+	auto has = [&](int index) { return std::find(around.begin(), around.end(), atlas.placeNode(index)) != around.end(); };
+	EXPECT_TRUE(has(b));
+	EXPECT_FALSE(has(c));
+}
+
+TEST(Atlas, NodesRunPlacesThenSeatsThenCampsThenLookouts)
+{
+	Start start = grass(10, 10);
+	int a = addPlace(start, 2, 2);
+	int town = addTown(start, 4, 4);
+	addHero(start, 4, 4);
+	addHero(start, 6, 6);
+	AtlasOptions options;
+	options.lookoutGap = 10;
+	Atlas atlas(start, options);
+	EXPECT_EQ(atlas.placeNode(a), 0);
+	EXPECT_EQ(atlas.seatNode(town), 1);
+	EXPECT_EQ(atlas.campNode(0), atlas.seatNode(town));
+	EXPECT_EQ(atlas.node(atlas.campNode(1)).kind, NodeKind::Camp);
+	EXPECT_EQ(atlas.node(atlas.size() - 1).kind, NodeKind::Lookout);
+}
+
+TEST(Atlas, ALookoutCountsTheUnseenTilesInSight)
+{
+	Start start = grass(11, 11);
+	std::fill(start.ground.seen.begin(), start.ground.seen.end(), 0);
+	addHero(start, 0, 0);
+	AtlasOptions options;
+	options.lookoutGap = 11;
+	Atlas atlas(start, options);
+	const NodeInfo & lookout = atlas.node(atlas.size() - 1);
+	ASSERT_EQ(lookout.kind, NodeKind::Lookout);
+	EXPECT_EQ(lookout.tile.x, 5);
+	EXPECT_EQ(lookout.tile.y, 5);
+	EXPECT_EQ(lookout.unseen, 81);
+}
+
+TEST(Atlas, UnitsAreNumberedFlatAcrossPlaces)
+{
+	Start start = grass(10, 10);
+	int a = addPlace(start, 1, 1);
+	int b = addPlace(start, 2, 2);
+	start.places[a].gift.units.resize(2);
+	start.places[b].gift.units.resize(3);
+	addHero(start, 5, 5);
+	Atlas atlas(start, quiet());
+	EXPECT_EQ(atlas.unitsBase(atlas.placeNode(a)), 0);
+	EXPECT_EQ(atlas.unitsBase(atlas.placeNode(b)), 2);
+	EXPECT_EQ(atlas.unitsTotal(), 5);
+}

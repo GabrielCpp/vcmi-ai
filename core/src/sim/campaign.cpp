@@ -1,0 +1,367 @@
+#include "vanguard/sim/campaign.h"
+
+#include "vanguard/judgement.h"
+#include "vanguard/sim/worth.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace vanguard::sim
+{
+
+namespace
+{
+
+constexpr int OrdersPerDay = 16;
+
+struct Reading
+{
+	bool allowed = false;
+	double gain = 0.0;
+	double lossShare = 0.0;
+};
+
+struct Context
+{
+	const Rulebook & rulebook;
+	const Atlas & atlas;
+	const Plan & plan;
+	int lastDay;
+};
+
+bool spent(const Context & context, const Position & position, int captain, Node node)
+{
+	uint8_t marks = position.marks[node];
+	const NodeInfo & info = context.atlas.node(node);
+	switch(info.kind)
+	{
+	case NodeKind::Lookout:
+		return marks & Taken;
+	case NodeKind::Camp:
+		return true;
+	case NodeKind::Seat:
+		return position.seats[info.spec].garrison <= 0;
+	case NodeKind::Place:
+		break;
+	}
+	switch(context.atlas.place(node)->renewal)
+	{
+	case Renewal::Never:
+	case Renewal::Weekly:
+		return marks & Taken;
+	case Renewal::PerHero:
+		return position.visitedBy[node] & (1u << (captain % 8));
+	case Renewal::Owned:
+		return marks & Ours;
+	}
+	return false;
+}
+
+bool aimedByOther(const Position & position, int captain, Node node)
+{
+	for(size_t i = 0; i < position.captains.size(); ++i)
+		if(static_cast<int>(i) != captain && position.captains[i].alive && position.captains[i].aim == node)
+			return true;
+	return false;
+}
+
+bool fightable(const Context & context, int64_t ours, Node guard, double & lossShare, double & experience)
+{
+	const PlaceSpec & place = *context.atlas.place(guard);
+	const Habits & habits = context.plan.habits;
+	if(context.rulebook.meeting().chance(ours, place.guard) < habits.caution)
+		return false;
+	lossShare += context.rulebook.meeting().loss(ours, place.guard);
+	experience += static_cast<double>(place.guardExperience);
+	return true;
+}
+
+Reading read(const Context & context, const Position & position, int captain, Node node, const Way * way)
+{
+	const Habits & habits = context.plan.habits;
+	const Captain & hero = position.captains[captain];
+	Reading reading;
+	if(spent(context, position, captain, node))
+		return reading;
+
+	int64_t ours = static_cast<int64_t>(static_cast<double>(hero.army) * hero.might);
+	double experience = 0.0;
+	if(way)
+		for(const Stop & stop : context.atlas.stops(*way))
+			if(!(position.marks[stop.guard] & Fallen) && !fightable(context, ours, stop.guard, reading.lossShare, experience))
+				return reading;
+
+	const double days = way ? std::max(1.0, static_cast<double>(way->cost)) / std::max(1, hero.daily) : 0.0;
+	const NodeInfo & info = context.atlas.node(node);
+	double gain = 0.0;
+	switch(info.kind)
+	{
+	case NodeKind::Lookout:
+		gain = habits.explore * info.unseen;
+		break;
+	case NodeKind::Camp:
+		break;
+	case NodeKind::Seat:
+		gain = static_cast<double>(position.seats[info.spec].garrison) * habits.armyGold;
+		break;
+	case NodeKind::Place:
+	{
+		const PlaceSpec & place = *context.atlas.place(node);
+		if(place.guard > 0 && !(position.marks[node] & Fallen) && !fightable(context, ours, node, reading.lossShare, experience))
+			return reading;
+		const Gift & gift = place.gift;
+		if(gift.either && habits.learn)
+			gain += static_cast<double>(gift.experience) * habits.experienceGold;
+		else
+		{
+			gain += static_cast<double>(goldValue(gift.once));
+			if(!gift.either)
+				gain += static_cast<double>(gift.experience) * habits.experienceGold;
+		}
+		if(place.renewal == Renewal::Owned)
+		{
+			double left = std::max(0.0, static_cast<double>(context.lastDay - position.day) - days);
+			gain += static_cast<double>(goldValue(gift.daily)) * left;
+		}
+		gain += static_cast<double>(gift.army) * habits.armyGold;
+		gain += (gift.might - 1.0) * static_cast<double>(hero.army) * habits.armyGold;
+		for(size_t i = 0; i < gift.units.size(); ++i)
+		{
+			const Units & units = gift.units[i];
+			int64_t stock = position.stock[context.atlas.unitsBase(node) + i];
+			int64_t cost = goldValue(units.unitCost);
+			int64_t buyable = cost > 0 ? std::min<int64_t>(stock, position.purse[Res::Gold] / cost) : stock;
+			gain += 0.5 * static_cast<double>(buyable * units.unitStrength) * habits.armyGold;
+		}
+		break;
+	}
+	}
+	gain += experience * habits.experienceGold;
+	reading.gain = gain;
+	reading.allowed = true;
+	return reading;
+}
+
+bool orderFromPlan(const Context & context, Position & position, int captain)
+{
+	if(captain >= static_cast<int>(context.plan.targets.size()))
+		return false;
+	for(const Target & target : context.plan.targets[captain])
+	{
+		if(target.node < 0 || target.node >= context.atlas.size() || !(position.marks[target.node] & Known))
+			continue;
+		if(spent(context, position, captain, target.node))
+			continue;
+		if(context.rulebook.go(position, captain, target.node, target.learn))
+			return true;
+	}
+	return false;
+}
+
+void orderFromDefault(const Context & context, Position & position, int captain)
+{
+	const Captain & hero = position.captains[captain];
+	Node best = NoNode;
+	double bestScore = 0.0;
+	for(const Way & way : context.atlas.ways(hero.at))
+	{
+		if(!(position.marks[way.to] & Known) || aimedByOther(position, captain, way.to))
+			continue;
+		Reading reading = read(context, position, captain, way.to, &way);
+		if(!reading.allowed)
+			continue;
+		double days = std::max(1.0, static_cast<double>(way.cost)) / std::max(1, hero.daily);
+		double cost = reading.lossShare * static_cast<double>(hero.army) * context.plan.habits.armyGold;
+		double score = (reading.gain - cost) / days;
+		if(score > bestScore)
+		{
+			bestScore = score;
+			best = way.to;
+		}
+	}
+	if(best == NoNode)
+	{
+		Position & view = position;
+		best = context.atlas.nearest(hero.at, [&](Node node)
+		{
+			if(!(view.marks[node] & Known) || aimedByOther(view, captain, node))
+				return false;
+			Reading reading = read(context, view, captain, node, nullptr);
+			return reading.allowed && reading.gain > 0.0;
+		});
+	}
+	if(best != NoNode)
+		context.rulebook.go(position, captain, best, context.plan.habits.learn);
+}
+
+int defaultBuilding(const Context & context, const Position & position, int seat)
+{
+	const TownSpec & town = context.atlas.start().towns[seat];
+	const Seat & state = position.seats[seat];
+	const Rulebook & rulebook = context.rulebook;
+	int count = static_cast<int>(town.buildings.size());
+
+	int bestIncome = -1;
+	int bestDwelling = -1;
+	for(int i = 0; i < count; ++i)
+	{
+		if(!rulebook.canBuild(position, seat, i))
+			continue;
+		const BuildingSpec & spec = town.buildings[i];
+		if(spec.daily[Res::Gold] > 0 && (bestIncome < 0 || spec.daily[Res::Gold] > town.buildings[bestIncome].daily[Res::Gold]))
+			bestIncome = i;
+		if(spec.level >= 0 && (bestDwelling < 0 || goldValue(spec.cost) < goldValue(town.buildings[bestDwelling].cost)))
+			bestDwelling = i;
+	}
+	if(bestIncome >= 0)
+		return bestIncome;
+	if(bestDwelling >= 0)
+		return bestDwelling;
+
+	std::vector<uint8_t> wanted(count, 0);
+	std::vector<int> pending;
+	for(int i = 0; i < count; ++i)
+		if(!state.built[i] && (town.buildings[i].level >= 0 || town.buildings[i].daily[Res::Gold] > 0))
+			pending.push_back(i);
+	while(!pending.empty())
+	{
+		int at = pending.back();
+		pending.pop_back();
+		for(int need : town.buildings[at].needs)
+		{
+			int index = context.atlas.buildingIndex(seat, need);
+			if(index >= 0 && !state.built[index] && !wanted[index])
+			{
+				wanted[index] = 1;
+				pending.push_back(index);
+			}
+		}
+	}
+	int cheapest = -1;
+	for(int i = 0; i < count; ++i)
+		if(wanted[i] && rulebook.canBuild(position, seat, i) && (cheapest < 0 || goldValue(town.buildings[i].cost) < goldValue(town.buildings[cheapest].cost)))
+			cheapest = i;
+	return cheapest;
+}
+
+int64_t works(const Context & context, Position & position, int seat)
+{
+	const TownSpec & town = context.atlas.start().towns[seat];
+	const Rulebook & rulebook = context.rulebook;
+	if(seat < static_cast<int>(context.plan.builds.size()))
+		for(int index : context.plan.builds[seat])
+		{
+			if(index < 0 || index >= static_cast<int>(town.buildings.size()) || position.seats[seat].built[index])
+				continue;
+			if(!rulebook.needsMet(position, seat, index))
+				continue;
+			if(rulebook.build(position, seat, index))
+				return 0;
+			return town.buildings[index].cost[Res::Gold];
+		}
+	int index = defaultBuilding(context, position, seat);
+	if(index >= 0)
+		rulebook.build(position, seat, index);
+	return 0;
+}
+
+int living(const Position & position)
+{
+	int count = 0;
+	for(const Captain & hero : position.captains)
+		count += hero.alive ? 1 : 0;
+	return count;
+}
+
+void act(const Context & context, Position & position)
+{
+	int count = static_cast<int>(position.captains.size());
+	std::vector<int> orders(count, 0);
+	std::vector<uint8_t> done(count, 0);
+	bool moved = true;
+	while(moved)
+	{
+		moved = false;
+		count = static_cast<int>(position.captains.size());
+		orders.resize(count, 0);
+		done.resize(count, 0);
+		for(int i = 0; i < count; ++i)
+		{
+			Captain & hero = position.captains[i];
+			if(done[i] || !hero.alive || hero.points <= 0)
+				continue;
+			if(hero.to == NoNode)
+			{
+				if(orders[i] >= OrdersPerDay)
+				{
+					done[i] = 1;
+					continue;
+				}
+				++orders[i];
+				if(!orderFromPlan(context, position, i))
+					orderFromDefault(context, position, i);
+				if(hero.to == NoNode)
+				{
+					done[i] = 1;
+					continue;
+				}
+			}
+			if(context.rulebook.march(position, i))
+				moved = true;
+			else
+				done[i] = 1;
+		}
+	}
+}
+
+}
+
+Position play(const Rulebook & rulebook, Position position, const Plan & plan, int lastDay, std::vector<DayRow> * log)
+{
+	const Atlas & atlas = rulebook.atlas();
+	const Habits & habits = plan.habits;
+	const Rules & rules = atlas.start().rules;
+	Context context{rulebook, atlas, plan, lastDay};
+	ArmyWorth worth;
+	int seats = static_cast<int>(position.seats.size());
+
+	while(position.day <= lastDay)
+	{
+		std::vector<int64_t> keep(seats, habits.reserve);
+		for(int s = 0; s < seats; ++s)
+			keep[s] = std::max(keep[s], works(context, position, s));
+		for(int s = 0; s < seats; ++s)
+			if(living(position) < habits.heroes && position.purse[Res::Gold] - habits.reserve >= rules.hireCost[Res::Gold])
+				rulebook.hire(position, s);
+		for(int s = 0; s < seats; ++s)
+			rulebook.recruit(position, s, keep[s]);
+		act(context, position);
+
+		if(log)
+		{
+			DayRow row;
+			row.day = position.day;
+			row.army = static_cast<int64_t>(worth.of(position));
+			row.income = goldValue(position.income);
+			row.gold = position.purse[Res::Gold];
+			row.heroes = living(position);
+			for(const Captain & hero : position.captains)
+				if(hero.alive)
+					row.level = std::max(row.level, hero.level);
+			for(uint8_t marks : position.marks)
+			{
+				row.taken += (marks & Taken) ? 1 : 0;
+				row.known += (marks & Known) ? 1 : 0;
+			}
+			row.won = position.won;
+			row.lost = position.lost;
+			log->push_back(row);
+		}
+		if(position.day >= lastDay)
+			break;
+		rulebook.dawn(position);
+	}
+	return position;
+}
+
+}

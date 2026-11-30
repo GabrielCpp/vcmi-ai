@@ -3,6 +3,8 @@ build/
 runs/
 build-core/
 
+build-core-release/
+
 .agents/runs/
 .agents/worktrees/
 .agents/operator/

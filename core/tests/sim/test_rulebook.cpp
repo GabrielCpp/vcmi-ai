@@ -1,0 +1,501 @@
+#include "world.h"
+
+using namespace vanguard;
+using namespace vanguard::sim;
+using namespace vanguard::sim::fixture;
+
+namespace
+{
+
+Start arena()
+{
+	Start start = grass(12, 12);
+	addHero(start, 0, 0);
+	return start;
+}
+
+int64_t gold(const Position & position)
+{
+	return position.purse[Res::Gold];
+}
+
+Start townStart()
+{
+	Start start = grass(12, 12);
+	start.purse[Res::Gold] = 5000;
+	start.rules.hireCost[Res::Gold] = 2500;
+	start.rules.hireArmy = 300;
+	addTown(start, 6, 6);
+	addHero(start, 0, 0);
+	return start;
+}
+
+BuildingSpec dwelling(int id, int level, int growth, int64_t gold, int64_t strength, int64_t unitGold)
+{
+	BuildingSpec spec = building(id, gold);
+	spec.level = level;
+	spec.growth = growth;
+	spec.unitStrength = strength;
+	spec.unitCost[Res::Gold] = unitGold;
+	return spec;
+}
+
+}
+
+TEST(Rulebook, AMarchTakesTwoDaysWhenTheWayIsLongerThanADay)
+{
+	Start start = arena();
+	int far = addPlace(start, 11, 0);
+	start.heroes[0].tile = {0, 11, 0};
+	start.places[far].tile = {11, 11, 0};
+	start.places[far].gift.once[Res::Gold] = 100;
+	start.heroes[0].points = 700;
+	start.heroes[0].daily = 700;
+	World world(start);
+	Node to = world.place(far);
+	ASSERT_TRUE(world.rules.go(world.position, 0, to, false));
+	EXPECT_TRUE(world.rules.march(world.position, 0));
+	EXPECT_NE(world.position.captains[0].at, to);
+	EXPECT_EQ(world.position.captains[0].points, 0);
+	EXPECT_FALSE(world.rules.march(world.position, 0));
+	world.rules.dawn(world.position);
+	EXPECT_TRUE(world.rules.march(world.position, 0));
+	EXPECT_EQ(world.position.captains[0].at, to);
+	EXPECT_EQ(world.position.captains[0].to, NoNode);
+	EXPECT_EQ(gold(world.position), 100);
+}
+
+TEST(Rulebook, AWonFightShrinksTheArmyAndEarnsExperience)
+{
+	Start start = arena();
+	int monster = addPlace(start, 3, 0);
+	start.places[monster].guard = 500;
+	start.places[monster].guardExperience = 300;
+	World world(start);
+	world.travel(0, world.place(monster));
+	const Captain & hero = world.position.captains[0];
+	EXPECT_TRUE(hero.alive);
+	EXPECT_EQ(hero.army, 1000 - static_cast<int64_t>(std::llround(1000 * (1.0 - std::sqrt(0.75)))));
+	EXPECT_EQ(hero.experience, 300);
+	EXPECT_EQ(world.position.won, 1);
+	EXPECT_TRUE(world.position.marks[world.place(monster)] & Fallen);
+}
+
+TEST(Rulebook, ALostFightKillsTheCaptain)
+{
+	Start start = arena();
+	int monster = addPlace(start, 3, 0);
+	start.places[monster].guard = 5000;
+	World world(start);
+	world.travel(0, world.place(monster));
+	const Captain & hero = world.position.captains[0];
+	EXPECT_FALSE(hero.alive);
+	EXPECT_EQ(hero.army, 0);
+	EXPECT_EQ(world.position.lost, 1);
+	EXPECT_EQ(hero.to, NoNode);
+}
+
+TEST(Rulebook, AGuardOnTheWayIsFoughtBeforeThePlaceBeyond)
+{
+	Start start = corridor();
+	int monster = addPlace(start, 5, 0);
+	start.places[monster].zone = true;
+	start.places[monster].guard = 400;
+	start.places[monster].guardExperience = 50;
+	int prize = addPlace(start, 10, 1);
+	start.places[prize].gift.once[Res::Gold] = 70;
+	World world(start);
+	world.travel(0, world.place(prize));
+	EXPECT_EQ(world.position.won, 1);
+	EXPECT_EQ(gold(world.position), 70);
+	EXPECT_TRUE(world.position.marks[world.place(monster)] & Taken);
+	EXPECT_EQ(world.position.captains[0].experience, 50);
+}
+
+TEST(Rulebook, ANeverPlaceGivesOnce)
+{
+	Start start = arena();
+	int pile = addPlace(start, 2, 0);
+	int other = addPlace(start, 2, 3);
+	start.places[pile].gift.once[Res::Gold] = 100;
+	World world(start);
+	world.travel(0, world.place(pile));
+	EXPECT_EQ(gold(world.position), 100);
+	world.travel(0, world.place(other));
+	world.travel(0, world.place(pile));
+	EXPECT_EQ(gold(world.position), 100);
+}
+
+TEST(Rulebook, APerHeroPlaceGivesOncePerCaptain)
+{
+	Start start = arena();
+	addHero(start, 0, 1);
+	int hut = addPlace(start, 3, 0);
+	int other = addPlace(start, 3, 3);
+	start.places[hut].renewal = Renewal::PerHero;
+	start.places[hut].gift.once[Res::Gold] = 100;
+	World world(start);
+	world.travel(0, world.place(hut));
+	EXPECT_EQ(gold(world.position), 100);
+	world.travel(0, world.place(other));
+	world.travel(0, world.place(hut));
+	EXPECT_EQ(gold(world.position), 100);
+	world.travel(1, world.place(hut));
+	EXPECT_EQ(gold(world.position), 200);
+}
+
+TEST(Rulebook, AWeeklyPlaceGivesAgainAfterANewWeek)
+{
+	Start start = arena();
+	int mill = addPlace(start, 2, 0);
+	int other = addPlace(start, 2, 3);
+	start.places[mill].renewal = Renewal::Weekly;
+	start.places[mill].gift.once[Res::Wood] = 5;
+	World world(start);
+	world.travel(0, world.place(mill));
+	EXPECT_EQ(world.position.purse[Res::Wood], 5);
+	world.travel(0, world.place(other));
+	world.travel(0, world.place(mill));
+	EXPECT_EQ(world.position.purse[Res::Wood], 5);
+	while(world.position.day < 8)
+		world.rules.dawn(world.position);
+	world.travel(0, world.place(other));
+	world.travel(0, world.place(mill));
+	EXPECT_EQ(world.position.purse[Res::Wood], 10);
+}
+
+TEST(Rulebook, AnOwnedPlaceRaisesIncomeAtDawnAndNotTwice)
+{
+	Start start = arena();
+	int mine = addPlace(start, 2, 0);
+	int other = addPlace(start, 2, 3);
+	start.places[mine].renewal = Renewal::Owned;
+	start.places[mine].gift.once[Res::Gold] = 50;
+	start.places[mine].gift.daily[Res::Gold] = 1000;
+	World world(start);
+	world.travel(0, world.place(mine));
+	EXPECT_EQ(world.position.income[Res::Gold], 1000);
+	EXPECT_EQ(gold(world.position), 50);
+	EXPECT_TRUE(world.position.marks[world.place(mine)] & Ours);
+	int64_t before = gold(world.position);
+	world.rules.dawn(world.position);
+	EXPECT_EQ(gold(world.position), before + 1000);
+	world.travel(0, world.place(other));
+	world.travel(0, world.place(mine));
+	EXPECT_EQ(world.position.income[Res::Gold], 1000);
+}
+
+TEST(Rulebook, AChestGivesGoldOrExperienceByLearn)
+{
+	Start start = arena();
+	int chest = addPlace(start, 2, 0);
+	start.places[chest].gift.either = true;
+	start.places[chest].gift.once[Res::Gold] = 1500;
+	start.places[chest].gift.experience = 1000;
+	start.heroes[0].gain = 0.1;
+	World gold1(start);
+	gold1.travel(0, gold1.place(chest));
+	EXPECT_EQ(gold(gold1.position), 1500);
+	EXPECT_EQ(gold1.position.captains[0].experience, 0);
+
+	World learned(start);
+	learned.position.captains[0].learn = true;
+	learned.travel(0, learned.place(chest));
+	EXPECT_EQ(gold(learned.position), 0);
+	EXPECT_EQ(learned.position.captains[0].experience, 1000);
+	EXPECT_EQ(learned.position.captains[0].level, 2);
+	EXPECT_DOUBLE_EQ(learned.position.captains[0].might, 1.1);
+}
+
+TEST(Rulebook, AGiftBuysUnitsBestStrengthPerGoldFirst)
+{
+	Start start = arena();
+	start.purse[Res::Gold] = 1000;
+	int dwelling = addPlace(start, 2, 0);
+	start.places[dwelling].renewal = Renewal::Weekly;
+	Units cheap;
+	cheap.available = 10;
+	cheap.unitStrength = 50;
+	cheap.unitCost[Res::Gold] = 100;
+	Units strong;
+	strong.available = 4;
+	strong.unitStrength = 400;
+	strong.unitCost[Res::Gold] = 200;
+	start.places[dwelling].gift.units = {cheap, strong};
+	World world(start);
+	world.travel(0, world.place(dwelling));
+	EXPECT_EQ(gold(world.position), 0);
+	EXPECT_EQ(world.position.captains[0].army, 1000 + 4 * 400 + 2 * 50);
+	EXPECT_EQ(world.position.stock[0], 8);
+	EXPECT_EQ(world.position.stock[1], 0);
+}
+
+TEST(Rulebook, ALevelGainedRaisesMight)
+{
+	Start start = arena();
+	int guard = addPlace(start, 2, 0);
+	start.places[guard].guard = 100;
+	start.places[guard].guardExperience = 2100;
+	start.heroes[0].gain = 0.05;
+	World world(start);
+	world.travel(0, world.place(guard));
+	EXPECT_EQ(world.position.captains[0].level, 3);
+	EXPECT_NEAR(world.position.captains[0].might, 1.05 * 1.05, 1e-12);
+}
+
+TEST(Rulebook, LevelsPastTheTableCostTwentyPercentMoreEachStep)
+{
+	for(auto [experience, level] : {std::pair<int64_t, int>{4639, 4}, {4640, 5}, {6367, 5}, {6368, 6}})
+	{
+		Start start = arena();
+		int guard = addPlace(start, 2, 0);
+		start.places[guard].guard = 100;
+		start.places[guard].guardExperience = experience;
+		World world(start);
+		world.travel(0, world.place(guard));
+		EXPECT_EQ(world.position.captains[0].level, level) << experience;
+	}
+}
+
+TEST(Rulebook, AnUnknownTargetIsRefused)
+{
+	Start start = arena();
+	int hidden = addPlace(start, 4, 0);
+	start.places[hidden].seen = false;
+	start.ground.seen.assign(start.ground.seen.size(), 0);
+	World world(start);
+	Position before = world.position;
+	EXPECT_FALSE(world.rules.go(world.position, 0, world.place(hidden), false));
+	EXPECT_EQ(world.position, before);
+	EXPECT_FALSE(world.rules.go(world.position, 0, world.atlas.campNode(0), false));
+}
+
+TEST(Rulebook, ArrivalMakesSightedNodesKnown)
+{
+	Start start = arena();
+	int goal = addPlace(start, 10, 0);
+	int beside = addPlace(start, 5, 3);
+	start.places[beside].seen = false;
+	World world(start);
+	EXPECT_FALSE(world.position.marks[world.place(beside)] & Known);
+	world.travel(0, world.place(goal));
+	EXPECT_TRUE(world.position.marks[world.place(beside)] & Known);
+}
+
+TEST(Rulebook, BuildingNeedsItsNeedsTheGoldAndOncePerDay)
+{
+	Start start = townStart();
+	start.purse[Res::Gold] = 50;
+	TownSpec & town = start.towns[0];
+	town.buildings.push_back(building(10, 100));
+	BuildingSpec second = building(20, 40);
+	second.needs = {10};
+	town.buildings.push_back(second);
+	town.buildings.push_back(building(30, 10));
+	World world(start);
+	EXPECT_FALSE(world.rules.needsMet(world.position, 0, 1));
+	EXPECT_FALSE(world.rules.canBuild(world.position, 0, 0));
+	EXPECT_FALSE(world.rules.build(world.position, 0, 0));
+	world.position.purse[Res::Gold] = 1000;
+	EXPECT_FALSE(world.rules.build(world.position, 0, 1));
+	EXPECT_TRUE(world.rules.build(world.position, 0, 0));
+	EXPECT_EQ(gold(world.position), 900);
+	EXPECT_FALSE(world.rules.build(world.position, 0, 2));
+	EXPECT_FALSE(world.rules.build(world.position, 0, 0));
+	world.rules.dawn(world.position);
+	EXPECT_TRUE(world.rules.needsMet(world.position, 0, 1));
+	EXPECT_TRUE(world.rules.build(world.position, 0, 1));
+	EXPECT_FALSE(world.rules.build(world.position, 0, 7));
+}
+
+TEST(Rulebook, AnUpgradesIncomeReplacesTheBases)
+{
+	Start start = townStart();
+	TownSpec & town = start.towns[0];
+	BuildingSpec base = building(1, 100);
+	base.daily[Res::Gold] = 100;
+	BuildingSpec upgrade = building(2, 100);
+	upgrade.daily[Res::Gold] = 300;
+	upgrade.replaces = 1;
+	upgrade.needs = {1};
+	town.buildings = {base, upgrade};
+	World world(start);
+	ASSERT_TRUE(world.rules.build(world.position, 0, 0));
+	EXPECT_EQ(world.position.income[Res::Gold], 100);
+	world.rules.dawn(world.position);
+	ASSERT_TRUE(world.rules.build(world.position, 0, 1));
+	EXPECT_EQ(world.position.income[Res::Gold], 300);
+}
+
+TEST(Rulebook, ADwellingAddsItsGrowthAtOnce)
+{
+	Start start = townStart();
+	start.towns[0].waiting = {0};
+	start.towns[0].buildings = {dwelling(1, 0, 14, 100, 60, 50)};
+	World world(start);
+	ASSERT_TRUE(world.rules.build(world.position, 0, 0));
+	EXPECT_EQ(world.position.seats[0].waiting[0], 14);
+}
+
+TEST(Rulebook, RecruitsGoToTheGarrisonWhenNoCaptainStandsThere)
+{
+	Start start = townStart();
+	BuildingSpec built = dwelling(1, 0, 10, 100, 60, 50);
+	built.built = true;
+	start.towns[0].buildings = {built};
+	start.towns[0].waiting = {10};
+	World world(start);
+	EXPECT_EQ(world.rules.recruit(world.position, 0, 0), 600);
+	EXPECT_EQ(world.position.seats[0].garrison, 600);
+	EXPECT_EQ(world.position.captains[0].army, 1000);
+	EXPECT_EQ(gold(world.position), 4500);
+	EXPECT_EQ(world.position.seats[0].waiting[0], 0);
+}
+
+TEST(Rulebook, ACaptainOnTheSeatTakesTheRecruits)
+{
+	Start start = townStart();
+	start.heroes[0].tile = {6, 6, 0};
+	BuildingSpec built = dwelling(1, 0, 10, 100, 60, 50);
+	built.built = true;
+	start.towns[0].buildings = {built};
+	start.towns[0].waiting = {10};
+	World world(start);
+	EXPECT_EQ(world.rules.recruit(world.position, 0, 0), 600);
+	EXPECT_EQ(world.position.seats[0].garrison, 0);
+	EXPECT_EQ(world.position.captains[0].army, 1600);
+}
+
+TEST(Rulebook, RecruitingKeepsTheReserveAndTakesTheBestValueFirst)
+{
+	Start start = townStart();
+	start.purse[Res::Gold] = 700;
+	BuildingSpec poor = dwelling(1, 0, 10, 0, 40, 100);
+	poor.built = true;
+	BuildingSpec rich = dwelling(2, 1, 10, 0, 300, 100);
+	rich.built = true;
+	start.towns[0].buildings = {poor, rich};
+	start.towns[0].waiting = {10, 10};
+	World world(start);
+	EXPECT_EQ(world.rules.recruit(world.position, 0, 200), 5 * 300);
+	EXPECT_EQ(gold(world.position), 200);
+	EXPECT_EQ(world.position.seats[0].waiting[0], 10);
+	EXPECT_EQ(world.position.seats[0].waiting[1], 5);
+}
+
+TEST(Rulebook, AnUpgradedDwellingSuppliesTheTroop)
+{
+	Start start = townStart();
+	BuildingSpec base = dwelling(1, 0, 10, 0, 40, 100);
+	base.built = true;
+	BuildingSpec upgraded = dwelling(2, 0, 10, 0, 90, 150);
+	upgraded.built = true;
+	upgraded.replaces = 1;
+	start.towns[0].buildings = {base, upgraded};
+	start.towns[0].waiting = {2};
+	World world(start);
+	EXPECT_EQ(world.rules.recruit(world.position, 0, 0), 180);
+	EXPECT_EQ(gold(world.position), 5000 - 300);
+}
+
+TEST(Rulebook, TheWeekBringsGrowthWithFortAndHorde)
+{
+	Start start = townStart();
+	BuildingSpec lair = dwelling(1, 0, 10, 0, 40, 100);
+	lair.built = true;
+	BuildingSpec fort = building(2, 0);
+	fort.built = true;
+	fort.fort = 50;
+	BuildingSpec horde = building(3, 0);
+	horde.built = true;
+	horde.hordeLevel = 0;
+	horde.hordeGrowth = 2;
+	BuildingSpec idle = dwelling(4, 1, 8, 0, 40, 100);
+	start.towns[0].buildings = {lair, fort, horde, idle};
+	start.towns[0].waiting = {3, 0};
+	World world(start);
+	for(int i = 0; i < 6; ++i)
+		world.rules.dawn(world.position);
+	EXPECT_EQ(world.position.seats[0].waiting[0], 3);
+	world.rules.dawn(world.position);
+	EXPECT_EQ(world.position.day, 8);
+	EXPECT_EQ(world.position.seats[0].waiting[0], 3 + 17);
+	EXPECT_EQ(world.position.seats[0].waiting[1], 0);
+}
+
+TEST(Rulebook, AWeeklyPlaceRefillsItsStockWithTheWeek)
+{
+	Start start = arena();
+	int dwelling = addPlace(start, 2, 0);
+	start.places[dwelling].renewal = Renewal::Weekly;
+	Units units;
+	units.available = 3;
+	units.growth = 8;
+	units.unitStrength = 100;
+	units.unitCost[Res::Gold] = 10;
+	start.places[dwelling].gift.units = {units};
+	World world(start);
+	EXPECT_EQ(world.position.stock[0], 3);
+	for(int i = 0; i < 7; ++i)
+		world.rules.dawn(world.position);
+	EXPECT_EQ(world.position.stock[0], 11);
+}
+
+TEST(Rulebook, DawnPaysIncomeAndRestoresPoints)
+{
+	Start start = arena();
+	start.purse[Res::Gold] = 10;
+	World world(start);
+	world.position.income[Res::Gold] = 700;
+	world.position.captains[0].points = 0;
+	world.rules.dawn(world.position);
+	EXPECT_EQ(world.position.day, 2);
+	EXPECT_EQ(gold(world.position), 710);
+	EXPECT_EQ(world.position.captains[0].points, 1500);
+}
+
+TEST(Rulebook, HiringNeedsGoldAndRoom)
+{
+	Start start = townStart();
+	start.purse[Res::Gold] = 1000;
+	start.rules.heroCap = 2;
+	World world(start);
+	EXPECT_FALSE(world.rules.hire(world.position, 0));
+	world.position.purse[Res::Gold] = 5000;
+	EXPECT_TRUE(world.rules.hire(world.position, 0));
+	ASSERT_EQ(world.position.captains.size(), 2u);
+	EXPECT_EQ(world.position.captains[1].at, world.atlas.seatNode(0));
+	EXPECT_EQ(world.position.captains[1].army, 300);
+	EXPECT_EQ(world.position.captains[1].points, 1500);
+	EXPECT_EQ(gold(world.position), 2500);
+	EXPECT_FALSE(world.rules.hire(world.position, 0));
+}
+
+TEST(Rulebook, ASeatGarrisonJoinsTheCaptainWhoVisits)
+{
+	Start start = townStart();
+	start.towns[0].garrison = 700;
+	World world(start);
+	world.travel(0, world.atlas.seatNode(0));
+	EXPECT_EQ(world.position.captains[0].army, 1700);
+	EXPECT_EQ(world.position.seats[0].garrison, 0);
+}
+
+TEST(Rulebook, TheSameStartAndSeedGiveTheSameMarch)
+{
+	Start start = arena();
+	int monster = addPlace(start, 3, 0);
+	start.places[monster].guard = 900;
+	RatioOdds odds;
+	Atlas atlas(start, quiet());
+	Rulebook rules(atlas, odds);
+	Position a = first(atlas, 5);
+	Position b = first(atlas, 5);
+	for(Position * position : {&a, &b})
+	{
+		rules.go(*position, 0, atlas.placeNode(monster), false);
+		rules.march(*position, 0);
+	}
+	EXPECT_EQ(a, b);
+	EXPECT_NE(a.random, 5u);
+}

@@ -1,0 +1,79 @@
+#include "vanguard/sim/position.h"
+
+namespace vanguard::sim
+{
+
+Position first(const Atlas & atlas, uint64_t seed)
+{
+	const Start & start = atlas.start();
+	Position position;
+	position.day = start.day;
+	position.purse = start.purse;
+	position.random = seed;
+	position.marks.assign(atlas.size(), 0);
+	position.visitedBy.assign(atlas.size(), 0);
+	position.stock.assign(atlas.unitsTotal(), 0);
+
+	for(Node n = 0; n < atlas.size(); ++n)
+	{
+		const NodeInfo & info = atlas.node(n);
+		switch(info.kind)
+		{
+		case NodeKind::Place:
+		{
+			const PlaceSpec & place = start.places[info.spec];
+			if(place.seen)
+				position.marks[n] |= Known;
+			if(place.owner == Owner::Us)
+			{
+				position.marks[n] |= Ours;
+				position.income += place.gift.daily;
+			}
+			for(size_t i = 0; i < place.gift.units.size(); ++i)
+				position.stock[atlas.unitsBase(n) + i] = place.gift.units[i].available;
+			break;
+		}
+		case NodeKind::Seat:
+		case NodeKind::Camp:
+			position.marks[n] |= Known;
+			break;
+		case NodeKind::Lookout:
+			if(start.ground.seen[start.ground.index(info.tile)] != 0)
+				position.marks[n] |= Known;
+			break;
+		}
+	}
+
+	for(const TownSpec & town : start.towns)
+	{
+		Seat seat;
+		seat.garrison = town.garrison;
+		seat.builtToday = town.builtToday;
+		seat.waiting = town.waiting;
+		for(const BuildingSpec & building : town.buildings)
+		{
+			seat.built.push_back(building.built ? 1 : 0);
+			if(building.built)
+				position.income += building.daily;
+		}
+		position.seats.push_back(std::move(seat));
+	}
+
+	for(size_t i = 0; i < start.heroes.size(); ++i)
+	{
+		const HeroSpec & hero = start.heroes[i];
+		Captain captain;
+		captain.at = atlas.campNode(static_cast<int>(i));
+		captain.points = hero.points;
+		captain.daily = hero.daily;
+		captain.army = hero.army;
+		captain.might = hero.might;
+		captain.gain = hero.gain;
+		captain.level = hero.level;
+		captain.experience = hero.experience;
+		position.captains.push_back(captain);
+	}
+	return position;
+}
+
+}

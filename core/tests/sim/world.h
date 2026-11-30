@@ -1,0 +1,117 @@
+#pragma once
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cmath>
+
+#include "vanguard/sim/atlas.h"
+#include "vanguard/sim/odds.h"
+#include "vanguard/sim/position.h"
+#include "vanguard/sim/rulebook.h"
+
+namespace vanguard::sim::fixture
+{
+
+inline AtlasOptions quiet()
+{
+	AtlasOptions options;
+	options.lookoutGap = 1000;
+	return options;
+}
+
+inline Start grass(int width, int height, int levels = 1)
+{
+	Start start;
+	start.ground.size = {width, height, levels};
+	size_t count = static_cast<size_t>(width) * height * levels;
+	start.ground.step.assign(count, 100);
+	start.ground.road.assign(count, 0);
+	start.ground.seen.assign(count, 1);
+	start.rules.sight = 5;
+	start.rules.levels = {0, 1000, 2000, 3200};
+	start.rules.hireDaily = 1500;
+	start.rules.heroCap = 4;
+	return start;
+}
+
+inline int addPlace(Start & start, int x, int y, int z = 0)
+{
+	PlaceSpec place;
+	place.id = static_cast<int>(start.places.size());
+	place.tile = {x, y, z};
+	place.kind = "place";
+	place.seen = true;
+	start.places.push_back(place);
+	return static_cast<int>(start.places.size()) - 1;
+}
+
+inline int addHero(Start & start, int x, int y, int z = 0)
+{
+	HeroSpec hero;
+	hero.id = static_cast<int>(start.heroes.size());
+	hero.tile = {x, y, z};
+	hero.army = 1000;
+	hero.points = 1500;
+	hero.daily = 1500;
+	start.heroes.push_back(hero);
+	return static_cast<int>(start.heroes.size()) - 1;
+}
+
+inline Start corridor()
+{
+	Start start = grass(11, 2);
+	for(int x = 0; x < 11; ++x)
+		start.ground.step[start.ground.index({x, 0, 0})] = 0;
+	start.ground.step[start.ground.index({5, 0, 0})] = 100;
+	addHero(start, 0, 1);
+	return start;
+}
+
+inline int addTown(Start & start, int x, int y)
+{
+	TownSpec town;
+	town.id = static_cast<int>(start.towns.size());
+	town.tile = {x, y, 0};
+	start.towns.push_back(town);
+	return static_cast<int>(start.towns.size()) - 1;
+}
+
+inline BuildingSpec building(int id, int64_t gold)
+{
+	BuildingSpec spec;
+	spec.id = id;
+	spec.name = "b" + std::to_string(id);
+	spec.cost[Res::Gold] = gold;
+	return spec;
+}
+
+struct World
+{
+	Atlas atlas;
+	FixedOdds odds;
+	Rulebook rules;
+	Position position;
+
+	explicit World(Start start, AtlasOptions options = quiet(), uint64_t seed = 1)
+		: atlas(std::move(start), options)
+		, odds(1.0)
+		, rules(atlas, odds)
+		, position(first(atlas, seed))
+	{
+	}
+
+	Node place(int index) const { return atlas.placeNode(index); }
+
+	void travel(int captain, Node to)
+	{
+		ASSERT_TRUE(rules.go(position, captain, to, position.captains[captain].learn));
+		for(int i = 0; i < 40 && position.captains[captain].to != NoNode && position.captains[captain].alive; ++i)
+		{
+			if(!rules.march(position, captain))
+				rules.dawn(position);
+		}
+	}
+};
+
+}

@@ -1,0 +1,37 @@
+#pragma once
+
+#include "vanguard/sim/atlas.h"
+#include "vanguard/sim/odds.h"
+#include "vanguard/sim/position.h"
+
+namespace vanguard::sim
+{
+
+class Rulebook
+{
+public:
+	Rulebook(const Atlas & atlas, const Meeting & meeting);
+
+	const Atlas & atlas() const;
+	const Meeting & meeting() const;
+	bool go(Position & position, int captain, Node to, bool learn) const;
+	bool build(Position & position, int seat, int building) const;
+	int64_t recruit(Position & position, int seat, int64_t keep) const;
+	bool hire(Position & position, int seat) const;
+	bool march(Position & position, int captain) const;
+	void dawn(Position & position) const;
+	bool canBuild(const Position & position, int seat, int building) const;
+	bool needsMet(const Position & position, int seat, int building) const;
+
+private:
+	const Atlas & atlas_;
+	const Meeting & meeting_;
+
+	bool fight(Position & position, int captain, Node guard) const;
+	bool visit(Position & position, int captain) const;
+	void give(Position & position, int captain, Node place) const;
+	void earn(Position & position, int captain, int64_t experience) const;
+	int dwellingOf(const Position & position, int seat, int level) const;
+};
+
+}

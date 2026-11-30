@@ -15,6 +15,12 @@ add_library(vanguard_core STATIC
 	src/books.cpp
 	src/bestiary.cpp
 	src/sim/start.cpp
+	src/sim/odds.cpp
+	src/sim/atlas.cpp
+	src/sim/position.cpp
+	src/sim/rulebook.cpp
+	src/sim/campaign.cpp
+	src/sim/worth.cpp
 )
 target_include_directories(vanguard_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_compile_features(vanguard_core PUBLIC cxx_std_20)
@@ -33,10 +39,17 @@ if(VANGUARD_TOP_LEVEL)
 		tests/test_foresight.cpp
 		tests/test_bestiary.cpp
 		tests/sim/test_start.cpp
+		tests/sim/test_odds.cpp
+		tests/sim/test_atlas.cpp
+		tests/sim/test_rulebook.cpp
+		tests/sim/test_campaign.cpp
 	)
 	target_link_libraries(vanguard_core_tests PRIVATE vanguard_core gtest gtest_main)
 	target_include_directories(vanguard_core_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
 	target_compile_options(vanguard_core_tests PRIVATE -Wall -Wextra -Werror)
+	add_executable(vanguard_sim tools/vanguard_sim.cpp)
+	target_link_libraries(vanguard_sim PRIVATE vanguard_core)
+	target_compile_options(vanguard_sim PRIVATE -Wall -Wextra -Werror)
 	enable_testing()
 	add_test(NAME vanguard_core_tests COMMAND vanguard_core_tests)
 endif()

@@ -1,0 +1,362 @@
+#include "vanguard/sim/campaign.h"
+#include "vanguard/sim/worth.h"
+
+#include "world.h"
+
+#include <random>
+
+using namespace vanguard;
+using namespace vanguard::sim;
+using namespace vanguard::sim::fixture;
+
+namespace
+{
+
+Start busy(uint32_t seed)
+{
+	std::mt19937 random(seed);
+	auto pick = [&](int low, int high) { return static_cast<int>(random() % (high - low + 1)) + low; };
+	Start start = grass(36, 36);
+	start.purse[Res::Gold] = 6000;
+	start.purse[Res::Wood] = 10;
+	start.rules.hireCost[Res::Gold] = 2500;
+	start.rules.hireArmy = 400;
+	start.rules.hireGain = 0.03;
+	for(int i = 0; i < 40; ++i)
+	{
+		int x = pick(0, 35);
+		int y = pick(0, 35);
+		int step = pick(0, 6) == 0 ? 0 : 100;
+		start.ground.step[start.ground.index({x, y, 0})] = static_cast<uint16_t>(step);
+	}
+	for(size_t i = 0; i < start.ground.seen.size(); ++i)
+	{
+		int x = static_cast<int>(i) % 36;
+		int y = static_cast<int>(i) / 36;
+		start.ground.seen[i] = (x - 18) * (x - 18) + (y - 18) * (y - 18) < 100 ? 1 : 0;
+	}
+	start.ground.step[start.ground.index({18, 18, 0})] = 100;
+	TownSpec town;
+	town.id = 0;
+	town.tile = {18, 18, 0};
+	BuildingSpec hall = building(1, 1500);
+	hall.daily[Res::Gold] = 1000;
+	BuildingSpec lair = building(2, 800);
+	lair.level = 0;
+	lair.growth = 12;
+	lair.unitStrength = 70;
+	lair.unitCost[Res::Gold] = 60;
+	lair.needs = {1};
+	BuildingSpec upgrade = building(3, 900);
+	upgrade.level = 0;
+	upgrade.growth = 12;
+	upgrade.unitStrength = 100;
+	upgrade.unitCost[Res::Gold] = 90;
+	upgrade.replaces = 2;
+	upgrade.needs = {2};
+	BuildingSpec fort = building(4, 400);
+	fort.fort = 50;
+	fort.needs = {1};
+	BuildingSpec second = building(5, 1000);
+	second.level = 1;
+	second.growth = 6;
+	second.unitStrength = 250;
+	second.unitCost[Res::Gold] = 250;
+	second.unitCost[Res::Wood] = 1;
+	second.needs = {4};
+	town.buildings = {hall, lair, upgrade, fort, second};
+	town.waiting = {0, 0};
+	start.towns.push_back(town);
+	addHero(start, 18, 18);
+	start.heroes[0].gain = 0.05;
+	for(int i = 0; i < 40; ++i)
+	{
+		int x = pick(0, 35);
+		int y = pick(0, 35);
+		if(start.ground.step[start.ground.index({x, y, 0})] == 0 || (x == 18 && y == 18))
+			continue;
+		bool taken = false;
+		for(const PlaceSpec & other : start.places)
+			taken = taken || (other.tile.x == x && other.tile.y == y);
+		if(taken)
+			continue;
+		int index = addPlace(start, x, y);
+		PlaceSpec & place = start.places[index];
+		place.seen = start.ground.seen[start.ground.index({x, y, 0})] != 0;
+		switch(pick(0, 5))
+		{
+		case 0:
+			place.gift.once[Res::Gold] = pick(100, 800);
+			break;
+		case 1:
+			place.gift.either = true;
+			place.gift.once[Res::Gold] = 1500;
+			place.gift.experience = 1000;
+			place.guard = pick(100, 900);
+			break;
+		case 2:
+			place.renewal = Renewal::Owned;
+			place.gift.daily[Res::Gold] = 1000;
+			place.guard = pick(100, 1500);
+			place.guardExperience = 100;
+			break;
+		case 3:
+			place.zone = true;
+			place.guard = pick(200, 3000);
+			place.guardExperience = pick(50, 400);
+			break;
+		case 4:
+		{
+			place.renewal = Renewal::Weekly;
+			place.guard = pick(0, 800);
+			Units units;
+			units.available = pick(2, 9);
+			units.growth = 4;
+			units.unitStrength = 120;
+			units.unitCost[Res::Gold] = 150;
+			place.gift.units = {units};
+			break;
+		}
+		default:
+			place.renewal = Renewal::PerHero;
+			place.gift.experience = 400;
+			break;
+		}
+	}
+	return start;
+}
+
+}
+
+TEST(Play, TheSameSeedGivesAnEqualPositionTwice)
+{
+	Start start = busy(3);
+	RatioOdds odds;
+	Atlas atlas(start);
+	Rulebook rules(atlas, odds);
+	Plan plan;
+	Position a = play(rules, first(atlas, 9), plan, 28);
+	Position b = play(rules, first(atlas, 9), plan, 28);
+	EXPECT_EQ(a, b);
+	EXPECT_GT(a.won + a.lost, 0);
+}
+
+TEST(Play, ADifferentSeedCanGiveADifferentMonth)
+{
+	Start start = busy(3);
+	RatioOdds odds(2.0);
+	Atlas atlas(start);
+	Rulebook rules(atlas, odds);
+	Plan plan;
+	bool differs = false;
+	Position base = play(rules, first(atlas, 1), plan, 28);
+	for(uint64_t seed = 2; seed < 12; ++seed)
+		differs = differs || !(play(rules, first(atlas, seed), plan, 28) == base);
+	EXPECT_TRUE(differs);
+}
+
+TEST(Play, ThePurseNeverGoesNegativeUnderARandomMonth)
+{
+	RatioOdds odds;
+	for(uint32_t layout = 1; layout <= 6; ++layout)
+	{
+		Start start = busy(layout);
+		Atlas atlas(start);
+		Rulebook rules(atlas, odds);
+		Plan plan;
+		plan.habits.heroes = 3;
+		for(int lastDay = 1; lastDay <= 28; ++lastDay)
+		{
+			Position position = play(rules, first(atlas, layout), plan, lastDay);
+			for(int64_t amount : position.purse.amount)
+				ASSERT_GE(amount, 0) << "layout " << layout << " day " << lastDay;
+		}
+	}
+}
+
+TEST(Play, ARowIsWrittenForEveryDay)
+{
+	Start start = busy(2);
+	RatioOdds odds;
+	Atlas atlas(start);
+	Rulebook rules(atlas, odds);
+	std::vector<DayRow> log;
+	play(rules, first(atlas, 1), Plan{}, 10, &log);
+	ASSERT_EQ(log.size(), 10u);
+	for(size_t i = 0; i < log.size(); ++i)
+		EXPECT_EQ(log[i].day, static_cast<int>(i) + 1);
+	EXPECT_GE(log.back().known, log.front().known);
+}
+
+TEST(Play, TheDefaultGrowsTheArmyOverAMonth)
+{
+	Start start = busy(2);
+	RatioOdds odds;
+	Atlas atlas(start);
+	Rulebook rules(atlas, odds);
+	ArmyWorth worth;
+	Position begin = first(atlas, 1);
+	Position end = play(rules, begin, Plan{}, 28);
+	EXPECT_GT(worth.of(end), worth.of(begin));
+}
+
+TEST(Play, APlansBuildOrderIsFollowed)
+{
+	Start start = grass(10, 10);
+	start.purse[Res::Gold] = 150;
+	TownSpec town;
+	town.tile = {5, 5, 0};
+	BuildingSpec big = building(1, 100);
+	big.daily[Res::Gold] = 900;
+	BuildingSpec small = building(2, 100);
+	small.daily[Res::Gold] = 100;
+	town.buildings = {big, small};
+	start.towns.push_back(town);
+	addHero(start, 0, 0);
+	FixedOdds odds;
+	Atlas atlas(start, quiet());
+	Rulebook rules(atlas, odds);
+
+	Position byDefault = play(rules, first(atlas, 1), Plan{}, 1);
+	EXPECT_EQ(byDefault.seats[0].built, (std::vector<uint8_t>{1, 0}));
+
+	Plan plan;
+	plan.builds = {{1, 0}};
+	Position byPlan = play(rules, first(atlas, 1), plan, 1);
+	EXPECT_EQ(byPlan.seats[0].built, (std::vector<uint8_t>{0, 1}));
+}
+
+TEST(Play, APlanBuildWaitsForGoldInsteadOfSkipping)
+{
+	Start start = grass(10, 10);
+	start.purse[Res::Gold] = 50;
+	TownSpec town;
+	town.tile = {5, 5, 0};
+	town.buildings = {building(1, 100), building(2, 10)};
+	start.towns.push_back(town);
+	addHero(start, 0, 0);
+	FixedOdds odds;
+	Atlas atlas(start, quiet());
+	Rulebook rules(atlas, odds);
+	Plan plan;
+	plan.builds = {{0, 1}};
+	Position position = play(rules, first(atlas, 1), plan, 1);
+	EXPECT_EQ(position.seats[0].built, (std::vector<uint8_t>{0, 0}));
+}
+
+TEST(Play, ATargetOrderIsFollowed)
+{
+	Start start = grass(12, 12);
+	addHero(start, 0, 0);
+	int a = addPlace(start, 0, 5);
+	int c = addPlace(start, 5, 0);
+	start.places[a].gift.once[Res::Gold] = 100;
+	start.places[c].gift.once[Res::Gold] = 100;
+	FixedOdds odds;
+	Atlas atlas(start, quiet());
+	Rulebook rules(atlas, odds);
+	Plan plan;
+	plan.targets = {{{atlas.placeNode(c), false}, {atlas.placeNode(a), false}}};
+	Position cThenA = play(rules, first(atlas, 1), plan, 1);
+	EXPECT_EQ(cThenA.captains[0].at, atlas.placeNode(a));
+	EXPECT_TRUE(cThenA.marks[atlas.placeNode(c)] & Taken);
+	plan.targets = {{{atlas.placeNode(a), false}, {atlas.placeNode(c), false}}};
+	Position aThenC = play(rules, first(atlas, 1), plan, 1);
+	EXPECT_EQ(aThenC.captains[0].at, atlas.placeNode(c));
+}
+
+TEST(Play, AnImpossibleEntryIsSkipped)
+{
+	Start start = grass(12, 12);
+	addHero(start, 0, 0);
+	int hidden = addPlace(start, 8, 8);
+	int c = addPlace(start, 5, 0);
+	start.places[hidden].seen = false;
+	start.places[c].gift.once[Res::Gold] = 100;
+	std::fill(start.ground.seen.begin(), start.ground.seen.end(), 0);
+	start.places[c].seen = true;
+	start.towns.push_back({});
+	start.towns[0].tile = {11, 11, 0};
+	start.towns[0].buildings = {building(1, 10)};
+	start.towns[0].buildings[0].needs = {99};
+	FixedOdds odds;
+	Atlas atlas(start, quiet());
+	Rulebook rules(atlas, odds);
+	Plan plan;
+	plan.targets = {{{atlas.placeNode(hidden), false}, {NoNode, false}, {999, false}, {atlas.campNode(0), false}, {atlas.placeNode(c), false}}};
+	plan.builds = {{-1, 7, 0}};
+	Position position = play(rules, first(atlas, 1), plan, 1);
+	EXPECT_EQ(position.captains[0].at, atlas.placeNode(c));
+	EXPECT_EQ(position.purse[Res::Gold], 100);
+}
+
+TEST(Play, ADefaultCaptainAvoidsAGuardItCannotBeat)
+{
+	Start start = grass(12, 12);
+	addHero(start, 0, 0);
+	int strong = addPlace(start, 3, 0);
+	start.places[strong].guard = 9000;
+	start.places[strong].gift.once[Res::Gold] = 5000;
+	FixedOdds odds;
+	Atlas atlas(start, quiet());
+	Rulebook rules(atlas, odds);
+	Position position = play(rules, first(atlas, 1), Plan{}, 5);
+	EXPECT_TRUE(position.captains[0].alive);
+	EXPECT_EQ(position.lost, 0);
+	EXPECT_EQ(position.purse[Res::Gold], 0);
+}
+
+TEST(Play, TheDefaultBuildsIncomeThenDwellingsThenTheirNeeds)
+{
+	Start start = grass(10, 10);
+	start.purse[Res::Gold] = 100000;
+	TownSpec town;
+	town.tile = {5, 5, 0};
+	BuildingSpec hall = building(1, 100);
+	hall.daily[Res::Gold] = 500;
+	BuildingSpec lair = building(2, 300);
+	lair.level = 0;
+	lair.growth = 5;
+	lair.needs = {3};
+	BuildingSpec tower = building(3, 200);
+	BuildingSpec idle = building(4, 10);
+	town.buildings = {hall, lair, tower, idle};
+	town.waiting = {0};
+	start.towns.push_back(town);
+	addHero(start, 0, 0);
+	FixedOdds odds;
+	Atlas atlas(start, quiet());
+	Rulebook rules(atlas, odds);
+	EXPECT_EQ(play(rules, first(atlas, 1), Plan{}, 1).seats[0].built, (std::vector<uint8_t>{1, 0, 0, 0}));
+	EXPECT_EQ(play(rules, first(atlas, 1), Plan{}, 2).seats[0].built, (std::vector<uint8_t>{1, 0, 1, 0}));
+	EXPECT_EQ(play(rules, first(atlas, 1), Plan{}, 3).seats[0].built, (std::vector<uint8_t>{1, 1, 1, 0}));
+}
+
+TEST(Play, TheDefaultHiresUpToTheHabitAndRecruits)
+{
+	Start start = grass(10, 10);
+	start.purse[Res::Gold] = 20000;
+	start.rules.hireCost[Res::Gold] = 2500;
+	start.rules.hireArmy = 300;
+	TownSpec town;
+	town.tile = {5, 5, 0};
+	town.waiting = {10};
+	BuildingSpec lair = building(1, 0);
+	lair.built = true;
+	lair.level = 0;
+	lair.growth = 5;
+	lair.unitStrength = 50;
+	lair.unitCost[Res::Gold] = 10;
+	town.buildings = {lair};
+	start.towns.push_back(town);
+	addHero(start, 0, 0);
+	FixedOdds odds;
+	Atlas atlas(start, quiet());
+	Rulebook rules(atlas, odds);
+	Plan plan;
+	plan.habits.heroes = 2;
+	Position position = play(rules, first(atlas, 1), plan, 1);
+	EXPECT_EQ(position.captains.size(), 2u);
+	EXPECT_EQ(position.captains[1].army, 300 + 500);
+	EXPECT_EQ(position.purse[Res::Gold], 20000 - 2500 - 100);
+}
