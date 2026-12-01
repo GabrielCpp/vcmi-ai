@@ -18,4 +18,10 @@ public:
 	double of(const Position & position) const override;
 };
 
+class LeadWorth : public Worth
+{
+public:
+	double of(const Position & position) const override;
+};
+
 }

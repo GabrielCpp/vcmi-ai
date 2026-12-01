@@ -441,10 +441,10 @@ void day(const Context & context, Position & position)
 
 DayRow dayRow(const Position & position)
 {
-	ArmyWorth worth;
 	DayRow row;
 	row.day = position.day;
-	row.army = static_cast<int64_t>(worth.of(position));
+	row.army = static_cast<int64_t>(ArmyWorth().of(position));
+	row.lead = static_cast<int64_t>(LeadWorth().of(position));
 	for(const Seat & seat : position.seats)
 		row.garrison += seat.garrison;
 	row.income = position.income[Res::Gold];
@@ -452,7 +452,10 @@ DayRow dayRow(const Position & position)
 	row.heroes = living(position);
 	for(const Captain & hero : position.captains)
 		if(hero.alive)
+		{
 			row.level = std::max(row.level, hero.level);
+			row.host += hero.army;
+		}
 	for(uint8_t marks : position.marks)
 	{
 		row.taken += (marks & Taken) ? 1 : 0;

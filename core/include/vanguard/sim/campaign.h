@@ -52,6 +52,8 @@ struct DayRow
 	int won = 0;
 	int lost = 0;
 	Tally tally;
+	int64_t host = 0;
+	int64_t lead = 0;
 };
 
 DayRow dayRow(const Position & position);

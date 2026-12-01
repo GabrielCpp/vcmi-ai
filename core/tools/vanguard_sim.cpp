@@ -393,9 +393,9 @@ int describe(const Args & args)
 
 void table(const std::vector<DayRow> & log)
 {
-	std::printf("day   army income   gold lvl heroes taken known won lost  troops  builds   found  fallen\n");
+	std::printf("day   army income   gold lvl heroes taken known won lost  troops  builds   found  fallen    host    lead\n");
 	for(const DayRow & row : log)
-		std::printf("%3d %7lld %6lld %6lld %3d %6d %5d %5d %3d %4d %7lld %7lld %7lld %7lld\n", row.day, static_cast<long long>(row.army), static_cast<long long>(row.income), static_cast<long long>(row.gold), row.level, row.heroes, row.taken, row.known, row.won, row.lost, static_cast<long long>(row.tally.troopGold), static_cast<long long>(row.tally.buildGold), static_cast<long long>(row.tally.foundGold), static_cast<long long>(row.tally.fallen));
+		std::printf("%3d %7lld %6lld %6lld %3d %6d %5d %5d %3d %4d %7lld %7lld %7lld %7lld %7lld %7lld\n", row.day, static_cast<long long>(row.army), static_cast<long long>(row.income), static_cast<long long>(row.gold), row.level, row.heroes, row.taken, row.known, row.won, row.lost, static_cast<long long>(row.tally.troopGold), static_cast<long long>(row.tally.buildGold), static_cast<long long>(row.tally.foundGold), static_cast<long long>(row.tally.fallen), static_cast<long long>(row.host), static_cast<long long>(row.lead));
 }
 
 struct Setup
@@ -490,6 +490,15 @@ std::unique_ptr<Breeder> breederNamed(const std::string & name)
 	throw std::runtime_error("unknown breeder " + name);
 }
 
+std::unique_ptr<Worth> worthNamed(const std::string & name)
+{
+	if(name == "army")
+		return std::make_unique<ArmyWorth>();
+	if(name == "lead")
+		return std::make_unique<LeadWorth>();
+	throw std::runtime_error("unknown worth " + name);
+}
+
 std::vector<std::unique_ptr<Land>> landsOf(const Args & args, const Atlas & atlas, const Meeting & meeting)
 {
 	std::vector<std::unique_ptr<Land>> lands;
@@ -567,7 +576,8 @@ int breed(const Args & args)
 	Atlas atlas(setup.start);
 	RatioOdds odds;
 	Rulebook rules(atlas, odds);
-	ArmyWorth worth;
+	const std::unique_ptr<Worth> chosen = worthNamed(args.text("worth", "army"));
+	const Worth & worth = *chosen;
 	Season season{rules, worth, first(atlas, seed), setup.lastDay, seedsFrom(seed, seeds), {}};
 	Season fresh{rules, worth, season.first, season.lastDay, seedsFrom(seed + 1000, static_cast<int>(args.number("fresh", 16))), {}};
 	std::vector<std::unique_ptr<Land>> lands = landsOf(args, atlas, odds);
@@ -626,7 +636,8 @@ int roll(const Args & args)
 	Atlas atlas(setup.start);
 	RatioOdds odds;
 	Rulebook rules(atlas, odds);
-	ArmyWorth worth;
+	const std::unique_ptr<Worth> chosen = worthNamed(args.text("worth", "army"));
+	const Worth & worth = *chosen;
 	std::unique_ptr<Breeder> breeder = breederNamed(args.text("breeder", "niches"));
 	Position position = first(atlas, seed);
 	Plan plan;

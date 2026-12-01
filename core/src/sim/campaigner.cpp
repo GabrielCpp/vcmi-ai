@@ -284,12 +284,13 @@ Plan settle(const Brief & brief, const Atlas & atlas)
 	return plan;
 }
 
-Campaigner::Campaigner(Scout scout, std::shared_ptr<const Breeder> breeder, std::shared_ptr<const Meeting> meeting, Drill drill, std::shared_ptr<const Beyond> beyond)
+Campaigner::Campaigner(Scout scout, std::shared_ptr<const Breeder> breeder, std::shared_ptr<const Meeting> meeting, Drill drill, std::shared_ptr<const Beyond> beyond, std::shared_ptr<const Worth> worth)
 	: scout(std::move(scout))
 	, breeder(std::move(breeder))
 	, meeting(std::move(meeting))
 	, drill(drill)
 	, beyond(std::move(beyond))
+	, worth(std::move(worth))
 {
 }
 
@@ -298,7 +299,6 @@ TurnReport Campaigner::takeTurn(Game & game)
 	const Budget budget = drill.time ? Budget(drill.months, *drill.time) : Budget(drill.months);
 	Atlas atlas(scout());
 	Rulebook rulebook(atlas, *meeting);
-	ArmyWorth worth;
 	const int day = atlas.start().day;
 	const int lastDay = drill.judged && day < *drill.judged ? *drill.judged : std::max(drill.lastDay, day + drill.ahead);
 
@@ -306,7 +306,7 @@ TurnReport Campaigner::takeTurn(Game & game)
 	for(Start & land : beyond->lands(atlas.start(), drill.lands))
 		lands.push_back(std::make_unique<Land>(std::move(land), atlas, *meeting));
 
-	Season season{rulebook, worth, first(atlas, 0), lastDay, {}, {}};
+	Season season{rulebook, *worth, first(atlas, 0), lastDay, {}, {}};
 	for(const std::unique_ptr<Land> & land : lands)
 		season.lands.push_back(land.get());
 	for(int i = 0; i < drill.seeds; ++i)

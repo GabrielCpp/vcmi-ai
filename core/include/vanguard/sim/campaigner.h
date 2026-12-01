@@ -3,6 +3,7 @@
 #include "vanguard/planner.h"
 #include "vanguard/sim/beyond.h"
 #include "vanguard/sim/breeder.h"
+#include "vanguard/sim/worth.h"
 
 #include <functional>
 #include <memory>
@@ -71,7 +72,7 @@ class Campaigner : public Planner
 public:
 	using Scout = std::function<Start()>;
 
-	Campaigner(Scout scout, std::shared_ptr<const Breeder> breeder, std::shared_ptr<const Meeting> meeting, Drill drill = {}, std::shared_ptr<const Beyond> beyond = std::make_shared<Bare>());
+	Campaigner(Scout scout, std::shared_ptr<const Breeder> breeder, std::shared_ptr<const Meeting> meeting, Drill drill = {}, std::shared_ptr<const Beyond> beyond = std::make_shared<Bare>(), std::shared_ptr<const Worth> worth = std::make_shared<ArmyWorth>());
 
 	TurnReport takeTurn(Game & game) override;
 	const Bred & bred() const;
@@ -84,6 +85,7 @@ private:
 	std::shared_ptr<const Meeting> meeting;
 	Drill drill;
 	std::shared_ptr<const Beyond> beyond;
+	std::shared_ptr<const Worth> worth;
 	Brief carried;
 	Bred last;
 	Outlook view;
