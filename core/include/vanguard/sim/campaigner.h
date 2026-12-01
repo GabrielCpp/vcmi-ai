@@ -62,6 +62,8 @@ struct Drill
 	std::optional<int> judged;
 };
 
+int horizon(const Drill & drill, int day);
+
 struct Outlook
 {
 	DayRow morning;

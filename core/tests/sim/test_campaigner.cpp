@@ -483,8 +483,10 @@ TEST(Campaigning, TheHorizonEndsOnTheJudgedDay)
 	Campaigner([start] { return start; }, told, odds, drill).takeTurn(game);
 	start.day = 28;
 	Campaigner([start] { return start; }, told, odds, drill).takeTurn(game);
+	start.day = 29;
+	Campaigner([start] { return start; }, told, odds, drill).takeTurn(game);
 
-	EXPECT_EQ(horizons, (std::vector<int>{34, 28, 42}));
+	EXPECT_EQ(horizons, (std::vector<int>{34, 28, 28, 43}));
 }
 
 TEST(Campaigning, APlanIsJudgedInTheLandsBeyond)

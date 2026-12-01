@@ -327,6 +327,11 @@ Plan settle(const Brief & brief, const Atlas & atlas)
 	return plan;
 }
 
+int horizon(const Drill & drill, int day)
+{
+	return drill.judged && day <= *drill.judged ? *drill.judged : std::max(drill.lastDay, day + drill.ahead);
+}
+
 Campaigner::Campaigner(Scout scout, std::shared_ptr<const Breeder> breeder, std::shared_ptr<const Meeting> meeting, Drill drill, std::shared_ptr<const Beyond> beyond, std::shared_ptr<const Worth> worth)
 	: scout(std::move(scout))
 	, breeder(std::move(breeder))
@@ -343,7 +348,7 @@ TurnReport Campaigner::takeTurn(Game & game)
 	Atlas atlas(scout());
 	Rulebook rulebook(atlas, *meeting);
 	const int day = atlas.start().day;
-	const int lastDay = drill.judged && day < *drill.judged ? *drill.judged : std::max(drill.lastDay, day + drill.ahead);
+	const int lastDay = horizon(drill, day);
 
 	std::vector<std::unique_ptr<Land>> lands;
 	for(Start & land : beyond->lands(atlas.start(), drill.lands))
