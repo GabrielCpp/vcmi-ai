@@ -4,6 +4,7 @@
 
 #include "Busy.h"
 #include "Foes.h"
+#include "Handover.h"
 
 #include "vanguard/planner.h"
 
@@ -73,6 +74,7 @@ private:
 
 	Busy busy;
 	Foes foes;
+	Handover handover;
 	std::optional<Attack> attack;
 	BattleSide fighting{};
 	std::set<ObjectInstanceID> visited;

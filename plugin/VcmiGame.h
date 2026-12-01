@@ -17,6 +17,7 @@ VCMI_LIB_NAMESPACE_END
 
 class Busy;
 class Foes;
+class Handover;
 
 std::vector<vanguard::Recruit> purchasesAt(const CGDwelling & dwelling, const ResourceSet & gold);
 vanguard::Resources resourcesOf(const ResourceSet & set);
@@ -27,7 +28,7 @@ class VcmiGame : public vanguard::Game
 public:
 	using Visited = std::function<bool(ObjectInstanceID)>;
 
-	VcmiGame(CCallback & cb, PlayerColor player, Busy & busy, const Foes & foes, Visited visited);
+	VcmiGame(CCallback & cb, PlayerColor player, Busy & busy, const Foes & foes, Handover & handover, Visited visited);
 	~VcmiGame() override;
 
 	vanguard::Tile mapSize() const override;
@@ -65,12 +66,15 @@ private:
 	const CGTownInstance * ourTown(vanguard::ObjectId id) const;
 	const CGTownInstance * marketTown() const;
 	bool monsterAt(const int3 & at) const;
+	bool atGate(const CGHeroInstance & walker, const CGTownInstance & town) const;
+	bool pass(vanguard::ObjectId from, vanguard::ObjectId to, vanguard::ObjectId town);
 	void settle();
 
 	CCallback & cb;
 	PlayerColor player;
 	Busy & busy;
 	const Foes & foes;
+	Handover & handover;
 	Visited visited;
 	mutable std::unique_ptr<Look> seen;
 };

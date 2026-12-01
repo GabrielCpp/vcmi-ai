@@ -3,6 +3,7 @@
 
 #include "Busy.h"
 #include "Foes.h"
+#include "Handover.h"
 #include "Mechanics.h"
 #include "VcmiGame.h"
 
@@ -409,7 +410,8 @@ struct Reader
 sim::Start survey(CCallback & cb, PlayerColor player, const Foes & foes, bool pastFog)
 {
 	Busy busy;
-	VcmiGame game(cb, player, busy, foes, [](ObjectInstanceID)
+	Handover handover;
+	VcmiGame game(cb, player, busy, foes, handover, [](ObjectInstanceID)
 	{
 		return false;
 	});

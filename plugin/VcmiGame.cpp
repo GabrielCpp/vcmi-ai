@@ -3,6 +3,7 @@
 
 #include "Busy.h"
 #include "Foes.h"
+#include "Handover.h"
 #include "Mechanics.h"
 
 #include "lib/CCreatureHandler.h"
@@ -35,6 +36,32 @@ constexpr int64_t MillGold = 750;
 constexpr int64_t WheelGold = 1000;
 constexpr int64_t GardenGold = 500;
 constexpr int64_t TownDailyGold = 1000;
+
+SlotID keptSlot(const CGHeroInstance & hero)
+{
+	SlotID keep;
+	int speed = 0;
+	int64_t value = 0;
+	for(const auto & slot : hero.Slots())
+	{
+		const int pace = slot.second->getInitiative();
+		const int64_t price = slot.second->getCreature()->getAIValue();
+		if(keep.validSlot() && (pace < speed || (pace == speed && price >= value)))
+			continue;
+		keep = slot.first;
+		speed = pace;
+		value = price;
+	}
+	return keep;
+}
+
+bool laden(const CGHeroInstance & hero)
+{
+	int64_t count = 0;
+	for(const auto & slot : hero.Slots())
+		count += slot.second->getCount();
+	return count > 1;
+}
 
 int3 posOf(const vanguard::Tile & at)
 {
@@ -202,11 +229,12 @@ struct VcmiGame::Look
 	}
 };
 
-VcmiGame::VcmiGame(CCallback & cb, PlayerColor player, Busy & busy, const Foes & foes, Visited visited)
+VcmiGame::VcmiGame(CCallback & cb, PlayerColor player, Busy & busy, const Foes & foes, Handover & handover, Visited visited)
 	: cb(cb)
 	, player(player)
 	, busy(busy)
 	, foes(foes)
+	, handover(handover)
 	, visited(std::move(visited))
 {
 }
@@ -576,6 +604,42 @@ bool VcmiGame::monsterAt(const int3 & at) const
 	return false;
 }
 
+bool VcmiGame::atGate(const CGHeroInstance & walker, const CGTownInstance & town) const
+{
+	const int3 gate = town.visitablePos();
+	const int3 stand = walker.visitablePos();
+	if(walker.isGarrisoned() || stand.z != gate.z || stand.dist2dSQ(gate) > 2)
+		return false;
+	const CGPathNode * node = pathsOf(&walker)->getPathInfo(gate);
+	return node && node->reachable() && node->turns == 0;
+}
+
+bool VcmiGame::pass(vanguard::ObjectId fromId, vanguard::ObjectId toId, vanguard::ObjectId townId)
+{
+	const CGTownInstance * town = ourTown(townId);
+	const CGHeroInstance * from = ourHero(fromId);
+	const CGHeroInstance * to = ourHero(toId);
+	if(!town || !from || !to || !laden(*from))
+		return false;
+	const CGHeroInstance * holder = town->getVisitingHero();
+	if(holder != from && holder != to)
+		return false;
+	const CGHeroInstance * walker = holder == from ? to : from;
+	if(!atGate(*walker, *town))
+		return false;
+
+	const ui64 before = from->getArmyStrength();
+	handover.expect({from->id, to->id, keptSlot(*from)});
+	seen.reset();
+	cb.moveHero(walker, walker->convertFromVisitablePos(town->visitablePos()), false);
+	settle();
+	handover.forget();
+	from = ourHero(fromId);
+	const ui64 after = from ? from->getArmyStrength() : before;
+	logAi->info("Vanguard handover: hero %d passes troops worth %d to hero %d at the gate of town %d", fromId, static_cast<int>(before - after), toId, townId);
+	return after < before;
+}
+
 void VcmiGame::settle()
 {
 	auto unlock = vstd::makeUnlockSharedGuard(CGameState::mutex);
@@ -886,8 +950,17 @@ bool VcmiGame::takeGarrison(vanguard::ObjectId heroId, vanguard::ObjectId townId
 {
 	const CGTownInstance * town = ourTown(townId);
 	const CGHeroInstance * hero = ourHero(heroId);
-	if(!town || !hero || town->getGarrisonHero() || town->getVisitingHero() != hero)
+	if(!town || !hero || town->getGarrisonHero())
 		return false;
+	if(town->getVisitingHero() != hero)
+	{
+		const CGHeroInstance * holder = town->getVisitingHero();
+		if(!holder || holder->getOwner() != player || !atGate(*hero, *town))
+			return false;
+		const vanguard::ObjectId holderId = holder->id.getNum();
+		takeGarrison(holderId, townId);
+		return pass(holderId, heroId, townId);
+	}
 
 	std::vector<std::pair<SlotID, CreatureID>> stacks;
 	for(const auto & slot : town->Slots())
@@ -915,26 +988,10 @@ bool VcmiGame::leaveGarrison(vanguard::ObjectId heroId, vanguard::ObjectId townI
 	if(town->getVisitingHero() != hero)
 	{
 		const CGHeroInstance * holder = town->getVisitingHero();
-		const int3 gate = town->visitablePos();
-		const int3 stand = hero->visitablePos();
-		if(holder && !hero->isGarrisoned() && stand.z == gate.z && stand.dist2dSQ(gate) <= 2)
-			logAi->info("Vanguard handover: hero %d stands at town %d and cannot leave its troops, hero %d holds the gate", heroId, townId, holder->id.getNum());
-		return false;
+		return holder && holder->getOwner() == player && pass(heroId, holder->id.getNum(), townId);
 	}
 
-	SlotID keep;
-	int speed = 0;
-	int64_t value = 0;
-	for(const auto & slot : hero->Slots())
-	{
-		const int pace = slot.second->getInitiative();
-		const int64_t price = slot.second->getCreature()->getAIValue();
-		if(keep.validSlot() && (pace < speed || (pace == speed && price >= value)))
-			continue;
-		keep = slot.first;
-		speed = pace;
-		value = price;
-	}
+	const SlotID keep = keptSlot(*hero);
 	if(!keep.validSlot())
 		return false;
 

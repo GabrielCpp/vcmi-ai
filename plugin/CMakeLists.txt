@@ -5,6 +5,7 @@ set(Vanguard_SRCS
 		StdInc.cpp
 		Busy.cpp
 		Foes.cpp
+		Handover.cpp
 		Survey.cpp
 		VanguardAI.cpp
 		VcmiGame.cpp
@@ -15,6 +16,7 @@ set(Vanguard_HEADERS
 		StdInc.h
 		Busy.h
 		Foes.h
+		Handover.h
 		Survey.h
 		VanguardAI.h
 		VcmiGame.h

@@ -236,7 +236,7 @@ void VanguardAI::takeTurn()
 	saveStart();
 	try
 	{
-		VcmiGame game(*cb, playerID, busy, foes, seen());
+		VcmiGame game(*cb, playerID, busy, foes, handover, seen());
 		const auto began = std::chrono::steady_clock::now();
 		const vanguard::TurnReport report = planner->takeTurn(game);
 		const auto spent = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - began).count();
@@ -384,7 +384,7 @@ int VanguardAI::pickSkill(ObjectInstanceID heroId, const std::vector<SecondarySk
 	for(const SecondarySkill & skill : skills)
 		offers.push_back(boonOf(*hero, skill));
 
-	VcmiGame game(*cb, playerID, busy, foes, seen());
+	VcmiGame game(*cb, playerID, busy, foes, handover, seen());
 	vanguard::Foresight foresight = vanguard::makeForesight();
 	const vanguard::Choice choice = foresight.choose(game, heroId.getNum(), offers);
 	const auto spent = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
@@ -487,7 +487,19 @@ void VanguardAI::showUniversityWindow(const IMarket * market, const CGHeroInstan
 void VanguardAI::heroExchangeStarted(ObjectInstanceID hero1, ObjectInstanceID hero2, QueryID queryID)
 {
 	busy.queryOpened(queryID);
-	answerLater("heroExchangeStarted", queryID, 0);
+	later("heroExchangeStarted", [this, hero1, hero2, queryID]()
+	{
+		try
+		{
+			if(const std::optional<Transfer> transfer = handover.claim(hero1, hero2))
+				cb->bulkMoveArmy(transfer->from, transfer->to, transfer->keep);
+		}
+		catch(const std::exception & e)
+		{
+			logAi->error("Vanguard: passing troops between two heroes failed: %s", e.what());
+		}
+		answer(queryID, 0);
+	});
 }
 
 namespace
