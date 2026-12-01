@@ -293,6 +293,15 @@ void write(const Start & start, std::ostream & out)
 			<< " daily " << text(place.gift.daily) << '\n';
 		for(const Units & units : place.gift.units)
 			out << "units " << place.id << ' ' << units.available << ' ' << units.growth << ' ' << units.unitStrength << ' ' << text(units.unitCost) << '\n';
+		if(place.spent || !place.usedBy.empty())
+		{
+			out << "used " << place.id;
+			if(place.spent)
+				out << " all";
+			for(int hero : place.usedBy)
+				out << ' ' << hero;
+			out << '\n';
+		}
 	}
 
 	for(const HeroSpec & hero : start.heroes)
@@ -473,6 +482,27 @@ Start read(std::istream & in)
 			units.unitStrength = line.value<int64_t>();
 			units.unitCost = line.resources();
 			place.gift.units.push_back(units);
+		}
+		else if(key == "used")
+		{
+			PlaceSpec & place = byId(start.places, line.value<int>(), line);
+			std::string who;
+			while(line.next(who))
+			{
+				if(who == "all")
+				{
+					place.spent = true;
+					continue;
+				}
+				try
+				{
+					place.usedBy.push_back(std::stoi(who));
+				}
+				catch(const std::exception &)
+				{
+					line.fail("used needs all or a hero id");
+				}
+			}
 		}
 		else if(key == "hero")
 		{

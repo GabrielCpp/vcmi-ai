@@ -87,6 +87,24 @@ Start sample()
 	dwelling.gift.army = 300;
 	start.places.push_back(dwelling);
 
+	PlaceSpec mill;
+	mill.id = 50;
+	mill.tile = {2, 2, 0};
+	mill.kind = "chest";
+	mill.renewal = Renewal::Weekly;
+	mill.gift.once[Res::Gold] = 750;
+	mill.spent = true;
+	start.places.push_back(mill);
+
+	PlaceSpec stone;
+	stone.id = 51;
+	stone.tile = {1, 2, 0};
+	stone.kind = "boost";
+	stone.renewal = Renewal::PerHero;
+	stone.gift.experience = 1000;
+	stone.usedBy = {7, 9};
+	start.places.push_back(stone);
+
 	HeroSpec hero;
 	hero.id = 7;
 	hero.tile = {0, 0, 0};
@@ -216,6 +234,36 @@ TEST(Start, RefusesUnitsForAPlaceItHasNotRead)
 	replace(text, "units 40 ", "units 41 ");
 	std::istringstream in(text);
 	EXPECT_THROW(read(in), BadStart);
+}
+
+TEST(Start, RefusesUsedForAPlaceItHasNotRead)
+{
+	std::string text = written(sample());
+	replace(text, "used 50 ", "used 52 ");
+	std::istringstream in(text);
+	EXPECT_THROW(read(in), BadStart);
+}
+
+TEST(Start, RefusesAUsedLineThatNamesNoHero)
+{
+	std::string text = written(sample());
+	replace(text, "used 51 7 9", "used 51 7 nine");
+	std::istringstream in(text);
+	EXPECT_THROW(read(in), BadStart);
+}
+
+TEST(Start, ATextWithNoUsedLineLeavesEveryPlaceFresh)
+{
+	std::string text = written(sample());
+	replace(text, "used 50 all\n", "");
+	replace(text, "used 51 7 9\n", "");
+	std::istringstream in(text);
+	const Start start = read(in);
+	for(const PlaceSpec & place : start.places)
+	{
+		EXPECT_FALSE(place.spent);
+		EXPECT_TRUE(place.usedBy.empty());
+	}
 }
 
 TEST(Start, RefusesAGroundThatDoesNotMatchItsSize)

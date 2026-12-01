@@ -8,6 +8,8 @@ namespace vanguard::sim
 namespace
 {
 
+constexpr uint8_t EveryCaptain = 0xFF;
+
 bool replaced(const TownSpec & town, int id)
 {
 	return std::any_of(town.buildings.begin(), town.buildings.end(), [id](const BuildingSpec & other) { return other.built && other.replaces == id; });
@@ -44,6 +46,13 @@ Position first(const Atlas & atlas, uint64_t seed)
 			}
 			for(size_t i = 0; i < place.gift.units.size(); ++i)
 				position.stock[atlas.unitsBase(n) + i] = place.gift.units[i].available;
+			if(place.spent && place.renewal == Renewal::PerHero)
+				position.visitedBy[n] = EveryCaptain;
+			else if(place.spent)
+				position.marks[n] |= Taken;
+			for(size_t i = 0; i < start.heroes.size(); ++i)
+				if(std::find(place.usedBy.begin(), place.usedBy.end(), start.heroes[i].id) != place.usedBy.end())
+					position.visitedBy[n] |= static_cast<uint8_t>(1u << (i % 8));
 			break;
 		}
 		case NodeKind::Seat:

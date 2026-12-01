@@ -56,6 +56,8 @@ struct PlaceSpec
 	int64_t guardExperience = 0;
 	Renewal renewal = Renewal::Never;
 	Gift gift;
+	bool spent = false;
+	std::vector<int> usedBy;
 
 	friend bool operator==(const PlaceSpec &, const PlaceSpec &) = default;
 };

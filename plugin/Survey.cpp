@@ -272,8 +272,24 @@ struct Reader
 	PlayerColor player;
 	const Foes & foes;
 	VcmiGame & game;
+	const std::vector<const CGHeroInstance *> & heroes;
 
 	sim::PlaceSpec place(const CGObjectInstance & object, bool seen) const
+	{
+		sim::PlaceSpec out = fresh(object, seen);
+		const auto * rewardable = dynamic_cast<const CRewardableObject *>(&object);
+		if(!rewardable)
+			return out;
+		out.spent = rewardable->wasVisited(player);
+		if(out.spent)
+			return out;
+		for(const CGHeroInstance * hero : heroes)
+			if(rewardable->wasVisited(hero))
+				out.usedBy.push_back(hero->id.getNum());
+		return out;
+	}
+
+	sim::PlaceSpec fresh(const CGObjectInstance & object, bool seen) const
 	{
 		sim::PlaceSpec out;
 		out.id = object.id.getNum();
@@ -463,7 +479,7 @@ sim::Start survey(CCallback & cb, PlayerColor player, const Foes & foes, bool pa
 		}
 	}
 
-	const Reader reader{cb, player, foes, game};
+	const Reader reader{cb, player, foes, game, heroes};
 	for(const auto & instance : map.objects)
 	{
 		const CGObjectInstance * object = instance.get();

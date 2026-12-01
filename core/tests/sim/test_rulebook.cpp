@@ -153,6 +153,66 @@ TEST(Rulebook, AWeeklyPlaceGivesAgainAfterANewWeek)
 	EXPECT_EQ(world.position.purse[Res::Wood], 10);
 }
 
+TEST(Rulebook, ASpentWeeklyPlaceGivesNothingUntilANewWeek)
+{
+	Start start = arena();
+	int mill = addPlace(start, 2, 0);
+	int other = addPlace(start, 2, 3);
+	start.places[mill].renewal = Renewal::Weekly;
+	start.places[mill].gift.once[Res::Wood] = 5;
+	start.places[mill].spent = true;
+	World world(start);
+	world.travel(0, world.place(mill));
+	EXPECT_EQ(world.position.purse[Res::Wood], 0);
+	while(world.position.day < 8)
+		world.rules.dawn(world.position);
+	world.travel(0, world.place(other));
+	world.travel(0, world.place(mill));
+	EXPECT_EQ(world.position.purse[Res::Wood], 5);
+}
+
+TEST(Rulebook, ASpentPlaceThatNeverRenewsGivesNothing)
+{
+	Start start = arena();
+	int pile = addPlace(start, 2, 0);
+	start.places[pile].gift.once[Res::Gold] = 100;
+	start.places[pile].spent = true;
+	World world(start);
+	world.travel(0, world.place(pile));
+	EXPECT_EQ(gold(world.position), 0);
+}
+
+TEST(Rulebook, APerHeroPlaceAHeroUsedGivesOnlyToTheOtherCaptain)
+{
+	Start start = arena();
+	addHero(start, 0, 1);
+	start.heroes[0].id = 40;
+	start.heroes[1].id = 41;
+	int hut = addPlace(start, 3, 0);
+	start.places[hut].renewal = Renewal::PerHero;
+	start.places[hut].gift.once[Res::Gold] = 100;
+	start.places[hut].usedBy = {40};
+	World world(start);
+	world.travel(0, world.place(hut));
+	EXPECT_EQ(gold(world.position), 0);
+	world.travel(1, world.place(hut));
+	EXPECT_EQ(gold(world.position), 100);
+}
+
+TEST(Rulebook, ASpentPerHeroPlaceGivesToNoCaptain)
+{
+	Start start = arena();
+	addHero(start, 0, 1);
+	int hut = addPlace(start, 3, 0);
+	start.places[hut].renewal = Renewal::PerHero;
+	start.places[hut].gift.once[Res::Gold] = 100;
+	start.places[hut].spent = true;
+	World world(start);
+	world.travel(0, world.place(hut));
+	world.travel(1, world.place(hut));
+	EXPECT_EQ(gold(world.position), 0);
+}
+
 TEST(Rulebook, AnOwnedPlaceRaisesIncomeAtDawnAndNotTwice)
 {
 	Start start = arena();
