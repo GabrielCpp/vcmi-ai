@@ -479,6 +479,11 @@ Revision log:
   it. The meeting needs movement points for the step. With the rule one match on map 1
   refuses no handover, where 70 were refused before. The plugin also feeds each hero's
   gain a level from its class odds, where it fed 2% for every hero.
+- R30. Section 2, Planner. The horizon of the bred planner holds on the judged day
+  itself, where it moved 14 days past it on that day (simulator note, r14). The plugin
+  logs why the game refuses a walk. The general changes between mornings because
+  several heroes forecast within 10% of each other as general. No rule is added to
+  hold it.
 
 Lookups resolved:
 
