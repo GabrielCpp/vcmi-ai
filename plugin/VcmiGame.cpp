@@ -37,6 +37,12 @@ constexpr int64_t WheelGold = 1000;
 constexpr int64_t GardenGold = 500;
 constexpr int64_t TownDailyGold = 1000;
 
+vanguard::MoveResult stuck(vanguard::ObjectId hero, const int3 & target, const std::string & why)
+{
+	logAi->info("Vanguard stuck: hero %d toward %s: %s", hero, target.toString(), why);
+	return vanguard::MoveResult::Stuck;
+}
+
 SlotID keptSlot(const CGHeroInstance & hero)
 {
 	SlotID keep;
@@ -763,13 +769,13 @@ vanguard::MoveResult VcmiGame::moveToward(vanguard::ObjectId heroId, vanguard::T
 
 	const int3 target = posOf(to);
 	if(!look().holds(target))
-		return vanguard::MoveResult::Stuck;
+		return stuck(heroId, target, "the target is outside the known land");
 
 	if(hero->isGarrisoned())
 	{
 		const CGTownInstance * town = hero->getVisitedTown();
 		if(!town || town->getVisitingHero())
-			return vanguard::MoveResult::Stuck;
+			return stuck(heroId, target, "garrisoned behind a hero at the gate");
 		seen.reset();
 		cb.swapGarrisonHero(town);
 		settle();
@@ -777,7 +783,7 @@ vanguard::MoveResult VcmiGame::moveToward(vanguard::ObjectId heroId, vanguard::T
 		if(!hero)
 			return vanguard::MoveResult::HeroLost;
 		if(hero->isGarrisoned())
-			return vanguard::MoveResult::Stuck;
+			return stuck(heroId, target, "still garrisoned after the swap");
 	}
 
 	if(hero->visitablePos() == target)
@@ -792,7 +798,7 @@ vanguard::MoveResult VcmiGame::moveToward(vanguard::ObjectId heroId, vanguard::T
 	const bool found = pathsOf(hero)->getPath(path, target);
 	seen.reset();
 	if(!found || path.nodes.size() < 2)
-		return vanguard::MoveResult::Stuck;
+		return stuck(heroId, target, found ? "the path has no step" : "no path");
 
 	for(size_t i = path.nodes.size() - 1; i > 0; --i)
 	{
@@ -813,7 +819,7 @@ vanguard::MoveResult VcmiGame::moveToward(vanguard::ObjectId heroId, vanguard::T
 		if(hero->visitablePos() == before)
 		{
 			if(i - 1 > 0 || monsterAt(target))
-				return vanguard::MoveResult::Stuck;
+				return stuck(heroId, target, "the step to " + next.coord.toString() + " was refused with " + std::to_string(i - 1) + " steps left and " + std::to_string(hero->movementPointsRemaining()) + " points");
 			return vanguard::MoveResult::Arrived;
 		}
 	}
