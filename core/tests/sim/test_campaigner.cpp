@@ -76,6 +76,12 @@ public:
 		return true;
 	}
 
+	bool leaveGarrison(ObjectId hero, ObjectId town) override
+	{
+		say("leave", {hero, town});
+		return true;
+	}
+
 private:
 	void enrol(ObjectId id)
 	{
@@ -144,6 +150,23 @@ Start turned()
 	std::swap(start.places[0], start.places[1]);
 	std::swap(start.towns[0].buildings[0], start.towns[0].buildings[1]);
 	return start;
+}
+
+bool spoke(const Recorder & game, const std::string & line)
+{
+	return std::find(game.said.begin(), game.said.end(), line) != game.said.end();
+}
+
+bool inOrder(const Recorder & game, const std::vector<std::string> & lines)
+{
+	auto from = game.said.begin();
+	for(const std::string & line : lines)
+	{
+		from = std::find(from, game.said.end(), line);
+		if(from == game.said.end())
+			return false;
+	}
+	return true;
 }
 
 std::vector<Event> hires(const TurnReport & report)
@@ -343,6 +366,60 @@ TEST(Campaigning, AHireRefusedWhileAHeroStandsInTownIsAskedAgainOnceItLeft)
 	ASSERT_NE(mustered, game.said.end());
 	EXPECT_NE(std::find(mustered, game.said.end(), "move 42 11 11"), game.said.end());
 	EXPECT_EQ(hires(report), (std::vector<Event>{Event{(Spent{Hire{11}, 1})}}));
+}
+
+TEST(Campaigning, TheOtherHeroesLeaveTheirTroopsBeforeTheGeneralTakesThem)
+{
+	auto told = std::make_shared<Told>();
+	told->plan.lead = 1;
+	Start start = twoOfEach();
+	Recorder game(start);
+	Campaigner planner = campaigner(start, told);
+	planner.takeTurn(game);
+
+	EXPECT_TRUE(inOrder(game, {"leave 7 11", "garrison 9 11"}));
+	EXPECT_FALSE(spoke(game, "garrison 7 11"));
+	EXPECT_FALSE(spoke(game, "leave 9 11"));
+	EXPECT_EQ(planner.brief().lead, 9);
+}
+
+TEST(Campaigning, AHiredHeroLeavesItsTroopsForTheGeneral)
+{
+	auto told = std::make_shared<Told>();
+	told->plan.lead = 0;
+	Start start = townStart();
+	start.towns[0].id = 11;
+	Recorder game(start);
+	Campaigner planner = campaigner(start, told);
+	planner.takeTurn(game);
+
+	EXPECT_TRUE(inOrder(game, {"hire 11", "leave 42 11", "garrison 0 11"}));
+	EXPECT_FALSE(spoke(game, "garrison 42 11"));
+	EXPECT_FALSE(spoke(game, "leave 0 11"));
+}
+
+TEST(Campaigning, AHeroThatComesHomeLeavesItsTroopsForTheGeneral)
+{
+	auto told = std::make_shared<Told>();
+	Start start = townStart();
+	start.heroes[0].tile = {11, 11, 0};
+	addHero(start, 6, 6);
+	start.purse[Res::Gold] = 0;
+	start.towns[0].id = 11;
+	Atlas atlas(start, quiet());
+	told->plan.lead = 1;
+	told->plan.targets = {{Target{atlas.seatNode(0), false}}};
+	Recorder game(start);
+	Campaigner planner = campaigner(start, told);
+	TurnReport report = planner.takeTurn(game);
+
+	EXPECT_TRUE(inOrder(game, {"move 0 6 6", "leave 0 11", "garrison 1 11"}));
+	EXPECT_FALSE(spoke(game, "garrison 0 11"));
+	for(const Event & event : report.events)
+	{
+		const Step * step = std::get_if<Step>(&event);
+		EXPECT_FALSE(step && step->garrisonTaken);
+	}
 }
 
 TEST(Campaigning, AHireStillRefusedAtTheEndOfTheTurnIsReportedOnce)

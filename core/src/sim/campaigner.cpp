@@ -83,10 +83,11 @@ Aim aimAt(const Atlas & atlas, Node node, ObjectId hero)
 class Herald
 {
 public:
-	Herald(const Atlas & atlas, Game & game)
+	Herald(const Atlas & atlas, Game & game, int lead)
 		: atlas(atlas)
 		, start(atlas.start())
 		, game(game)
+		, lead(lead)
 	{
 		for(const HeroSpec & hero : start.heroes)
 			heroes.push_back(hero.id);
@@ -106,6 +107,8 @@ private:
 	const Atlas & atlas;
 	const Start & start;
 	Game & game;
+	int lead;
+	bool stale = true;
 	TurnReport report;
 	struct Summons
 	{
@@ -147,6 +150,7 @@ private:
 					if(!before.count(hero.id))
 						heroes[summons.captain] = hero.id;
 				levied.insert(summons.seat);
+				stale = true;
 			}
 			if(done || last)
 				report.events.push_back(Spent{Hire{town}, done ? 1 : 0});
@@ -159,6 +163,7 @@ private:
 		Recruit recruit{start.towns[levy.seat].id, levy.level, levy.count};
 		report.events.push_back(Spent{recruit, game.recruit(recruit.town, recruit.level, recruit.count)});
 		levied.insert(levy.seat);
+		stale = true;
 	}
 
 	void give(const Leg & leg)
@@ -173,16 +178,49 @@ private:
 		if(step.result != MoveResult::Arrived)
 			halted.insert(leg.captain);
 		else if(step.aim.kind == AimKind::Gather)
-			step.garrisonTaken = game.takeGarrison(step.aim.hero, step.aim.target);
+			step.garrisonTaken = arrive(step.aim);
 		report.events.push_back(step);
+	}
+
+	ObjectId general() const
+	{
+		return lead >= 0 && lead < static_cast<int>(heroes.size()) ? heroes[lead] : NoObject;
+	}
+
+	bool arrive(const Aim & aim)
+	{
+		const ObjectId chief = general();
+		if(chief == NoObject || chief == aim.hero)
+			return game.takeGarrison(aim.hero, aim.target);
+		game.leaveGarrison(aim.hero, aim.target);
+		stale = true;
+		return false;
 	}
 
 	void muster()
 	{
-		for(int seat : levied)
-			for(const Hero & hero : game.heroes())
-				game.takeGarrison(hero.id, start.towns[seat].id);
+		const ObjectId chief = general();
+		if(chief != NoObject)
+			rally(chief);
+		else
+			for(int seat : levied)
+				for(const Hero & hero : game.heroes())
+					game.takeGarrison(hero.id, start.towns[seat].id);
 		levied.clear();
+	}
+
+	void rally(ObjectId chief)
+	{
+		if(!stale)
+			return;
+		stale = false;
+		for(const TownSpec & town : start.towns)
+		{
+			for(const Hero & hero : game.heroes())
+				if(hero.id != chief)
+					game.leaveGarrison(hero.id, town.id);
+			game.takeGarrison(chief, town.id);
+		}
 	}
 };
 
@@ -323,7 +361,7 @@ TurnReport Campaigner::takeTurn(Game & game)
 	if(!season.seeds.empty())
 		position.random = season.seeds.front();
 	view = Outlook{dayRow(position), dayRow(oneDay(rulebook, position, last.plan, lastDay))};
-	return Herald(atlas, game).carryOut(today(rulebook, std::move(position), last.plan, lastDay));
+	return Herald(atlas, game, last.plan.lead).carryOut(today(rulebook, std::move(position), last.plan, lastDay));
 }
 
 const Bred & Campaigner::bred() const

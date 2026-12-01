@@ -52,6 +52,7 @@ public:
 	bool hire(vanguard::ObjectId town) override;
 	bool sell(vanguard::Res resource, int64_t amount) override;
 	bool takeGarrison(vanguard::ObjectId hero, vanguard::ObjectId town) override;
+	bool leaveGarrison(vanguard::ObjectId hero, vanguard::ObjectId town) override;
 
 private:
 	struct Look;

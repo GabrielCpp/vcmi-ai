@@ -37,7 +37,8 @@ struct Command
 		Upgrade,
 		Garrison,
 		Hire,
-		Sell
+		Sell,
+		Leave
 	};
 
 	Kind kind = Kind::Move;
@@ -71,6 +72,7 @@ public:
 	bool hire(ObjectId town) override;
 	bool sell(Res resource, int64_t amount) override;
 	bool takeGarrison(ObjectId hero, ObjectId town) override;
+	bool leaveGarrison(ObjectId hero, ObjectId town) override;
 
 	void endDay();
 	void refill(ObjectId dwelling, int level, int available);

@@ -905,3 +905,43 @@ bool VcmiGame::takeGarrison(vanguard::ObjectId heroId, vanguard::ObjectId townId
 	}
 	return town->getArmyStrength() < before;
 }
+
+bool VcmiGame::leaveGarrison(vanguard::ObjectId heroId, vanguard::ObjectId townId)
+{
+	const CGTownInstance * town = ourTown(townId);
+	const CGHeroInstance * hero = ourHero(heroId);
+	if(!town || !hero)
+		return false;
+	if(town->getVisitingHero() != hero)
+	{
+		const CGHeroInstance * holder = town->getVisitingHero();
+		const int3 gate = town->visitablePos();
+		const int3 stand = hero->visitablePos();
+		if(holder && !hero->isGarrisoned() && stand.z == gate.z && stand.dist2dSQ(gate) <= 2)
+			logAi->info("Vanguard handover: hero %d stands at town %d and cannot leave its troops, hero %d holds the gate", heroId, townId, holder->id.getNum());
+		return false;
+	}
+
+	SlotID keep;
+	int speed = 0;
+	int64_t value = 0;
+	for(const auto & slot : hero->Slots())
+	{
+		const int pace = slot.second->getInitiative();
+		const int64_t price = slot.second->getCreature()->getAIValue();
+		if(keep.validSlot() && (pace < speed || (pace == speed && price >= value)))
+			continue;
+		keep = slot.first;
+		speed = pace;
+		value = price;
+	}
+	if(!keep.validSlot())
+		return false;
+
+	const ui64 before = hero->getArmyStrength();
+	seen.reset();
+	cb.bulkMoveArmy(hero->id, town->getUpperArmy()->id, keep);
+	settle();
+	hero = ourHero(heroId);
+	return hero && hero->getArmyStrength() < before;
+}

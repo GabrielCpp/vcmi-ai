@@ -502,6 +502,20 @@ bool ScriptedGame::takeGarrison(ObjectId id, ObjectId townId)
 	return false;
 }
 
+bool ScriptedGame::leaveGarrison(ObjectId id, ObjectId townId)
+{
+	commandLog.push_back(Command{Command::Kind::Leave, id, Tile{}, townId, 0});
+	for(Hero & hero : heroList)
+		for(Town & town : townList)
+			if(hero.id == id && town.id == townId && town.tile == hero.tile && hero.strength > 1)
+			{
+				town.garrisonStrength += hero.strength - 1;
+				hero.strength = 1;
+				return true;
+			}
+	return false;
+}
+
 void ScriptedGame::endDay()
 {
 	for(Hero & h : heroList)

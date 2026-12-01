@@ -42,6 +42,7 @@ public:
 	bool hire(ObjectId town) override;
 	bool sell(Res resource, int64_t amount) override;
 	bool takeGarrison(ObjectId hero, ObjectId town) override;
+	bool leaveGarrison(ObjectId hero, ObjectId town) override;
 
 	void endDay();
 	int64_t strength() const;
@@ -444,6 +445,11 @@ bool Sketch::takeGarrison(ObjectId id, ObjectId townId)
 			town.garrisonStrength = 0;
 			return true;
 		}
+	return false;
+}
+
+bool Sketch::leaveGarrison(ObjectId, ObjectId)
+{
 	return false;
 }
 
