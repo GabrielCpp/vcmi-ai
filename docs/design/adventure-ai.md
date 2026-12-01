@@ -459,6 +459,12 @@ Revision log:
   fog is not what holds the Campaigner back. No further variant of Beyond is built. The
   Campaigner spends 20k gold on troops in a month where a stock seat spends 48k, and
   beats 3 guards where a stock seat beats 14.
+- R27. Section 2, Start. The Start now says which places the game holds as used, by the
+  player or by each hero. The plugin's survey reads that from the game for every
+  rewardable place (simulator note, r9). The Campaigner had counted a used windmill or
+  learning stone as fresh each morning. With the fix one match on map 1 ends at 69.5k
+  army against 47.7k before, second of six seats. The Campaigner still beats 4 guards
+  where a stock seat beats 14 to 16.
 
 Lookups resolved:
 
