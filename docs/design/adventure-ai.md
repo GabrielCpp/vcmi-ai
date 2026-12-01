@@ -472,6 +472,13 @@ Revision log:
   hire in a town with a visiting hero moves that hero inside the walls first, where the
   plugin refused the hire before. A hero inside the walls trades places with the
   visiting hero before it moves, where it waited before.
+- R29. Section 2, Game port. No command is added. Two adapter rules change (simulator
+  note, r13). A hero next to a town gate that one of ours holds counts as at the town.
+  Its troops pass through the holder: the two meet, and the plugin moves the troops
+  during the meeting. The general takes a garrison the same way, after the holder takes
+  it. The meeting needs movement points for the step. With the rule one match on map 1
+  refuses no handover, where 70 were refused before. The plugin also feeds each hero's
+  gain a level from its class odds, where it fed 2% for every hero.
 
 Lookups resolved:
 

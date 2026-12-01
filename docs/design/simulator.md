@@ -364,6 +364,34 @@ Revision log:
   - Mapping. Worth and Army worth exist. Lead worth is new, in `worth.h`. The Campaigner built its own Army worth (`core/src/sim/campaigner.cpp:301`), which broke the dependency rule of section 4. It now takes the Worth it is given. The Plan and the Brief are reshaped to carry the general, by captain number in the Plan and by hero id in the Brief. The Position carries the general's number, set from the plan before the first day. Handover is new in the Rulebook. The seat rule there gave every arriving captain the garrison (`rulebook.cpp`, `muster`), and a hired hero kept its tavern army for good. The Herald took the garrison for every hero in a seat. It now takes for the general and leaves for the others. The game port gains one command, a hero leaving its troops in a town (R28 of the adventure note). The simulator hired with a hero standing in the seat, and the game refused that hire. The plugin now moves the standing hero inside the walls first.
   - Rejected. A fixed rule that the strongest hero is the general. It is a hand rule, and the breeder can find the general itself. A worth that sums army times might, by the trial of r11.
   - Open. Which worth the Campaigner gets. S9 and S10 settle it by fights won and the day 28 hero armies.
+- r13. Section 6, S9 to S11. Section 7, A11 and A13. The general as built, and what three matches show.
+  - Correction to r11. The army worth row read 7, 5, 7, 8 fights. The same four seeds give 10, 5, 7, 8.
+  - S9, offline. The breeder changes the general under either worth. Day 15 morning of `runs/expects-spent-map1`, rolled to day 28 at `8b93463`, one value per seed.
+
+    | Worth | Fights won | Best hero level | Hero armies | Strongest force |
+    |---|---|---|---|---|
+    | Army | 5, 5, 6, 6 | 4, 5, 4, 5 | 95.7k, 98.4k, 98.6k, 99.2k | 113k, 118k, 118k, 118k |
+    | Lead | 9, 9, 9, 9 | 6, 6, 6, 6 | 92.0k, 92.2k, 95.2k, 91.9k | 119k, 117k, 124k, 117k |
+
+    The five heroes held 15.7k between them that morning, the largest 4.9k. Lead worth wins three to four more fights and two more levels, and ends 3% to 7% lower in hero armies. S9 is met on fights and levels. The hero armies before the general were not kept, so that half of its check is not closed.
+  - The rally rule. The Herald gathers once when something changed: every other hero leaves its troops in each town, then the general takes each garrison. A hero that arrives in a seat takes when it is the general and leaves otherwise.
+  - S10, in the game. The slice split in two: the port command and the Herald in the core, then the plugin. Three matches on map 1 with lead worth, against the 69.5k of r9.
+
+    | Match | Day 28 hero armies | Best hero level | Fights won | What changed before it |
+    |---|---|---|---|---|
+    | `runs/general-lead-map1` | 12.2k | 2 | 4 | The general as designed |
+    | `runs/general-lead-map1b` | 46.2k | 2 | 5 | A planned target that gives nothing today is passed over |
+    | `runs/general-lead-map1c` | 29.5k | 6 | 12 | Troops pass through the hero that holds a town gate |
+
+    S10 is met on fights and level and fails the army row of 5b, which holds at 55.6k.
+  - Cause chain of the first match. The plan kept a target the general had already emptied, so the general stood still. Couriers then ringed the town gate. The hero inside could not leave and the general could not come home. The plugin refused 70 handovers and 30 orders stalled.
+  - The gate. The game lets a hero step onto a friend, and the meeting lets the two move troops. A hero next to a gate that one of ours holds now meets the holder and gives or takes there. In the third match no handover was refused and 2 orders stalled.
+  - What the third match still shows. The troops moved by day read as a general that changes between mornings: one hero fought to day 25, a second took 17k from the garrison on day 26, and a third received 19k on day 28. One hero lost half its army on day 27 for two levels. On the morning of day 28 the seat owned 56.6k and 26.0k of it sat in the garrison. The log does not print the plan's general, so the changes are read from troop movements and are not confirmed.
+  - A11 is revised. Troops also change hands at a gate one of ours holds. A13 is likely false. An army holds seven kinds, and a full general leaves the rest in the garrison.
+  - S11. Level gain is a plain function of the four skills, the class odds and the share of mana left (`core/include/vanguard/sim/growth.h`). The plugin reads the odds from the hero's class and feeds each hero and the tavern's strongest offer. Six mornings saved by `runs/class-gain-check` give gains from 1.56% to 2.31%, where every hero had 2%. No seat started with a magic hero that lacks a combat spell, so that half of the check rests on the core test: a Wizard gains 0.25%. A magic hero with a combat spell and full mana gains about 2%.
+  - Decided. Army worth stays the plugin's default and `--worth lead` stays a choice. The match line stopped at twice its worth after three matches missed the army row.
+  - Open. A general that changes between mornings. The seven kinds an army holds. A general that trades half its army for levels near the judged day.
+  - 293 core tests pass.
 
 **Lookups resolved.**
 
@@ -406,7 +434,7 @@ Code lives in the namespace `vanguard::sim`, because `Purse`, `Town` and `Hero` 
 |---|---|---|---|---|
 | The player facing Vanguard | An opponent with 0.98 of a stock army at day 28 on map 1 and 0.88 on map 2 | Nothing | Measured, `runs/series-onescale` and `runs/map2-onescale` | No share falls by more than 0.2 in any slice before S6. S6 must raise both |
 | The person waiting on Vanguard's turn | A turn inside the game's 18 seconds | The Budget's clock | 2 to 7 s with the bred planner, `runs/series-bred` (r6). Likeness draws its lands in 0.6 to 1.0 s of that clock. Truth adds 3.9 s on a loaded machine (r7) | The turn stays under 18 s with the search running |
-| The person who changes the core | 259 tests that run in seconds (r7) | The test run | 259 pass | All pass, and the run stays under 10 s |
+| The person who changes the core | 293 tests that run in seconds (r13) | The test run | 293 pass | All pass, and the run stays under 10 s |
 | The person who runs a series | Six matches in 10 to 12 minutes | Nothing | 10 to 12 min with the Kingdom, 15 min with the bred planner (r6) | Saving a start adds under a second a match |
 | The player's installed game | Untouched files | The arena mounts them read-only | No write | No write |
 | The judge of a match | The sum of the hero armies on day 28 | Nothing | 69.5k in the match of r9. Offline from the day 15 morning: measured in S9 before the general is built (r12) | The offline sum is not below the lowest seed before, and the match is not below 0.8 of 69.5k, the noise of one match |
@@ -425,9 +453,9 @@ A series mean moves by 0.2 with nothing changed, so a tighter band could not be 
 - **S6. In the game.** The plugin as the second maker of a Start, and the choice of planner. Done when Vanguard follows the bred plan in the arena and the section 1 outcome is measured on both maps.
 - **S7. Fitted odds.** Fit, with a loss line in the plugin's log. Done when fitted odds shrink the Trial's gap.
 - **S8. The land past the fog.** Land, Beyond and its variants, and the horizon on the judged day. Done when a plan bred with imagined land ends higher in the true land than a plan bred bare, on every saved day. Not met: r7. Closed unmet: r8.
-- **S9. One general.** General, Handover, Lead worth, and the hero armies and the strongest force as two new columns of the roll. Done when rolls from the day 15 morning of `runs/expects-spent-map1` win more fights by day 28 than the 5 to 8 before, on the same four seeds, and the hero armies on day 28 are not lower.
-- **S10. The game hands over.** The game port's new command, the Herald and the plugin. Done when one match on map 1 shows more than 4 fights won and a best hero above level 2 by day 28, with the army row of 5b held.
-- **S11. A level by class.** Level gain, fed by the plugin for each hero and for the tavern's offer. Done when a start saved from a match gives a might hero about 2% a level and a magic hero with no combat spell under 0.5%.
+- **S9. One general.** General, Handover, Lead worth, and the hero armies and the strongest force as two new columns of the roll. Done when rolls from the day 15 morning of `runs/expects-spent-map1` win more fights by day 28 than the 5 to 8 before, on the same four seeds, and the hero armies on day 28 are not lower. Met on fights: r13.
+- **S10. The game hands over.** The game port's new command, the Herald and the plugin. Done when one match on map 1 shows more than 4 fights won and a best hero above level 2 by day 28, with the army row of 5b held. Fights and level met, army row not held: r13.
+- **S11. A level by class.** Level gain, fed by the plugin for each hero and for the tavern's offer. Done when a start saved from a match gives a might hero about 2% a level and a magic hero with no combat spell under 0.5%. Met, the magic half by the core test: r13.
 
 Every slice re-reads the rows of 5b that it can move. S1 to S5 move the tests and the series time. S6 and S7 move all six.
 
@@ -445,7 +473,7 @@ Ordered by the cost of being wrong.
 - **A8. A plan's score in the simulator's true land says what the game would give.** Decided: the variants of Beyond are compared in the tool before the arena. Basis: the simulator runs 21% and 50% over the real month (r4), with no test that the error is the same for every variant. If wrong: the Truth series in the arena stays near the Bare one, and the day table of r7 says nothing about the game. Wrong: r8.
 - **A9. The land behind the fog on a later day is still the land of day 1.** Decided: the tool joins a day's view with the day 1 map. Basis: none, and it is A2 again. If wrong: the true land of days 12 and 22 holds prizes rivals already took, and Truth is overrated there.
 - **A10. One general is enough for a month.** Decided: a plan names one captain or none. Basis: the Prima guide's roles, and one town in the first month. If wrong: a seat with two towns far apart leaves one side with scouts only, and the Plan names a general per seat.
-- **A11. Troops change hands in a town only.** Decided: no handover between two heroes that meet in the open. Basis: the game allows both, and the town needs no new way in the Atlas. If wrong: S10 shows armies waiting in a seat the general never returns to, and the Handover gains a meeting in the field.
+- **A11. Troops change hands in a town only.** Decided: no handover between two heroes that meet in the open. Basis: the game allows both, and the town needs no new way in the Atlas. If wrong: S10 shows armies waiting in a seat the general never returns to, and the Handover gains a meeting in the field. Revised: troops also change hands at a gate one of ours holds (r13).
 - **A12. A giver keeps one token and gives the rest.** Decided: the token is the value of one creature of a tavern army. Basis: the game keeps one creature on a hero. If wrong: a hero whose weakest creature is strong keeps more than the simulator says, by under 1% of an army.
-- **A13. Every troop fits the general.** Decided: an army is a number, so a handover never fails for want of a free slot. Basis: A4. If wrong: the match log shows handovers that move part of an army, and the Handover takes troop kinds with the Meeting.
+- **A13. Every troop fits the general.** Decided: an army is a number, so a handover never fails for want of a free slot. Basis: A4. If wrong: the match log shows handovers that move part of an army, and the Handover takes troop kinds with the Meeting. Likely false: r13.
 - **A14. A level's gain is the gain of the next level.** Decided: the Start gives each hero one gain, from its skills and class odds on the saved day. Basis: the gain moves slowly, from 2.0% to 1.9% over five levels for a Barbarian. If wrong: nothing before level 10, where the odds table changes.
