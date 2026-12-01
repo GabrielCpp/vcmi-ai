@@ -104,6 +104,7 @@ referee keeps score. Two different code bases could fit that.
 | Forecast | The outcome of one army meeting another: who wins, at what loss | Why the fight is wanted |
 | Muster | The army the kingdom can put on one hero by a given day | Where that hero goes |
 | Bestiary | What one kind of creature is worth in a hostile army, with what each lost attack taught (added, R22) | Which fight is wanted |
+| Regroup | Which stacks change hands when two armies meet, so the receiver ends with the strongest its slots hold (added, R31) | Why the armies meet |
 | Yield | What a prize, a building or an opened gate pays, in gold a day | Who collects it |
 | Purse | The gold and resources free to spend, after what is promised | What they buy |
 
@@ -164,6 +165,8 @@ R19).
 | Gold that no hire, no building and no awaited income building claims buys the troops on offer the same day (added, R6, revised, R22). | Outlay |
 | An upgraded creature is never read as weaker than the creature it upgrades from (added, R22). | Bestiary |
 | A hostile army that beat our attack is read from then on as worth at least what we brought (added, R22). | Bestiary |
+| A troop move never leaves the receiver a stack weaker than one the giver still holds, unless the two are the same kind (added, R31). | Regroup |
+| A hero never gives away its last creature (added, R31). | Regroup |
 | The same game state and seed give the same decisions. | Ranking |
 | A sketch never sends a command to the real game (added, R19). | Sketch |
 | A projection plays by the live kingdom's way of deciding and its prices, so no offer has a rule of its own (added, R19). | Projection |
@@ -484,6 +487,16 @@ Revision log:
   logs why the game refuses a walk. The general changes between mornings because
   several heroes forecast within 10% of each other as general. No rule is added to
   hold it.
+- R31. Section 2 Regroup, section 3, and the mapping. An army holds seven kinds, and
+  the plugin's troop moves only merged same kinds and filled free slots, so a full
+  general took nothing from a garrison with stronger stacks (simulator note, r15).
+  Regroup names the stacks that change hands so that the receiver ends with the
+  strongest. The plugin runs it for a garrison taken, a garrison left and a meeting
+  at a gate. A purchase that finds the garrison full dismisses the weakest stack
+  when the purchase is worth more. With the rule the heroes of one match on map 1
+  end day 28 with 67.4k where 45.3k ended there before, and the town refuses 3
+  purchases where it refused 10. The forecast still counts troops the general
+  cannot carry.
 
 Lookups resolved:
 
@@ -521,6 +534,7 @@ Concepts:
 | Forecast | Exists as a formula | The stock AI compares hero strength times army strength with the guard's strength. It is the first variant |
 | Muster, Yield, Purse | New | |
 | Bestiary | New | `core/bestiary`. The plugin fills it once from the game's creature list and keeps it for the match (`plugin/Foes`). The kingdom is rebuilt every turn, so what a lost attack taught lives beside it, not in it |
+| Regroup | New | `core/regroup`. The plugin reads both armies, asks for the shifts and sends each as a split, a swap or a merge (`plugin/Troops`). It runs for a garrison taken, a garrison left and a meeting at a gate. A purchase with no free slot asks the same rule which stack to dismiss |
 | Aim, Ranking, Posting, Outlay | New | |
 | Errand, Order, Answer, Turn | New | The stock AI's query pattern is the domain fact behind R2 |
 | Match | Reshape | VCMI's test-map start plus the patch |
