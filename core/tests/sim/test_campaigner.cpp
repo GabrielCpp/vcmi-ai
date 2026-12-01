@@ -260,6 +260,23 @@ TEST(Campaigning, ATurnCarriesOutTheFirstDayOfTheBredPlan)
 	EXPECT_EQ(report.rounds, 1);
 }
 
+TEST(Campaigning, ATurnKeepsTheEveningItsPlanExpects)
+{
+	auto told = std::make_shared<Told>();
+	told->plan.builds = {{1}};
+	Start start = choice();
+	Recorder game(start);
+	Campaigner planner = campaigner(start, told);
+	planner.takeTurn(game);
+
+	const Outlook & outlook = planner.outlook();
+	EXPECT_EQ(outlook.evening.day, outlook.morning.day);
+	EXPECT_EQ(outlook.morning.tally.troopGold, 0);
+	EXPECT_GT(outlook.evening.tally.troopGold, 0);
+	EXPECT_LT(outlook.evening.gold, outlook.morning.gold);
+	EXPECT_GT(outlook.evening.army, outlook.morning.army);
+}
+
 TEST(Campaigning, AHeroThatDoesNotArriveStopsForTheDay)
 {
 	auto told = std::make_shared<Told>();

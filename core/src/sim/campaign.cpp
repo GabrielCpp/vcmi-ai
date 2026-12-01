@@ -445,6 +445,8 @@ DayRow dayRow(const Position & position)
 	DayRow row;
 	row.day = position.day;
 	row.army = static_cast<int64_t>(worth.of(position));
+	for(const Seat & seat : position.seats)
+		row.garrison += seat.garrison;
 	row.income = position.income[Res::Gold];
 	row.gold = position.purse[Res::Gold];
 	row.heroes = living(position);
@@ -475,6 +477,13 @@ Position play(const Rulebook & rulebook, Position position, const Plan & plan, i
 			break;
 		rulebook.dawn(position);
 	}
+	return position;
+}
+
+Position oneDay(const Rulebook & rulebook, Position position, const Plan & plan, int lastDay)
+{
+	Context context{rulebook, rulebook.atlas(), plan, lastDay};
+	day(context, position);
 	return position;
 }
 

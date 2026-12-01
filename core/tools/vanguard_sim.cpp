@@ -616,13 +616,55 @@ int breed(const Args & args)
 	return 0;
 }
 
+int roll(const Args & args)
+{
+	Setup setup(args);
+	uint64_t seed = setup.seed;
+	int months = static_cast<int>(args.number("months", 3000));
+	int seeds = static_cast<int>(args.number("seeds", 8));
+	int every = std::max(1, static_cast<int>(args.number("every", 1)));
+	Atlas atlas(setup.start);
+	RatioOdds odds;
+	Rulebook rules(atlas, odds);
+	ArmyWorth worth;
+	std::unique_ptr<Breeder> breeder = breederNamed(args.text("breeder", "niches"));
+	Position position = first(atlas, seed);
+	Plan plan;
+	std::vector<DayRow> log;
+	std::vector<double> forecasts;
+	while(true)
+	{
+		int day = position.day;
+		if((day - setup.start.day) % every == 0)
+		{
+			Season season{rules, worth, position, setup.lastDay, seedsFrom(static_cast<uint64_t>(day) * 1000, seeds), {}};
+			Bred bred = breeder->breed(season, plan, months, seed + static_cast<uint64_t>(day));
+			plan = bred.plan;
+			forecasts.push_back(bred.worth);
+		}
+		else
+			forecasts.push_back(forecasts.back());
+		position = oneDay(rules, std::move(position), plan, setup.lastDay);
+		log.push_back(dayRow(position));
+		if(position.day >= setup.lastDay)
+			break;
+		rules.dawn(position);
+	}
+	table(log);
+	std::printf("forecast by day:");
+	for(double forecast : forecasts)
+		std::printf(" %.0f", forecast);
+	std::printf("\nrolled worth %.0f\n", worth.of(position));
+	return 0;
+}
+
 }
 
 int main(int argc, char ** argv)
 {
 	if(argc < 2)
 	{
-		std::fprintf(stderr, "usage: vanguard_sim sample|describe|play|replay|breed ...\n");
+		std::fprintf(stderr, "usage: vanguard_sim sample|describe|play|replay|breed|roll ...\n");
 		return 2;
 	}
 	std::string command = argv[1];
@@ -639,6 +681,8 @@ int main(int argc, char ** argv)
 			return replayCommand(args);
 		if(command == "breed")
 			return breed(args);
+		if(command == "roll")
+			return roll(args);
 	}
 	catch(const std::exception & error)
 	{

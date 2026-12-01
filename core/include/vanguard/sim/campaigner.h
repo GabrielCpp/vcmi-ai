@@ -60,6 +60,12 @@ struct Drill
 	std::optional<int> judged;
 };
 
+struct Outlook
+{
+	DayRow morning;
+	DayRow evening;
+};
+
 class Campaigner : public Planner
 {
 public:
@@ -70,6 +76,7 @@ public:
 	TurnReport takeTurn(Game & game) override;
 	const Bred & bred() const;
 	const Brief & brief() const;
+	const Outlook & outlook() const;
 
 private:
 	Scout scout;
@@ -79,6 +86,7 @@ private:
 	std::shared_ptr<const Beyond> beyond;
 	Brief carried;
 	Bred last;
+	Outlook view;
 };
 
 }

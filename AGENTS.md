@@ -41,6 +41,8 @@ python3 arena/series.py --map <map.vmap> --ai Vanguard Nullkiller2 --out runs/<n
 `--planner bred` makes every Vanguard seat follow a bred month in place of the Kingdom.
 `--months` caps the simulated months a bred turn plays.
 `run.py --starts` saves the start and each day's view of a bred seat under the run's `starts/` folder.
+Each bred turn writes two lines to `client.out`. `holds` is the seat's morning and `expects` is the evening its plan counts on. Read them beside `stats.csv` to find the gold, troops or fights that did not arrive.
+`build-core-release/vanguard_sim roll <start>` replays a saved start in the simulator and plans again every `--every` days, as a bred seat does in a match.
 `--beyond bare|likeness|truth` picks the land past the fog a bred seat judges its plans in. `truth` reads past the fog, so use it to measure only.
 A bred seat's horizon ends on `--days`. `--rolling` gives it the two-week rolling horizon instead.
 `--build <dir>` runs the plugin from another build tree, such as a copy of `build/` made while a series uses the first.

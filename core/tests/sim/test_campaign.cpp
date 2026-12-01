@@ -142,6 +142,26 @@ TEST(Play, TheSameSeedGivesAnEqualPositionTwice)
 	EXPECT_GT(a.won + a.lost, 0);
 }
 
+TEST(Play, AMonthPlayedOneDayAtATimeEndsLikeTheMonthPlayedWhole)
+{
+	Start start = busy(3);
+	RatioOdds odds;
+	Atlas atlas(start);
+	Rulebook rules(atlas, odds);
+	Plan plan;
+	Position whole = play(rules, first(atlas, 9), plan, 28);
+	Position stepped = first(atlas, 9);
+	while(true)
+	{
+		stepped = oneDay(rules, std::move(stepped), plan, 28);
+		if(stepped.day >= 28)
+			break;
+		rules.dawn(stepped);
+	}
+	EXPECT_EQ(stepped, whole);
+	EXPECT_GT(whole.won + whole.lost, 0);
+}
+
 TEST(Play, ADifferentSeedCanGiveADifferentMonth)
 {
 	Start start = busy(3);

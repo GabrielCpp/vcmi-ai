@@ -270,6 +270,11 @@ void VanguardAI::takeTurn()
 		{
 			const vanguard::sim::Bred & bred = campaigner->bred();
 			logAi->info("Vanguard %s day %d: bred %d months, worth %d, %d kinds, %d kept", playerID.toString(), day, bred.months, static_cast<int>(bred.worth), bred.kinds, bred.kept);
+			const vanguard::sim::Outlook & outlook = campaigner->outlook();
+			const vanguard::sim::DayRow & holds = outlook.morning;
+			const vanguard::sim::DayRow & expects = outlook.evening;
+			logAi->info("Vanguard %s day %d: holds army %d garrison %d gold %d heroes %d taken %d", playerID.toString(), day, static_cast<int>(holds.army), static_cast<int>(holds.garrison), static_cast<int>(holds.gold), holds.heroes, holds.taken);
+			logAi->info("Vanguard %s day %d: expects army %d garrison %d gold %d heroes %d taken %d troops %d builds %d hires %d found %d won %d lost %d", playerID.toString(), day, static_cast<int>(expects.army), static_cast<int>(expects.garrison), static_cast<int>(expects.gold), expects.heroes, expects.taken, static_cast<int>(expects.tally.troopGold), static_cast<int>(expects.tally.buildGold), static_cast<int>(expects.tally.hireGold), static_cast<int>(expects.tally.foundGold), expects.won, expects.lost);
 		}
 		logAi->info("Vanguard %s day %d: turn done in %d rounds, %d ms", playerID.toString(), day, report.rounds, static_cast<int>(spent));
 		endTurn();

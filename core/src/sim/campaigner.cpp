@@ -317,6 +317,7 @@ TurnReport Campaigner::takeTurn(Game & game)
 	Position position = season.first;
 	if(!season.seeds.empty())
 		position.random = season.seeds.front();
+	view = Outlook{dayRow(position), dayRow(oneDay(rulebook, position, last.plan, lastDay))};
 	return Herald(atlas, game).carryOut(today(rulebook, std::move(position), last.plan, lastDay));
 }
 
@@ -328,6 +329,11 @@ const Bred & Campaigner::bred() const
 const Brief & Campaigner::brief() const
 {
 	return carried;
+}
+
+const Outlook & Campaigner::outlook() const
+{
+	return view;
 }
 
 }

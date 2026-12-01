@@ -42,6 +42,7 @@ struct DayRow
 {
 	int day = 0;
 	int64_t army = 0;
+	int64_t garrison = 0;
 	int64_t income = 0;
 	int64_t gold = 0;
 	int level = 0;
@@ -56,6 +57,8 @@ struct DayRow
 DayRow dayRow(const Position & position);
 
 Position play(const Rulebook & rulebook, Position position, const Plan & plan, int lastDay, std::vector<DayRow> * log = nullptr);
+
+Position oneDay(const Rulebook & rulebook, Position position, const Plan & plan, int lastDay);
 
 struct Raise
 {
