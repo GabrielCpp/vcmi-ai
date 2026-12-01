@@ -1,12 +1,17 @@
 #include "StdInc.h"
 #include "Mechanics.h"
 
+#include "vanguard/sim/growth.h"
+
 #include "lib/CSkillHandler.h"
 #include "lib/bonuses/Bonus.h"
 #include "lib/bonuses/BonusCustomTypes.h"
 #include "lib/constants/Enumerations.h"
+#include "lib/constants/NumericConstants.h"
+#include "lib/entities/hero/CHeroClass.h"
 #include "lib/mapObjects/CGHeroInstance.h"
 #include "lib/mapObjects/army/CStackInstance.h"
+#include "lib/spells/CSpellHandler.h"
 
 namespace
 {
@@ -51,6 +56,16 @@ double mightOf(const Fighting & fighting, double shooters)
 	return std::sqrt(std::max(damage, 0.1) * toughness);
 }
 
+double chargeOf(const CGHeroInstance & hero)
+{
+	if(!hero.hasSpellbook() || hero.manaLimit() <= 0)
+		return 0.0;
+	for(const SpellID & spell : hero.getSpellsInSpellbook())
+		if(spell.toSpell()->isCombat())
+			return static_cast<double>(hero.mana) / hero.manaLimit();
+	return 0.0;
+}
+
 int effectOf(SecondarySkill skill, int level, BonusType type, const BonusSubtypeID & subtype, BonusValueType valueType)
 {
 	if(level < MasteryLevel::BASIC || level > MasteryLevel::EXPERT)
@@ -81,6 +96,25 @@ vanguard::Traits traitsOf(const CGHeroInstance & hero)
 int64_t strengthOf(const CGHeroInstance & hero)
 {
 	return static_cast<int64_t>(static_cast<double>(hero.getTotalStrength()) * mightOf(fightingOf(hero), shooterShare(hero)));
+}
+
+double levelGainOf(const CGHeroInstance & hero)
+{
+	const CHeroClass & kind = *hero.getHeroClass();
+	const std::vector<int> & chances = hero.level < GameConstants::HERO_HIGH_LEVEL ? kind.primarySkillLowLevel : kind.primarySkillHighLevel;
+	const auto chance = [&](PrimarySkill skill)
+	{
+		const size_t index = static_cast<size_t>(skill.getNum());
+		return index < chances.size() ? chances[index] : 0;
+	};
+	const auto held = [&](PrimarySkill skill)
+	{
+		return hero.getPrimSkillLevel(skill);
+	};
+
+	const vanguard::sim::Skills skills{held(PrimarySkill::ATTACK), held(PrimarySkill::DEFENSE), held(PrimarySkill::SPELL_POWER), held(PrimarySkill::KNOWLEDGE)};
+	const vanguard::sim::ClassOdds odds{chance(PrimarySkill::ATTACK), chance(PrimarySkill::DEFENSE), chance(PrimarySkill::SPELL_POWER), chance(PrimarySkill::KNOWLEDGE)};
+	return vanguard::sim::levelGain(skills, odds, chargeOf(hero));
 }
 
 vanguard::Boon boonOf(const CGHeroInstance & hero, SecondarySkill skill)

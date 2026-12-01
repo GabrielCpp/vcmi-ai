@@ -16,6 +16,7 @@ add_library(vanguard_core STATIC
 	src/bestiary.cpp
 	src/sim/start.cpp
 	src/sim/odds.cpp
+	src/sim/growth.cpp
 	src/sim/atlas.cpp
 	src/sim/position.cpp
 	src/sim/rulebook.cpp
@@ -45,6 +46,7 @@ if(VANGUARD_TOP_LEVEL)
 		tests/test_bestiary.cpp
 		tests/sim/test_start.cpp
 		tests/sim/test_odds.cpp
+		tests/sim/test_growth.cpp
 		tests/sim/test_atlas.cpp
 		tests/sim/test_rulebook.cpp
 		tests/sim/test_campaign.cpp

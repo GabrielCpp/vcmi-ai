@@ -33,7 +33,6 @@ namespace sim = vanguard::sim;
 namespace
 {
 
-constexpr double HeroGain = 0.02;
 constexpr double PointMight = 1.025;
 constexpr int64_t StoneExperience = 1000;
 constexpr int64_t ChestGold = 1500;
@@ -205,7 +204,7 @@ sim::HeroSpec heroSpecOf(const CGHeroInstance & hero)
 	out.tile = tileOf(town ? town->visitablePos() : hero.visitablePos());
 	out.army = static_cast<int64_t>(hero.getArmyStrength());
 	out.might = mightPerArmy(hero);
-	out.gain = HeroGain;
+	out.gain = levelGainOf(hero);
 	out.level = static_cast<int>(hero.level);
 	out.experience = static_cast<int64_t>(hero.exp);
 	out.points = static_cast<int>(hero.movementPointsRemaining());
@@ -433,7 +432,6 @@ sim::Start survey(CCallback & cb, PlayerColor player, const Foes & foes, bool pa
 		start.rules.levels.push_back(static_cast<int64_t>(LIBRARY->heroh->reqExp(level)));
 	start.rules.hireCost[vanguard::Res::Gold] = GameConstants::HERO_GOLD_COST;
 	start.rules.heroCap = cb.getSettings().getInteger(EGameSettings::HEROES_PER_PLAYER_ON_MAP_CAP);
-	start.rules.hireGain = HeroGain;
 	start.rules.guardGrowth = static_cast<int>(cb.getSettings().getInteger(EGameSettings::CREATURES_WEEKLY_GROWTH_PERCENT));
 	if(!towns.empty())
 	{
@@ -447,6 +445,7 @@ sim::Start survey(CCallback & cb, PlayerColor player, const Foes & foes, bool pa
 			if(!hire->Slots().empty())
 				start.rules.hireToken = hire->Slots().begin()->second->getType()->getAIValue();
 			start.rules.hireMight = mightPerArmy(*hire);
+			start.rules.hireGain = levelGainOf(*hire);
 			start.rules.hireDaily = hire->movementPointsLimit(true);
 		}
 	}
