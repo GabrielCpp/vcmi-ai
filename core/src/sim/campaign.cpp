@@ -30,6 +30,14 @@ struct Context
 	std::vector<Order> * orders = nullptr;
 };
 
+int64_t handover(const Context & context, const Position & position, int captain, int seat)
+{
+	int lead = general(position);
+	if(lead >= 0 && captain != lead)
+		return position.captains[captain].army - context.rulebook.token();
+	return position.seats[seat].garrison;
+}
+
 bool spent(const Context & context, const Position & position, int captain, Node node)
 {
 	uint8_t marks = position.marks[node];
@@ -41,7 +49,7 @@ bool spent(const Context & context, const Position & position, int captain, Node
 	case NodeKind::Camp:
 		return true;
 	case NodeKind::Seat:
-		return position.seats[info.spec].garrison <= 0;
+		return handover(context, position, captain, info.spec) <= 0;
 	case NodeKind::Place:
 		break;
 	}
@@ -64,6 +72,13 @@ bool aimedByOther(const Position & position, int captain, Node node)
 		if(static_cast<int>(i) != captain && position.captains[i].alive && position.captains[i].aim == node)
 			return true;
 	return false;
+}
+
+bool claimed(const Context & context, const Position & position, int captain, Node node)
+{
+	if(general(position) >= 0 && context.atlas.node(node).kind == NodeKind::Seat)
+		return false;
+	return aimedByOther(position, captain, node);
 }
 
 bool fightable(const Context & context, const Position & position, int64_t ours, Node guard, double & lossShare, double & experience)
@@ -104,7 +119,7 @@ Reading read(const Context & context, const Position & position, int captain, No
 	case NodeKind::Camp:
 		break;
 	case NodeKind::Seat:
-		gain = static_cast<double>(position.seats[info.spec].garrison) * habits.armyGold;
+		gain = static_cast<double>(handover(context, position, captain, info.spec)) * habits.armyGold;
 		break;
 	case NodeKind::Place:
 	{
@@ -203,7 +218,7 @@ void orderFromDefault(const Context & context, Position & position, int captain)
 	double bestScore = 0.0;
 	for(const Way & way : context.atlas.ways(hero.at))
 	{
-		if(!(position.marks[way.to] & Known) || aimedByOther(position, captain, way.to))
+		if(!(position.marks[way.to] & Known) || claimed(context, position, captain, way.to))
 			continue;
 		Reading reading = read(context, position, captain, way.to, &way);
 		if(!reading.allowed)
@@ -222,7 +237,7 @@ void orderFromDefault(const Context & context, Position & position, int captain)
 		Position & view = position;
 		best = context.atlas.nearest(hero.at, [&](Node node)
 		{
-			if(!(view.marks[node] & Known) || aimedByOther(view, captain, node))
+			if(!(view.marks[node] & Known) || claimed(context, view, captain, node))
 				return false;
 			Reading reading = read(context, view, captain, node, nullptr);
 			return reading.allowed && reading.gain > 0.0;
@@ -434,6 +449,7 @@ void day(const Context & context, Position & position)
 			context.orders->push_back(Call{s});
 	for(int s = 0; s < seats; ++s)
 		levy(context, position, s, keep[s]);
+	context.rulebook.rally(position);
 	act(context, position);
 }
 
@@ -470,6 +486,7 @@ DayRow dayRow(const Position & position)
 Position play(const Rulebook & rulebook, Position position, const Plan & plan, int lastDay, std::vector<DayRow> * log)
 {
 	Context context{rulebook, rulebook.atlas(), plan, lastDay};
+	position.lead = plan.lead;
 
 	while(position.day <= lastDay)
 	{
@@ -486,6 +503,7 @@ Position play(const Rulebook & rulebook, Position position, const Plan & plan, i
 Position oneDay(const Rulebook & rulebook, Position position, const Plan & plan, int lastDay)
 {
 	Context context{rulebook, rulebook.atlas(), plan, lastDay};
+	position.lead = plan.lead;
 	day(context, position);
 	return position;
 }
@@ -494,6 +512,7 @@ std::vector<Order> today(const Rulebook & rulebook, Position position, const Pla
 {
 	std::vector<Order> orders;
 	Context context{rulebook, rulebook.atlas(), plan, lastDay, &orders};
+	position.lead = plan.lead;
 	day(context, position);
 	return orders;
 }

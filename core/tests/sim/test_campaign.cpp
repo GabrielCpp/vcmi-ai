@@ -482,3 +482,48 @@ TEST(Campaign, ADayRowCountsGoldIncomeAndCopiesTheTally)
 	EXPECT_EQ(row.income, 700);
 	EXPECT_EQ(row.tally, world.position.tally);
 }
+
+TEST(Play, APlanWithAGeneralGathersTheHiredArmyOnIt)
+{
+	Start start = townStart();
+	start.heroes[0].tile = {6, 6, 0};
+	start.rules.hireToken = 40;
+	World world(start);
+	Plan plan;
+	plan.habits.heroes = 2;
+	plan.lead = 0;
+	Position end = oneDay(world.rules, world.position, plan, 3);
+	ASSERT_EQ(end.captains.size(), 2u);
+	EXPECT_EQ(end.captains[1].army, 40);
+	EXPECT_EQ(end.captains[0].army, 1260);
+}
+
+TEST(Play, ACaptainThatIsNotTheGeneralBringsItsTroopsHome)
+{
+	Start start = townStart();
+	addHero(start, 6, 6);
+	start.purse[Res::Gold] = 0;
+	start.rules.hireToken = 40;
+	World world(start);
+	Plan plan;
+	plan.lead = 1;
+	Position end = play(world.rules, world.position, plan, 3);
+	ASSERT_EQ(end.captains.size(), 2u);
+	EXPECT_EQ(end.captains[0].army, 40);
+	EXPECT_EQ(end.captains[1].army, 1960);
+}
+
+TEST(Play, AGeneralComesHomeForTheTroopsThatWait)
+{
+	Start start = townStart();
+	addHero(start, 6, 6);
+	start.purse[Res::Gold] = 0;
+	start.rules.hireToken = 40;
+	World world(start);
+	Plan plan;
+	plan.lead = 0;
+	Position end = play(world.rules, world.position, plan, 3);
+	EXPECT_EQ(end.captains[0].army, 1960);
+	EXPECT_EQ(end.captains[1].army, 40);
+	EXPECT_EQ(end.seats[0].garrison, 0);
+}

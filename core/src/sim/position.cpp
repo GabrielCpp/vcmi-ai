@@ -98,4 +98,11 @@ Position first(const Atlas & atlas, uint64_t seed)
 	return position;
 }
 
+int general(const Position & position)
+{
+	if(position.lead < 0 || position.lead >= static_cast<int>(position.captains.size()) || !position.captains[position.lead].alive)
+		return -1;
+	return position.lead;
+}
+
 }

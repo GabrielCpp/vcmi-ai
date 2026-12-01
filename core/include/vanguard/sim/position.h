@@ -82,10 +82,13 @@ struct Position
 	std::vector<int> stock;
 	std::vector<Captain> captains;
 	std::vector<Seat> seats;
+	int lead = -1;
 
 	friend bool operator==(const Position &, const Position &) = default;
 };
 
 Position first(const Atlas & atlas, uint64_t seed);
+
+int general(const Position & position);
 
 }

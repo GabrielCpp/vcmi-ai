@@ -199,6 +199,7 @@ TEST(Briefs, APlanComesBackUnchangedOnTheSameAtlas)
 	Atlas atlas(twoOfEach(), quiet());
 	Plan plan;
 	plan.habits.heroes = 3;
+	plan.lead = 1;
 	plan.builds = {{1, 0}};
 	plan.targets = {{Target{atlas.placeNode(0), false}, Target{atlas.seatNode(0), false}}, {Target{atlas.placeNode(1), true}}};
 	EXPECT_EQ(settle(lift(plan, atlas), atlas), plan);
@@ -212,7 +213,9 @@ TEST(Briefs, APlanFollowsItsHeroesAndPlacesByIdentity)
 	plan.targets = {{Target{atlas.placeNode(0), false}, Target{atlas.seatNode(0), false}}, {Target{atlas.placeNode(1), true}}};
 
 	Atlas other(turned(), quiet());
+	plan.lead = 0;
 	Plan settled = settle(lift(plan, atlas), other);
+	EXPECT_EQ(settled.lead, 1);
 	EXPECT_EQ(settled.builds, (std::vector<std::vector<int>>{{0, 1}}));
 	ASSERT_EQ(settled.targets.size(), 2u);
 	EXPECT_EQ(settled.targets[0], (std::vector<Target>{Target{other.placeNode(0), true}}));
@@ -224,7 +227,9 @@ TEST(Briefs, AFallenHerosRouteIsDroppedAndAHiredOneTakesTheSpare)
 	Atlas atlas(twoOfEach(), quiet());
 	Brief brief;
 	brief.routes = {Route{5, {Spot{NodeKind::Place, 30, {3, 3, 0}, false}}}, Route{NoObject, {Spot{NodeKind::Place, 40, {9, 9, 0}, false}}}};
+	brief.lead = 5;
 	Plan plan = settle(brief, atlas);
+	EXPECT_EQ(plan.lead, -1);
 	ASSERT_EQ(plan.targets.size(), 1u);
 	EXPECT_EQ(plan.targets[0], (std::vector<Target>{Target{atlas.placeNode(1), false}}));
 }

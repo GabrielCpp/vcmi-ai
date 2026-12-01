@@ -461,6 +461,7 @@ void show(const Atlas & atlas, const Plan & plan)
 {
 	const Habits & habits = plan.habits;
 	std::printf("habits: caution %.3f explore %.1f armyGold %.2f experienceGold %.2f reserve %lld heroes %d learn %d\n", habits.caution, habits.explore, habits.armyGold, habits.experienceGold, static_cast<long long>(habits.reserve), habits.heroes, habits.learn ? 1 : 0);
+	std::printf("general: %d\n", plan.lead);
 	for(size_t seat = 0; seat < plan.builds.size(); ++seat)
 	{
 		std::printf("seat %zu builds:", seat);
@@ -563,6 +564,7 @@ void swaps(const Season & real, const Plan & bred)
 	swapped("heroes", [&](Plan & plan) { plan.habits.heroes = plain.habits.heroes; });
 	swapped("learn", [&](Plan & plan) { plan.habits.learn = plain.habits.learn; });
 	swapped("habits", [&](Plan & plan) { plan.habits = plain.habits; });
+	swapped("general", [&](Plan & plan) { plan.lead = plain.lead; });
 	swapped("builds", [&](Plan & plan) { plan.builds = plain.builds; });
 	swapped("targets", [&](Plan & plan) { plan.targets = plain.targets; });
 }

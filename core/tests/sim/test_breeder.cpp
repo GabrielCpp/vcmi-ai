@@ -94,3 +94,23 @@ TEST(Breeding, NichesKeepTheBestPlanOfEachKind)
 	EXPECT_GT(bred.kinds, 1);
 	EXPECT_EQ(Evolution().breed(bench.season, Plan{}, 400, 1).kinds, 1);
 }
+
+TEST_P(EveryBreeder, ABreederNamesAGeneralWhereOnlyTheWholeArmyBeatsTheGuard)
+{
+	Start start = townStart();
+	addHero(start, 6, 6);
+	start.purse[Res::Gold] = 0;
+	start.rules.hireToken = 40;
+	int hoard = addPlace(start, 11, 11);
+	start.places[hoard].guard = 1300;
+	start.places[hoard].gift.army = 3000;
+	Atlas atlas(start, quiet());
+	RatioOdds odds;
+	Rulebook rules(atlas, odds);
+	ArmyWorth worth;
+	Season season{rules, worth, first(atlas, 1), 8, {1, 2}, {}};
+	EXPECT_EQ(season.score(Plan{}), 2000.0);
+	Bred bred = GetParam()->breed(season, Plan{}, 400, 1);
+	EXPECT_GE(bred.plan.lead, 0);
+	EXPECT_GT(bred.worth, 4100.0);
+}

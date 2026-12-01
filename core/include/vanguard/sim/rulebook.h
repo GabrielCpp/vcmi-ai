@@ -20,6 +20,9 @@ public:
 	int64_t enlist(Position & position, int seat, int level, int64_t count, int64_t keep = 0) const;
 	bool hire(Position & position, int seat) const;
 	bool muster(Position & position, int captain) const;
+	bool leave(Position & position, int captain) const;
+	void rally(Position & position) const;
+	int64_t token() const;
 	bool march(Position & position, int captain) const;
 	void dawn(Position & position) const;
 	bool canBuild(const Position & position, int seat, int building) const;
@@ -37,6 +40,8 @@ private:
 	int dwellingOf(const Position & position, int seat, int level) const;
 	int64_t buy(Position & position, int seat, int dwelling, int64_t count, int64_t keep) const;
 	void station(Position & position, int seat, int64_t strength) const;
+	void handOver(Position & position, int captain) const;
+	int seatUnder(const Position & position, int captain) const;
 };
 
 }

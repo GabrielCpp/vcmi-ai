@@ -193,6 +193,8 @@ Brief lift(const Plan & plan, const Atlas & atlas)
 	const Start & start = atlas.start();
 	Brief brief;
 	brief.habits = plan.habits;
+	if(plan.lead >= 0 && plan.lead < static_cast<int>(start.heroes.size()))
+		brief.lead = start.heroes[plan.lead].id;
 	for(size_t seat = 0; seat < plan.builds.size() && seat < start.towns.size(); ++seat)
 	{
 		const TownSpec & town = start.towns[seat];
@@ -231,6 +233,9 @@ Plan settle(const Brief & brief, const Atlas & atlas)
 	const Start & start = atlas.start();
 	Plan plan;
 	plan.habits = brief.habits;
+	for(size_t captain = 0; captain < start.heroes.size(); ++captain)
+		if(brief.lead != NoObject && start.heroes[captain].id == brief.lead)
+			plan.lead = static_cast<int>(captain);
 
 	for(const Works & works : brief.works)
 		for(size_t seat = 0; seat < start.towns.size(); ++seat)

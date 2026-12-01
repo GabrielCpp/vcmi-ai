@@ -43,6 +43,7 @@ struct Brief
 	std::vector<Works> works;
 	std::vector<Route> routes;
 	Habits habits;
+	int lead = NoObject;
 
 	friend bool operator==(const Brief &, const Brief &) = default;
 };

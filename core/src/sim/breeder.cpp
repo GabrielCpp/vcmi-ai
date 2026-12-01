@@ -141,7 +141,7 @@ Plan mutate(Plan plan, const Start & start, const Pool & pool, Dice & dice)
 	int changes = dice.below(3) == 0 ? 2 : 1;
 	for(int i = 0; i < changes; ++i)
 	{
-		switch(dice.below(5))
+		switch(dice.below(6))
 		{
 		case 0:
 		case 1:
@@ -149,6 +149,9 @@ Plan mutate(Plan plan, const Start & start, const Pool & pool, Dice & dice)
 			break;
 		case 2:
 			changeBuilds(plan, start, dice);
+			break;
+		case 3:
+			plan.lead = dice.below(static_cast<int>(start.heroes.size()) + 1) - 1;
 			break;
 		default:
 			changeTargets(plan, pool, dice);
@@ -211,6 +214,8 @@ Plan cross(Plan child, const Plan & other, Dice & dice)
 		child.habits = other.habits;
 	if(dice.coin())
 		child.builds = other.builds;
+	if(dice.coin())
+		child.lead = other.lead;
 	for(size_t captain = 0; captain < other.targets.size(); ++captain)
 	{
 		if(dice.coin())

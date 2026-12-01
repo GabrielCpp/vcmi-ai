@@ -789,3 +789,104 @@ TEST(Rulebook, AWanderingGuardGrowsEachWeekAndAStandingOneDoesNot)
 	EXPECT_EQ(world.position.clash, (Clash{world.place(monster), 1000, 605, true}));
 	EXPECT_EQ(world.position.captains[0].experience, 363);
 }
+
+TEST(Handover, ACaptainThatIsNotTheGeneralLeavesItsTroopsInTheSeat)
+{
+	Start start = townStart();
+	addHero(start, 11, 11);
+	start.rules.hireToken = 40;
+	World world(start);
+	world.position.lead = 1;
+	world.travel(0, world.atlas.seatNode(0));
+	EXPECT_EQ(world.position.captains[0].army, 40);
+	EXPECT_EQ(world.position.seats[0].garrison, 960);
+	world.travel(1, world.atlas.seatNode(0));
+	EXPECT_EQ(world.position.captains[1].army, 1960);
+	EXPECT_EQ(world.position.seats[0].garrison, 0);
+}
+
+TEST(Handover, TheGeneralInTheSeatTakesWhatAnotherCaptainBrings)
+{
+	Start start = townStart();
+	addHero(start, 6, 6);
+	start.rules.hireToken = 40;
+	World world(start);
+	world.position.lead = 1;
+	world.travel(0, world.atlas.seatNode(0));
+	EXPECT_EQ(world.position.captains[0].army, 40);
+	EXPECT_EQ(world.position.captains[1].army, 1960);
+	EXPECT_EQ(world.position.seats[0].garrison, 0);
+}
+
+TEST(Handover, AHiredHeroLeavesItsArmyForTheGeneral)
+{
+	Start start = townStart();
+	start.rules.hireToken = 40;
+	World away(start);
+	away.position.lead = 0;
+	ASSERT_TRUE(away.rules.hire(away.position, 0));
+	EXPECT_EQ(away.position.captains[1].army, 40);
+	EXPECT_EQ(away.position.seats[0].garrison, 260);
+	EXPECT_EQ(away.position.captains[0].army, 1000);
+
+	start.heroes[0].tile = {6, 6, 0};
+	World home(start);
+	home.position.lead = 0;
+	ASSERT_TRUE(home.rules.hire(home.position, 0));
+	EXPECT_EQ(home.position.captains[1].army, 40);
+	EXPECT_EQ(home.position.captains[0].army, 1260);
+	EXPECT_EQ(home.position.seats[0].garrison, 0);
+}
+
+TEST(Handover, RecruitsWaitInTheSeatForTheGeneral)
+{
+	Start start = recruiting(10);
+	start.heroes[0].tile = {6, 6, 0};
+	addHero(start, 0, 0);
+	World world(start);
+	world.position.lead = 1;
+	world.rules.enlist(world.position, 0, 0, 5);
+	EXPECT_EQ(world.position.seats[0].garrison, 300);
+	EXPECT_EQ(world.position.captains[0].army, 1000);
+}
+
+TEST(Handover, ARallyMovesEveryTroopInASeatToTheGeneral)
+{
+	Start start = townStart();
+	start.heroes[0].tile = {6, 6, 0};
+	addHero(start, 6, 6);
+	addHero(start, 0, 0);
+	start.towns[0].garrison = 700;
+	start.rules.hireToken = 40;
+	World world(start);
+	world.position.lead = 1;
+	world.rules.rally(world.position);
+	EXPECT_EQ(world.position.captains[0].army, 40);
+	EXPECT_EQ(world.position.captains[1].army, 2660);
+	EXPECT_EQ(world.position.captains[2].army, 1000);
+	EXPECT_EQ(world.position.seats[0].garrison, 0);
+}
+
+TEST(Handover, ARallyWithNoGeneralMovesNothing)
+{
+	Start start = townStart();
+	start.heroes[0].tile = {6, 6, 0};
+	start.towns[0].garrison = 700;
+	World world(start);
+	Position before = world.position;
+	world.rules.rally(world.position);
+	EXPECT_EQ(world.position, before);
+}
+
+TEST(Handover, AFallenGeneralCountsAsNone)
+{
+	Start start = townStart();
+	addHero(start, 11, 11);
+	start.towns[0].garrison = 700;
+	World world(start);
+	world.position.lead = 1;
+	world.position.captains[1].alive = false;
+	world.travel(0, world.atlas.seatNode(0));
+	EXPECT_EQ(world.position.captains[0].army, 1700);
+	EXPECT_EQ(world.position.seats[0].garrison, 0);
+}

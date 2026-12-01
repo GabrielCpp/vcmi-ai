@@ -34,6 +34,7 @@ struct Plan
 	std::vector<std::vector<int>> builds;
 	std::vector<std::vector<Target>> targets;
 	Habits habits;
+	int lead = -1;
 
 	friend bool operator==(const Plan &, const Plan &) = default;
 };

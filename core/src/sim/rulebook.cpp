@@ -221,7 +221,7 @@ bool Rulebook::visit(Position & position, int captain) const
 	case NodeKind::Camp:
 		return true;
 	case NodeKind::Seat:
-		muster(position, captain);
+		handOver(position, captain);
 		return true;
 	case NodeKind::Place:
 		break;
@@ -267,17 +267,64 @@ bool Rulebook::visit(Position & position, int captain) const
 	return true;
 }
 
-bool Rulebook::muster(Position & position, int captain) const
+int Rulebook::seatUnder(const Position & position, int captain) const
 {
 	if(captain < 0 || captain >= static_cast<int>(position.captains.size()))
-		return false;
-	Captain & hero = position.captains[captain];
+		return -1;
+	const Captain & hero = position.captains[captain];
 	const NodeInfo & info = atlas_.node(hero.at);
 	if(!hero.alive || hero.gone > 0 || info.kind != NodeKind::Seat)
+		return -1;
+	return info.spec;
+}
+
+bool Rulebook::muster(Position & position, int captain) const
+{
+	int seat = seatUnder(position, captain);
+	if(seat < 0)
 		return false;
-	hero.army += position.seats[info.spec].garrison;
-	position.seats[info.spec].garrison = 0;
+	position.captains[captain].army += position.seats[seat].garrison;
+	position.seats[seat].garrison = 0;
 	return true;
+}
+
+int64_t Rulebook::token() const
+{
+	return std::max<int64_t>(1, atlas_.start().rules.hireToken);
+}
+
+bool Rulebook::leave(Position & position, int captain) const
+{
+	int seat = seatUnder(position, captain);
+	if(seat < 0)
+		return false;
+	Captain & hero = position.captains[captain];
+	int64_t given = hero.army - token();
+	if(given <= 0)
+		return false;
+	hero.army -= given;
+	station(position, seat, given);
+	return true;
+}
+
+void Rulebook::handOver(Position & position, int captain) const
+{
+	int lead = general(position);
+	if(lead >= 0 && captain != lead)
+		leave(position, captain);
+	else
+		muster(position, captain);
+}
+
+void Rulebook::rally(Position & position) const
+{
+	int lead = general(position);
+	if(lead < 0)
+		return;
+	for(int captain = 0; captain < static_cast<int>(position.captains.size()); ++captain)
+		if(captain != lead)
+			leave(position, captain);
+	muster(position, lead);
 }
 
 bool Rulebook::march(Position & position, int index) const
@@ -420,12 +467,16 @@ void Rulebook::station(Position & position, int seat, int64_t strength) const
 	if(strength <= 0)
 		return;
 	Node here = atlas_.seatNode(seat);
-	for(Captain & hero : position.captains)
-		if(hero.alive && hero.at == here && hero.to == NoNode)
+	int lead = general(position);
+	for(int captain = 0; captain < static_cast<int>(position.captains.size()); ++captain)
+	{
+		Captain & hero = position.captains[captain];
+		if((lead < 0 || captain == lead) && hero.alive && hero.at == here && hero.to == NoNode)
 		{
 			hero.army += strength;
 			return;
 		}
+	}
 	position.seats[seat].garrison += strength;
 }
 
@@ -493,6 +544,10 @@ bool Rulebook::hire(Position & position, int seat) const
 	hero.gain = rules.hireGain;
 	hero.level = 1;
 	position.captains.push_back(hero);
+	int hired = static_cast<int>(position.captains.size()) - 1;
+	int lead = general(position);
+	if(lead >= 0 && lead != hired)
+		leave(position, hired);
 	return true;
 }
 
