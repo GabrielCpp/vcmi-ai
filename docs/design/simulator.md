@@ -309,6 +309,28 @@ Revision log:
   - A hero that stands on a place blocks the next one. Three heroes went to one learning stone on day 24. The first took it and stood on it. The plugin reported the other two as arrived, because the last step did not move them and no monster stood there. The game gave them nothing and the plan sent them back the next day. Eight of the 94 arrivals were a second hero at one place on the same day.
   - An owned dwelling with nothing to hire took eight visits. A place with no gift took four. An unreachable target is planned again each morning. The plan's worth counts garrison troops and the judge does not.
   - The seat beat 4 guards where the stock seats beat 14 to 16. The spent places do not explain that. It is the next cause to isolate.
+- r10. No part changes. Why the bred seat beats few guards, isolated on the saved mornings of `runs/expects-spent-map1`. Assumption A7 is the cause, and its "if wrong" clause describes what the match shows.
+  - The effect. By day 28 the bred seat had beaten 4 guards, on days 4, 5, 21 and 23. The five stock seats had beaten 9, 14, 16, 16 and 17. The bred seat's best hero was level 2 where theirs were level 4 to 7. Its army was second of six.
+  - The loop. `vanguard_sim roll` on the saved morning of day 15, two seeds, read as fights won by day 28. The morning of day 6 does not serve. It knows four guards a hero can reach, and every variant below wins four from it. A roll never grows the known land, so a readout needs a morning that knows enough guards. Day 15 knows 34 guarded places.
+  - The readings, fights won by day 28 and the army on day 28, one pair per seed.
+
+    | Variant of the day 15 morning | Fights won | Army |
+    |---|---|---|
+    | As the game had it | 7, 5 | 92.0k, 80.3k |
+    | Each monster holds 1,500 gold | 11, 10 | 89.9k, 86.8k |
+    | Each monster holds 4,000 gold | 8, 12 | 79.4k, 81.9k |
+    | Monster guards at a quarter of their strength | 13, 14 | 78.3k, 92.1k |
+    | The three armies merged on one hero | 10, 9 | 88.6k, 81.7k |
+    | Bought troops go straight to the biggest hero | 5, 7 | 86.5k, 87.7k |
+
+  - The cause. The worth counts the troops held on the last day and nothing else. A fight costs troops. What it returns is the gift behind the guard and experience, and the worth counts experience at nothing. A lone monster holds no gift, so a plan that beats it ends the month with fewer troops than a plan that walks around it. The breeder keeps the second plan. It is right to, under the worth it was given.
+  - Removed and restored. A gift of 1,500 gold on each monster takes the fights won from 5 and 7 to 10 and 11. Without the gift the same morning gives 5 and 7 again. The army on day 28 stays between 78k and 92k in every variant, so the plan gives up nothing it can count by fighting more or less.
+  - The price moves it too. Guards at a quarter of their strength give 13 and 14 fights, the level of a stock seat.
+  - Split armies are a part of it. From day 6 to day 15 the biggest hero held 4,891 of an army of 9.4k to 15.7k. At the three to one the bred caution asks for, it could beat none or one of the known guards. The whole army on one hero could have beaten up to fourteen. Merging the day 15 armies adds three or four fights. From day 18 the biggest hero could beat 9 to 27 known guards and the seat still fought twice.
+  - Refuted. The hero as the courier of bought troops: delivering them free to the biggest hero changes nothing. The horizon: a roll to day 56 wins 6 fights by day 28 and 14 by day 42, so a longer month moves the fights later and adds none before day 28.
+  - What the game shows of the cost. On day 28 the bred seat held 69.5k army where the stock seats held 45.3k to 108.6k. The fights it skipped cost it no troops by the judged day. They cost it hero levels, which the judge does not read.
+  - What remains. From day 15 on the game won 2 fights where the roll wins 5 to 7. The game's plans ordered a fight on 7 of the 28 days, 8 orders of 246. 23 orders ended stuck, each two to nine tiles from a monster. The game hired heroes up to 8 and the rolls hire none. One late fight cost about 7% of the army where the odds charge under 2%. None of these is isolated.
+  - Decided. No weight on experience is added by hand. A7 is now known to be wrong for the month after day 28, not for the judged day. What a level returns has to be played by the simulator or read by the worth, and that is a design choice for S5.
 
 **Lookups resolved.**
 
