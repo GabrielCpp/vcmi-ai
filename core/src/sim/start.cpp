@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cctype>
+#include <charconv>
 #include <iomanip>
 #include <istream>
 #include <map>
@@ -33,6 +34,20 @@ std::string text(const Resources & resources)
 		out += std::to_string(resources.amount[i]);
 	}
 	return out.empty() ? "-" : out;
+}
+
+std::string text(const Army & army)
+{
+	std::ostringstream out;
+	const char * gap = "";
+	for(const Troop & troop : army.troops)
+	{
+		if(troop.strength <= 0)
+			continue;
+		out << gap << troop.kind << ':' << troop.strength;
+		gap = ",";
+	}
+	return gap[0] ? out.str() : "0";
 }
 
 std::string word(const std::string & name)
@@ -110,6 +125,49 @@ public:
 	bool flag()
 	{
 		return value<int>() != 0;
+	}
+
+	template<typename T>
+	T after(const char * key, T fallback)
+	{
+		std::string more;
+		if(!next(more))
+			return fallback;
+		if(more != key)
+			fail(std::string("expected ") + key);
+		return value<T>();
+	}
+
+	int64_t number(const std::string & token) const
+	{
+		int64_t out = 0;
+		const char * end = token.data() + token.size();
+		const auto parsed = std::from_chars(token.data(), end, out);
+		if(parsed.ec != std::errc() || parsed.ptr != end)
+			fail("not a number: " + token);
+		return out;
+	}
+
+	Army armyOf(const std::string & token) const
+	{
+		if(token.find(':') == std::string::npos)
+			return Army(number(token));
+		Army out;
+		size_t slot = 0;
+		std::istringstream parts(token);
+		for(std::string part; std::getline(parts, part, ','); ++slot)
+		{
+			const size_t colon = part.find(':');
+			if(colon == std::string::npos || slot >= out.troops.size())
+				fail("an army holds at most seven kind:strength");
+			out.troops[slot] = Troop{static_cast<int>(number(part.substr(0, colon))), number(part.substr(colon + 1))};
+		}
+		return out;
+	}
+
+	Army army()
+	{
+		return armyOf(word());
 	}
 
 	void expect(const char * key)
@@ -248,8 +306,8 @@ void write(const Start & start, std::ostream & out)
 	out << '\n';
 	out << "hire cost " << text(start.rules.hireCost) << " army " << start.rules.hireArmy << " might " << start.rules.hireMight << " gain " << start.rules.hireGain << " daily " << start.rules.hireDaily << " cap " << start.rules.heroCap << " token " << start.rules.hireToken << '\n';
 	out << "tavern";
-	for(int64_t army : start.rules.tavern)
-		out << ' ' << army;
+	for(const Army & army : start.rules.tavern)
+		out << ' ' << text(army);
 	out << '\n';
 	out << "growth " << start.rules.guardGrowth << '\n';
 
@@ -287,12 +345,12 @@ void write(const Start & start, std::ostream & out)
 			<< " renew " << RenewalNames[static_cast<size_t>(place.renewal)]
 			<< " either " << (place.gift.either ? 1 : 0)
 			<< " exp " << place.gift.experience
-			<< " army " << place.gift.army
+			<< " army " << text(place.gift.army)
 			<< " might " << place.gift.might
 			<< " once " << text(place.gift.once)
 			<< " daily " << text(place.gift.daily) << '\n';
 		for(const Units & units : place.gift.units)
-			out << "units " << place.id << ' ' << units.available << ' ' << units.growth << ' ' << units.unitStrength << ' ' << text(units.unitCost) << '\n';
+			out << "units " << place.id << ' ' << units.available << ' ' << units.growth << ' ' << units.unitStrength << ' ' << text(units.unitCost) << " kind " << units.kind << '\n';
 		if(place.spent || !place.usedBy.empty())
 		{
 			out << "used " << place.id;
@@ -307,7 +365,7 @@ void write(const Start & start, std::ostream & out)
 	for(const HeroSpec & hero : start.heroes)
 	{
 		out << "hero " << hero.id << ' ' << hero.tile.x << ' ' << hero.tile.y << ' ' << hero.tile.z
-			<< " army " << hero.army
+			<< " army " << text(hero.army)
 			<< " might " << hero.might
 			<< " gain " << hero.gain
 			<< " level " << hero.level
@@ -319,7 +377,7 @@ void write(const Start & start, std::ostream & out)
 	for(const TownSpec & town : start.towns)
 	{
 		out << "town " << town.id << ' ' << town.tile.x << ' ' << town.tile.y << ' ' << town.tile.z
-			<< " garrison " << town.garrison
+			<< " garrison " << text(town.garrison)
 			<< " built-today " << (town.builtToday ? 1 : 0) << '\n';
 		for(const BuildingSpec & building : town.buildings)
 		{
@@ -331,6 +389,7 @@ void write(const Start & start, std::ostream & out)
 				<< " level " << building.level
 				<< " growth " << building.growth
 				<< " unit " << building.unitStrength << ' ' << text(building.unitCost)
+				<< " kind " << building.kind
 				<< " fort " << building.fort
 				<< " horde " << building.hordeLevel << ' ' << building.hordeGrowth
 				<< " needs";
@@ -366,8 +425,9 @@ Start read(std::istream & in)
 			continue;
 		if(row == 1)
 		{
-			if(key != "vanguard-start" || line.value<int>() != StartVersion)
-				line.fail("not a start of version " + std::to_string(StartVersion));
+			const int version = key == "vanguard-start" ? line.value<int>() : 0;
+			if(version < 1 || version > StartVersion)
+				line.fail("not a start of version 1 to " + std::to_string(StartVersion));
 			continue;
 		}
 
@@ -400,20 +460,16 @@ Start read(std::istream & in)
 			start.rules.hireDaily = line.value<int>();
 			line.expect("cap");
 			start.rules.heroCap = line.value<int>();
-			std::string more;
-			if(line.next(more))
-			{
-				if(more != "token")
-					line.fail("expected token");
-				start.rules.hireToken = line.value<int64_t>();
-			}
+			start.rules.hireToken = line.after<int64_t>("token", 0);
 		}
 		else if(key == "growth")
 			start.rules.guardGrowth = line.value<int>();
 		else if(key == "tavern")
 		{
 			offered = true;
-			start.rules.tavern = line.rest<int64_t>();
+			start.rules.tavern.clear();
+			for(std::string offer; line.next(offer);)
+				start.rules.tavern.push_back(line.armyOf(offer));
 		}
 		else if(key == "size")
 		{
@@ -464,7 +520,7 @@ Start read(std::istream & in)
 			line.expect("exp");
 			place.gift.experience = line.value<int64_t>();
 			line.expect("army");
-			place.gift.army = line.value<int64_t>();
+			place.gift.army = line.army();
 			line.expect("might");
 			place.gift.might = line.value<double>();
 			line.expect("once");
@@ -481,6 +537,7 @@ Start read(std::istream & in)
 			units.growth = line.value<int>();
 			units.unitStrength = line.value<int64_t>();
 			units.unitCost = line.resources();
+			units.kind = line.after("kind", NoKind);
 			place.gift.units.push_back(units);
 		}
 		else if(key == "used")
@@ -510,7 +567,7 @@ Start read(std::istream & in)
 			hero.id = line.value<int>();
 			hero.tile = line.tile();
 			line.expect("army");
-			hero.army = line.value<int64_t>();
+			hero.army = line.army();
 			line.expect("might");
 			hero.might = line.value<double>();
 			line.expect("gain");
@@ -531,7 +588,7 @@ Start read(std::istream & in)
 			town.id = line.value<int>();
 			town.tile = line.tile();
 			line.expect("garrison");
-			town.garrison = line.value<int64_t>();
+			town.garrison = line.army();
 			line.expect("built-today");
 			town.builtToday = line.flag();
 			start.towns.push_back(std::move(town));
@@ -557,7 +614,14 @@ Start read(std::istream & in)
 			line.expect("unit");
 			building.unitStrength = line.value<int64_t>();
 			building.unitCost = line.resources();
-			line.expect("fort");
+			std::string mark = line.word();
+			if(mark == "kind")
+			{
+				building.kind = line.value<int>();
+				mark = line.word();
+			}
+			if(mark != "fort")
+				line.fail("expected fort");
 			building.fort = line.value<int>();
 			line.expect("horde");
 			building.hordeLevel = line.value<int>();
@@ -580,7 +644,7 @@ Start read(std::istream & in)
 	if(!ended)
 		throw BadStart("the start has no end line");
 	if(!offered)
-		start.rules.tavern.assign(2, start.rules.hireArmy);
+		start.rules.tavern.assign(2, Army(start.rules.hireArmy));
 	return start;
 }
 

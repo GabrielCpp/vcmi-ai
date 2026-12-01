@@ -21,7 +21,7 @@ Start busy(uint32_t seed)
 	start.purse[Res::Wood] = 10;
 	start.rules.hireCost[Res::Gold] = 2500;
 	start.rules.hireArmy = 400;
-	start.rules.tavern = {400, 400};
+	start.rules.tavern = {Army(400), Army(400)};
 	start.rules.hireGain = 0.03;
 	for(int i = 0; i < 40; ++i)
 	{
@@ -339,7 +339,7 @@ TEST(Play, APlannedDwellingTheSeatCannotAffordIsPassedOver)
 	rich.purse[Res::Gold] = 150;
 	rich = play(rules, rich, plan, 1);
 	EXPECT_TRUE(rich.marks[atlas.placeNode(lair)] & Taken);
-	EXPECT_EQ(rich.captains[0].army, 1120);
+	EXPECT_EQ(rich.captains[0].army.total(), 1120);
 }
 
 TEST(Play, APlannedLookoutWithNothingLeftToSeeIsPassedOver)
@@ -498,7 +498,7 @@ TEST(Play, TheDefaultHiresUpToTheHabitAndRecruits)
 	start.purse[Res::Gold] = 20000;
 	start.rules.hireCost[Res::Gold] = 2500;
 	start.rules.hireArmy = 300;
-	start.rules.tavern = {300, 300};
+	start.rules.tavern = {Army(300), Army(300)};
 	TownSpec town;
 	town.tile = {5, 5, 0};
 	town.waiting = {10};
@@ -518,7 +518,7 @@ TEST(Play, TheDefaultHiresUpToTheHabitAndRecruits)
 	plan.habits.heroes = 2;
 	Position position = play(rules, first(atlas, 1), plan, 1);
 	EXPECT_EQ(position.captains.size(), 2u);
-	EXPECT_EQ(position.captains[1].army, 300 + 500);
+	EXPECT_EQ(position.captains[1].army.total(), 300 + 500);
 	EXPECT_EQ(position.purse[Res::Gold], 20000 - 2500 - 100);
 }
 
@@ -546,8 +546,8 @@ TEST(Play, APlanWithAGeneralGathersTheHiredArmyOnIt)
 	plan.lead = 0;
 	Position end = oneDay(world.rules, world.position, plan, 3);
 	ASSERT_EQ(end.captains.size(), 2u);
-	EXPECT_EQ(end.captains[1].army, 40);
-	EXPECT_EQ(end.captains[0].army, 1260);
+	EXPECT_EQ(end.captains[1].army.total(), 40);
+	EXPECT_EQ(end.captains[0].army.total(), 1260);
 }
 
 TEST(Play, ACaptainThatIsNotTheGeneralBringsItsTroopsHome)
@@ -561,8 +561,8 @@ TEST(Play, ACaptainThatIsNotTheGeneralBringsItsTroopsHome)
 	plan.lead = 1;
 	Position end = play(world.rules, world.position, plan, 3);
 	ASSERT_EQ(end.captains.size(), 2u);
-	EXPECT_EQ(end.captains[0].army, 40);
-	EXPECT_EQ(end.captains[1].army, 1960);
+	EXPECT_EQ(end.captains[0].army.total(), 40);
+	EXPECT_EQ(end.captains[1].army.total(), 1960);
 }
 
 TEST(Play, AGeneralComesHomeForTheTroopsThatWait)
@@ -575,7 +575,7 @@ TEST(Play, AGeneralComesHomeForTheTroopsThatWait)
 	Plan plan;
 	plan.lead = 0;
 	Position end = play(world.rules, world.position, plan, 3);
-	EXPECT_EQ(end.captains[0].army, 1960);
-	EXPECT_EQ(end.captains[1].army, 40);
-	EXPECT_EQ(end.seats[0].garrison, 0);
+	EXPECT_EQ(end.captains[0].army.total(), 1960);
+	EXPECT_EQ(end.captains[1].army.total(), 40);
+	EXPECT_EQ(end.seats[0].garrison.total(), 0);
 }

@@ -151,6 +151,7 @@ sim::BuildingSpec buildingOf(const CGTownInstance & town, const CBuilding & buil
 		{
 			out.growth = creature->getGrowth();
 			out.unitStrength = creature->getAIValue();
+			out.kind = creature->getId().getNum();
 			out.unitCost = resourcesOf(creature->getFullRecruitCost());
 		}
 	}
@@ -173,12 +174,22 @@ sim::BuildingSpec buildingOf(const CGTownInstance & town, const CBuilding & buil
 	return out;
 }
 
+static_assert(sim::ArmySlots == GameConstants::ARMY_SIZE);
+
+sim::Army armyOf(const CCreatureSet & army)
+{
+	sim::Army out;
+	for(const auto & slot : army.Slots())
+		sim::join(out, sim::Troop{slot.second->getCreatureID().getNum(), static_cast<int64_t>(slot.second->getPower())});
+	return out;
+}
+
 sim::TownSpec townSpecOf(const CGTownInstance & town)
 {
 	sim::TownSpec out;
 	out.id = town.id.getNum();
 	out.tile = tileOf(town.visitablePos());
-	out.garrison = static_cast<int64_t>(town.getArmyStrength());
+	out.garrison = armyOf(town);
 	out.builtToday = town.built > 0;
 
 	for(const auto & [id, building] : town.getTown()->buildings)
@@ -202,7 +213,7 @@ sim::HeroSpec heroSpecOf(const CGHeroInstance & hero)
 	out.id = hero.id.getNum();
 	const CGTownInstance * town = hero.getVisitedTown();
 	out.tile = tileOf(town ? town->visitablePos() : hero.visitablePos());
-	out.army = static_cast<int64_t>(hero.getArmyStrength());
+	out.army = armyOf(hero);
 	out.might = mightPerArmy(hero);
 	out.gain = levelGainOf(hero);
 	out.level = static_cast<int>(hero.level);
@@ -261,7 +272,7 @@ void readBank(const CRewardableObject & bank, sim::Gift & gift)
 		gift.experience = info.reward.heroExperience;
 		for(const auto & creature : info.reward.creatures)
 			if(creature.getCreature())
-				gift.army += static_cast<int64_t>(creature.getCreature()->getAIValue()) * creature.getCount();
+				sim::join(gift.army, sim::Troop{creature.getId().getNum(), static_cast<int64_t>(creature.getCreature()->getAIValue()) * creature.getCount()});
 		return;
 	}
 }
@@ -330,6 +341,7 @@ struct Reader
 					units.unitCost = option.unitCost;
 					const CCreature * creature = source.creatures[option.level].second.back().toCreature();
 					units.growth = creature ? creature->getGrowth() : 0;
+					units.kind = creature ? creature->getId().getNum() : sim::NoKind;
 					out.gift.units.push_back(units);
 				}
 				return out;
@@ -438,7 +450,7 @@ sim::Start survey(CCallback & cb, PlayerColor player, const Foes & foes, bool pa
 		for(const CGHeroInstance * hire : cb.getAvailableHeroes(towns.front()))
 		{
 			const int64_t army = static_cast<int64_t>(hire->getArmyStrength());
-			start.rules.tavern.push_back(army);
+			start.rules.tavern.push_back(armyOf(*hire));
 			if(army <= start.rules.hireArmy)
 				continue;
 			start.rules.hireArmy = army;

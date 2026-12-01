@@ -39,7 +39,7 @@ private:
 	void earn(Position & position, int captain, int64_t experience) const;
 	int dwellingOf(const Position & position, int seat, int level) const;
 	int64_t buy(Position & position, int seat, int dwelling, int64_t count, int64_t keep) const;
-	void station(Position & position, int seat, int64_t strength) const;
+	void collect(Position & position, int seat) const;
 	void handOver(Position & position, int captain) const;
 	int seatUnder(const Position & position, int captain) const;
 };

@@ -19,7 +19,7 @@ std::vector<vanguard::Stack> stacksOf(const CArmedInstance & army)
 		stacks.push_back({
 			slot.first.getNum(),
 			slot.second->getCreatureID().getNum(),
-			static_cast<int>(slot.second->getCount()),
+			slot.second->getCount(),
 			static_cast<int64_t>(slot.second->getCreature()->getAIValue()),
 		});
 	}
@@ -51,7 +51,7 @@ void regroup(CCallback & cb, const CArmedInstance & giver, const CArmedInstance 
 		const SlotID from(shift.from);
 		const SlotID to(shift.to);
 		if(shift.count != giver.getStackCount(from))
-			cb.splitStack(&giver, &receiver, from, to, receiver.getStackCount(to) + shift.count);
+			cb.splitStack(&giver, &receiver, from, to, receiver.getStackCount(to) + static_cast<int>(shift.count));
 		else if(shift.swap || receiver.slotEmpty(to))
 			cb.swapCreatures(&giver, &receiver, from, to);
 		else

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "vanguard/sim/army.h"
 #include "vanguard/types.h"
 
 #include <cstdint>
@@ -11,7 +12,7 @@
 namespace vanguard::sim
 {
 
-inline constexpr int StartVersion = 1;
+inline constexpr int StartVersion = 2;
 
 enum class Renewal
 {
@@ -27,6 +28,7 @@ struct Units
 	int growth = 0;
 	int64_t unitStrength = 0;
 	Resources unitCost;
+	int kind = NoKind;
 
 	friend bool operator==(const Units &, const Units &) = default;
 };
@@ -36,7 +38,7 @@ struct Gift
 	Resources once;
 	Resources daily;
 	int64_t experience = 0;
-	int64_t army = 0;
+	Army army;
 	double might = 1.0;
 	bool either = false;
 	std::vector<Units> units;
@@ -66,7 +68,7 @@ struct HeroSpec
 {
 	int id = 0;
 	Tile tile;
-	int64_t army = 0;
+	Army army;
 	double might = 1.0;
 	double gain = 0.0;
 	int level = 1;
@@ -89,6 +91,7 @@ struct BuildingSpec
 	int growth = 0;
 	int64_t unitStrength = 0;
 	Resources unitCost;
+	int kind = NoKind;
 	int fort = 0;
 	int hordeLevel = -1;
 	int hordeGrowth = 0;
@@ -101,7 +104,7 @@ struct TownSpec
 {
 	int id = 0;
 	Tile tile;
-	int64_t garrison = 0;
+	Army garrison;
 	bool builtToday = false;
 	std::vector<BuildingSpec> buildings;
 	std::vector<int> waiting;
@@ -119,7 +122,7 @@ struct Rules
 	double hireGain = 0.0;
 	int hireDaily = 1500;
 	int64_t hireToken = 0;
-	std::vector<int64_t> tavern;
+	std::vector<Army> tavern;
 	int heroCap = 8;
 	int guardGrowth = 0;
 

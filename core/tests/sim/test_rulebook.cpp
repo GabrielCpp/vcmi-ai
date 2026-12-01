@@ -64,7 +64,7 @@ TEST(Rulebook, AWonFightShrinksTheArmyAndEarnsExperience)
 	world.travel(0, world.place(monster));
 	const Captain & hero = world.position.captains[0];
 	EXPECT_TRUE(hero.alive);
-	EXPECT_EQ(hero.army, 1000 - static_cast<int64_t>(std::llround(1000 * (1.0 - std::sqrt(0.75)))));
+	EXPECT_EQ(hero.army.total(), 1000 - static_cast<int64_t>(std::llround(1000 * (1.0 - std::sqrt(0.75)))));
 	EXPECT_EQ(hero.experience, 300);
 	EXPECT_EQ(world.position.won, 1);
 	EXPECT_TRUE(world.position.marks[world.place(monster)] & Fallen);
@@ -79,7 +79,7 @@ TEST(Rulebook, ALostFightKillsTheCaptain)
 	world.travel(0, world.place(monster));
 	const Captain & hero = world.position.captains[0];
 	EXPECT_FALSE(hero.alive);
-	EXPECT_EQ(hero.army, 0);
+	EXPECT_EQ(hero.army.total(), 0);
 	EXPECT_EQ(world.position.lost, 1);
 	EXPECT_EQ(hero.to, NoNode);
 }
@@ -274,7 +274,7 @@ TEST(Rulebook, AGiftBuysUnitsBestStrengthPerGoldFirst)
 	World world(start);
 	world.travel(0, world.place(dwelling));
 	EXPECT_EQ(gold(world.position), 0);
-	EXPECT_EQ(world.position.captains[0].army, 1000 + 4 * 400 + 2 * 50);
+	EXPECT_EQ(world.position.captains[0].army.total(), 1000 + 4 * 400 + 2 * 50);
 	EXPECT_EQ(world.position.stock[0], 8);
 	EXPECT_EQ(world.position.stock[1], 0);
 }
@@ -414,8 +414,8 @@ TEST(Rulebook, RecruitsGoToTheGarrisonWhenNoCaptainStandsThere)
 	start.towns[0].waiting = {10};
 	World world(start);
 	EXPECT_EQ(world.rules.recruit(world.position, 0, 0), 600);
-	EXPECT_EQ(world.position.seats[0].garrison, 600);
-	EXPECT_EQ(world.position.captains[0].army, 1000);
+	EXPECT_EQ(world.position.seats[0].garrison.total(), 600);
+	EXPECT_EQ(world.position.captains[0].army.total(), 1000);
 	EXPECT_EQ(gold(world.position), 4500);
 	EXPECT_EQ(world.position.seats[0].waiting[0], 0);
 }
@@ -430,8 +430,8 @@ TEST(Rulebook, ACaptainOnTheSeatTakesTheRecruits)
 	start.towns[0].waiting = {10};
 	World world(start);
 	EXPECT_EQ(world.rules.recruit(world.position, 0, 0), 600);
-	EXPECT_EQ(world.position.seats[0].garrison, 0);
-	EXPECT_EQ(world.position.captains[0].army, 1600);
+	EXPECT_EQ(world.position.seats[0].garrison.total(), 0);
+	EXPECT_EQ(world.position.captains[0].army.total(), 1600);
 }
 
 TEST(Rulebook, RecruitingKeepsTheReserveAndTakesTheBestValueFirst)
@@ -533,7 +533,7 @@ TEST(Rulebook, HiringNeedsGoldAndRoom)
 	EXPECT_TRUE(world.rules.hire(world.position, 0));
 	ASSERT_EQ(world.position.captains.size(), 2u);
 	EXPECT_EQ(world.position.captains[1].at, world.atlas.seatNode(0));
-	EXPECT_EQ(world.position.captains[1].army, 300);
+	EXPECT_EQ(world.position.captains[1].army.total(), 300);
 	EXPECT_EQ(world.position.captains[1].points, 1500);
 	EXPECT_EQ(gold(world.position), 2500);
 	EXPECT_FALSE(world.rules.hire(world.position, 0));
@@ -542,11 +542,11 @@ TEST(Rulebook, HiringNeedsGoldAndRoom)
 TEST(Rulebook, ASeatGarrisonJoinsTheCaptainWhoVisits)
 {
 	Start start = townStart();
-	start.towns[0].garrison = 700;
+	start.towns[0].garrison = Army(700);
 	World world(start);
 	world.travel(0, world.atlas.seatNode(0));
-	EXPECT_EQ(world.position.captains[0].army, 1700);
-	EXPECT_EQ(world.position.seats[0].garrison, 0);
+	EXPECT_EQ(world.position.captains[0].army.total(), 1700);
+	EXPECT_EQ(world.position.seats[0].garrison.total(), 0);
 }
 
 TEST(Rulebook, TheSameStartAndSeedGiveTheSameMarch)
@@ -698,15 +698,15 @@ TEST(Rulebook, EnlistedTroopsJoinTheCaptainOnTheSeatOtherwiseTheGarrison)
 {
 	World away(recruiting(10));
 	away.rules.enlist(away.position, 0, 0, 5);
-	EXPECT_EQ(away.position.seats[0].garrison, 300);
-	EXPECT_EQ(away.position.captains[0].army, 1000);
+	EXPECT_EQ(away.position.seats[0].garrison.total(), 300);
+	EXPECT_EQ(away.position.captains[0].army.total(), 1000);
 
 	Start start = recruiting(10);
 	start.heroes[0].tile = {6, 6, 0};
 	World home(start);
 	home.rules.enlist(home.position, 0, 0, 5);
-	EXPECT_EQ(home.position.seats[0].garrison, 0);
-	EXPECT_EQ(home.position.captains[0].army, 1300);
+	EXPECT_EQ(home.position.seats[0].garrison.total(), 0);
+	EXPECT_EQ(home.position.captains[0].army.total(), 1300);
 }
 
 TEST(Rulebook, AHireTakesTheBestOfferAndLeavesATokenHero)
@@ -714,15 +714,15 @@ TEST(Rulebook, AHireTakesTheBestOfferAndLeavesATokenHero)
 	Start start = townStart();
 	start.purse[Res::Gold] = 20000;
 	start.rules.heroCap = 8;
-	start.rules.tavern = {300, 450};
+	start.rules.tavern = {Army(300), Army(450)};
 	start.rules.hireToken = 40;
 	World world(start);
 	ASSERT_TRUE(world.rules.hire(world.position, 0));
 	ASSERT_TRUE(world.rules.hire(world.position, 0));
 	ASSERT_TRUE(world.rules.hire(world.position, 0));
-	EXPECT_EQ(world.position.captains[1].army, 450);
-	EXPECT_EQ(world.position.captains[2].army, 300);
-	EXPECT_EQ(world.position.captains[3].army, 40);
+	EXPECT_EQ(world.position.captains[1].army.total(), 450);
+	EXPECT_EQ(world.position.captains[2].army.total(), 300);
+	EXPECT_EQ(world.position.captains[3].army.total(), 40);
 }
 
 TEST(Rulebook, ANewWeekBringsTwoFullOffers)
@@ -736,29 +736,29 @@ TEST(Rulebook, ANewWeekBringsTwoFullOffers)
 	ASSERT_TRUE(world.rules.hire(world.position, 0));
 	for(int day = 2; day <= 7; ++day)
 		world.rules.dawn(world.position);
-	EXPECT_EQ(world.position.tavern, (std::vector<int64_t>{40, 40}));
+	EXPECT_EQ(world.position.tavern, (std::vector<Army>{Army(40), Army(40)}));
 	world.rules.dawn(world.position);
-	EXPECT_EQ(world.position.tavern, (std::vector<int64_t>{300, 300}));
+	EXPECT_EQ(world.position.tavern, (std::vector<Army>{Army(300), Army(300)}));
 }
 
 TEST(Rulebook, ACaptainStandingAtASeatMustersItsGarrison)
 {
 	World world(townStart());
 	world.travel(0, world.atlas.seatNode(0));
-	world.position.seats[0].garrison = 700;
+	world.position.seats[0].garrison = Army(700);
 	EXPECT_TRUE(world.rules.muster(world.position, 0));
-	EXPECT_EQ(world.position.captains[0].army, 1700);
-	EXPECT_EQ(world.position.seats[0].garrison, 0);
+	EXPECT_EQ(world.position.captains[0].army.total(), 1700);
+	EXPECT_EQ(world.position.seats[0].garrison.total(), 0);
 }
 
 TEST(Rulebook, ACaptainAwayFromASeatMustersNothing)
 {
 	Start start = townStart();
-	start.towns[0].garrison = 700;
+	start.towns[0].garrison = Army(700);
 	World world(start);
 	EXPECT_FALSE(world.rules.muster(world.position, 0));
-	EXPECT_EQ(world.position.captains[0].army, 1000);
-	EXPECT_EQ(world.position.seats[0].garrison, 700);
+	EXPECT_EQ(world.position.captains[0].army.total(), 1000);
+	EXPECT_EQ(world.position.seats[0].garrison.total(), 700);
 }
 
 TEST(Rulebook, AFightLeavesItsClash)
@@ -798,11 +798,11 @@ TEST(Handover, ACaptainThatIsNotTheGeneralLeavesItsTroopsInTheSeat)
 	World world(start);
 	world.position.lead = 1;
 	world.travel(0, world.atlas.seatNode(0));
-	EXPECT_EQ(world.position.captains[0].army, 40);
-	EXPECT_EQ(world.position.seats[0].garrison, 960);
+	EXPECT_EQ(world.position.captains[0].army.total(), 40);
+	EXPECT_EQ(world.position.seats[0].garrison.total(), 960);
 	world.travel(1, world.atlas.seatNode(0));
-	EXPECT_EQ(world.position.captains[1].army, 1960);
-	EXPECT_EQ(world.position.seats[0].garrison, 0);
+	EXPECT_EQ(world.position.captains[1].army.total(), 1960);
+	EXPECT_EQ(world.position.seats[0].garrison.total(), 0);
 }
 
 TEST(Handover, TheGeneralInTheSeatTakesWhatAnotherCaptainBrings)
@@ -813,9 +813,9 @@ TEST(Handover, TheGeneralInTheSeatTakesWhatAnotherCaptainBrings)
 	World world(start);
 	world.position.lead = 1;
 	world.travel(0, world.atlas.seatNode(0));
-	EXPECT_EQ(world.position.captains[0].army, 40);
-	EXPECT_EQ(world.position.captains[1].army, 1960);
-	EXPECT_EQ(world.position.seats[0].garrison, 0);
+	EXPECT_EQ(world.position.captains[0].army.total(), 40);
+	EXPECT_EQ(world.position.captains[1].army.total(), 1960);
+	EXPECT_EQ(world.position.seats[0].garrison.total(), 0);
 }
 
 TEST(Handover, AHiredHeroLeavesItsArmyForTheGeneral)
@@ -825,17 +825,17 @@ TEST(Handover, AHiredHeroLeavesItsArmyForTheGeneral)
 	World away(start);
 	away.position.lead = 0;
 	ASSERT_TRUE(away.rules.hire(away.position, 0));
-	EXPECT_EQ(away.position.captains[1].army, 40);
-	EXPECT_EQ(away.position.seats[0].garrison, 260);
-	EXPECT_EQ(away.position.captains[0].army, 1000);
+	EXPECT_EQ(away.position.captains[1].army.total(), 40);
+	EXPECT_EQ(away.position.seats[0].garrison.total(), 260);
+	EXPECT_EQ(away.position.captains[0].army.total(), 1000);
 
 	start.heroes[0].tile = {6, 6, 0};
 	World home(start);
 	home.position.lead = 0;
 	ASSERT_TRUE(home.rules.hire(home.position, 0));
-	EXPECT_EQ(home.position.captains[1].army, 40);
-	EXPECT_EQ(home.position.captains[0].army, 1260);
-	EXPECT_EQ(home.position.seats[0].garrison, 0);
+	EXPECT_EQ(home.position.captains[1].army.total(), 40);
+	EXPECT_EQ(home.position.captains[0].army.total(), 1260);
+	EXPECT_EQ(home.position.seats[0].garrison.total(), 0);
 }
 
 TEST(Handover, RecruitsWaitInTheSeatForTheGeneral)
@@ -846,8 +846,8 @@ TEST(Handover, RecruitsWaitInTheSeatForTheGeneral)
 	World world(start);
 	world.position.lead = 1;
 	world.rules.enlist(world.position, 0, 0, 5);
-	EXPECT_EQ(world.position.seats[0].garrison, 300);
-	EXPECT_EQ(world.position.captains[0].army, 1000);
+	EXPECT_EQ(world.position.seats[0].garrison.total(), 300);
+	EXPECT_EQ(world.position.captains[0].army.total(), 1000);
 }
 
 TEST(Handover, ARallyMovesEveryTroopInASeatToTheGeneral)
@@ -856,22 +856,22 @@ TEST(Handover, ARallyMovesEveryTroopInASeatToTheGeneral)
 	start.heroes[0].tile = {6, 6, 0};
 	addHero(start, 6, 6);
 	addHero(start, 0, 0);
-	start.towns[0].garrison = 700;
+	start.towns[0].garrison = Army(700);
 	start.rules.hireToken = 40;
 	World world(start);
 	world.position.lead = 1;
 	world.rules.rally(world.position);
-	EXPECT_EQ(world.position.captains[0].army, 40);
-	EXPECT_EQ(world.position.captains[1].army, 2660);
-	EXPECT_EQ(world.position.captains[2].army, 1000);
-	EXPECT_EQ(world.position.seats[0].garrison, 0);
+	EXPECT_EQ(world.position.captains[0].army.total(), 40);
+	EXPECT_EQ(world.position.captains[1].army.total(), 2660);
+	EXPECT_EQ(world.position.captains[2].army.total(), 1000);
+	EXPECT_EQ(world.position.seats[0].garrison.total(), 0);
 }
 
 TEST(Handover, ARallyWithNoGeneralMovesNothing)
 {
 	Start start = townStart();
 	start.heroes[0].tile = {6, 6, 0};
-	start.towns[0].garrison = 700;
+	start.towns[0].garrison = Army(700);
 	World world(start);
 	Position before = world.position;
 	world.rules.rally(world.position);
@@ -882,11 +882,157 @@ TEST(Handover, AFallenGeneralCountsAsNone)
 {
 	Start start = townStart();
 	addHero(start, 11, 11);
-	start.towns[0].garrison = 700;
+	start.towns[0].garrison = Army(700);
 	World world(start);
 	world.position.lead = 1;
 	world.position.captains[1].alive = false;
 	world.travel(0, world.atlas.seatNode(0));
-	EXPECT_EQ(world.position.captains[0].army, 1700);
-	EXPECT_EQ(world.position.seats[0].garrison, 0);
+	EXPECT_EQ(world.position.captains[0].army.total(), 1700);
+	EXPECT_EQ(world.position.seats[0].garrison.total(), 0);
+}
+
+namespace
+{
+
+Army kinds(int count, int64_t scale = 1)
+{
+	Army army;
+	for(int slot = 0; slot < count; ++slot)
+		army.troops[slot] = Troop{10 + slot, 100 * scale * (slot + 1)};
+	return army;
+}
+
+Start barracks(int kind)
+{
+	Start start = townStart();
+	BuildingSpec built = dwelling(1, 0, 10, 100, 60, 50);
+	built.built = true;
+	built.kind = kind;
+	start.towns[0].buildings = {built};
+	start.towns[0].waiting = {10};
+	return start;
+}
+
+}
+
+TEST(Kinds, AFullGeneralLeavesTheWeakestKindsInTheSeat)
+{
+	Start start = townStart();
+	start.heroes[0].tile = {6, 6, 0};
+	start.heroes[0].army = kinds(7);
+	start.towns[0].garrison.troops[0] = Troop{50, 250};
+	start.towns[0].garrison.troops[1] = Troop{51, 60};
+	World world(start);
+	EXPECT_TRUE(world.rules.muster(world.position, 0));
+	EXPECT_EQ(world.position.captains[0].army.total(), 2800 - 100 + 250);
+	EXPECT_EQ(world.position.captains[0].army.troops[0], (Troop{50, 250}));
+	EXPECT_EQ(world.position.seats[0].garrison.troops[0], (Troop{10, 100}));
+	EXPECT_EQ(world.position.seats[0].garrison.troops[1], (Troop{51, 60}));
+}
+
+TEST(Kinds, APurchaseAFullGarrisonWouldRefuseCostsNothing)
+{
+	Start start = barracks(60);
+	start.towns[0].garrison = kinds(7, 10);
+	World world(start);
+	EXPECT_EQ(world.rules.recruit(world.position, 0, 0), 0);
+	EXPECT_EQ(world.position.seats[0].garrison, kinds(7, 10));
+	EXPECT_EQ(gold(world.position), 5000);
+	EXPECT_EQ(world.position.seats[0].waiting[0], 10);
+}
+
+TEST(Kinds, APurchaseWorthMoreThanTheWeakestKindDismissesIt)
+{
+	Start start = barracks(60);
+	start.towns[0].garrison = kinds(7);
+	World world(start);
+	EXPECT_EQ(world.rules.recruit(world.position, 0, 0), 600);
+	EXPECT_EQ(world.position.seats[0].garrison.troops[0], (Troop{60, 600}));
+	EXPECT_EQ(world.position.seats[0].garrison.total(), 2800 - 100 + 600);
+	EXPECT_EQ(gold(world.position), 4500);
+}
+
+TEST(Kinds, APurchaseOfAKindTheGarrisonHoldsJoinsIt)
+{
+	Start start = barracks(12);
+	start.towns[0].garrison = kinds(7, 10);
+	World world(start);
+	EXPECT_EQ(world.rules.recruit(world.position, 0, 0), 600);
+	EXPECT_EQ(world.position.seats[0].garrison.troops[2], (Troop{12, 3000 + 600}));
+}
+
+TEST(Kinds, AFullGeneralLeavesWeakerRecruitsInTheSeat)
+{
+	Start start = barracks(60);
+	start.heroes[0].tile = {6, 6, 0};
+	start.heroes[0].army = kinds(7, 10);
+	World world(start);
+	EXPECT_EQ(world.rules.recruit(world.position, 0, 0), 600);
+	EXPECT_EQ(world.position.captains[0].army, kinds(7, 10));
+	EXPECT_EQ(world.position.seats[0].garrison.troops[0], (Troop{60, 600}));
+}
+
+TEST(Kinds, ACaptainThatLeavesItsTroopsKeepsATokenOfItsWeakestKind)
+{
+	Start start = townStart();
+	start.heroes[0].army = kinds(3);
+	addHero(start, 11, 11);
+	start.rules.hireToken = 40;
+	World world(start);
+	world.position.lead = 1;
+	world.travel(0, world.atlas.seatNode(0));
+	EXPECT_EQ(world.position.captains[0].army.troops[0], (Troop{10, 40}));
+	EXPECT_EQ(world.position.captains[0].army.total(), 40);
+	EXPECT_EQ(world.position.seats[0].garrison.total(), 560);
+}
+
+TEST(Kinds, AFullSeatLeavesAWeakerKindWithItsCaptain)
+{
+	Start start = townStart();
+	start.heroes[0].army = Army();
+	start.heroes[0].army.troops[0] = Troop{50, 60};
+	start.towns[0].garrison = kinds(7);
+	addHero(start, 11, 11);
+	start.rules.hireToken = 40;
+	World world(start);
+	world.position.lead = 1;
+	world.travel(0, world.atlas.seatNode(0));
+	EXPECT_EQ(world.position.captains[0].army.troops[0], (Troop{50, 60}));
+	EXPECT_EQ(world.position.seats[0].garrison, kinds(7));
+}
+
+TEST(Kinds, AWonFightTakesTheSameShareFromEveryKind)
+{
+	Start start = arena();
+	start.heroes[0].army = Army();
+	start.heroes[0].army.troops[0] = Troop{1, 600};
+	start.heroes[0].army.troops[1] = Troop{2, 400};
+	int monster = addPlace(start, 3, 0);
+	start.places[monster].guard = 500;
+	World world(start);
+	world.travel(0, world.place(monster));
+	const double share = 1.0 - std::sqrt(0.75);
+	const Army & army = world.position.captains[0].army;
+	EXPECT_EQ(army.troops[0], (Troop{1, 600 - static_cast<int64_t>(std::llround(600 * share))}));
+	EXPECT_EQ(army.troops[1], (Troop{2, 400 - static_cast<int64_t>(std::llround(400 * share))}));
+}
+
+TEST(Kinds, AFullArmyBuysNoWeakerKindAtADwelling)
+{
+	Start start = arena();
+	start.heroes[0].army = kinds(7, 10);
+	start.purse[Res::Gold] = 1000;
+	int lair = addPlace(start, 2, 0);
+	start.places[lair].renewal = Renewal::Weekly;
+	Units weak;
+	weak.available = 10;
+	weak.unitStrength = 50;
+	weak.unitCost[Res::Gold] = 100;
+	weak.kind = 60;
+	start.places[lair].gift.units = {weak};
+	World world(start);
+	world.travel(0, world.place(lair));
+	EXPECT_EQ(gold(world.position), 1000);
+	EXPECT_EQ(world.position.captains[0].army, kinds(7, 10));
+	EXPECT_EQ(world.position.stock[0], 10);
 }

@@ -96,7 +96,7 @@ public:
 		HeroSpec hero;
 		hero.id = 1;
 		hero.tile = home;
-		hero.army = 640;
+		hero.army = Army(640);
 		hero.might = 1.0;
 		hero.gain = 0.025;
 		hero.level = 1;
@@ -317,7 +317,7 @@ private:
 			place.guardExperience = place.guard / 4;
 			place.gift.once[Res::Gold] = pick(10, 40) * 100;
 			if(pick(0, 1))
-				place.gift.army = pick(1, 6) * 100;
+				place.gift.army = Army(pick(1, 6) * 100);
 		}
 		else if(roll < 88)
 		{
@@ -675,9 +675,9 @@ int roll(const Args & args)
 void tally(const Start & start, int general)
 {
 	for(const HeroSpec & hero : start.heroes)
-		std::printf(" %s%d:%lld", hero.id == general ? "*" : "", hero.id, static_cast<long long>(hero.army));
+		std::printf(" %s%d:%lld", hero.id == general ? "*" : "", hero.id, static_cast<long long>(hero.army.total()));
 	for(const TownSpec & town : start.towns)
-		std::printf(" town:%lld", static_cast<long long>(town.garrison));
+		std::printf(" town:%lld", static_cast<long long>(town.garrison.total()));
 	std::printf("\n");
 }
 

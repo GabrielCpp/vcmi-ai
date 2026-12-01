@@ -51,7 +51,7 @@ inline int addHero(Start & start, int x, int y, int z = 0)
 	HeroSpec hero;
 	hero.id = static_cast<int>(start.heroes.size());
 	hero.tile = {x, y, z};
-	hero.army = 1000;
+	hero.army = Army(1000);
 	hero.points = 1500;
 	hero.daily = 1500;
 	start.heroes.push_back(hero);
@@ -83,7 +83,7 @@ inline Start townStart()
 	start.purse[Res::Gold] = 5000;
 	start.rules.hireCost[Res::Gold] = 2500;
 	start.rules.hireArmy = 300;
-	start.rules.tavern = {300, 300};
+	start.rules.tavern = {Army(300), Army(300)};
 	addTown(start, 6, 6);
 	addHero(start, 0, 0);
 	return start;

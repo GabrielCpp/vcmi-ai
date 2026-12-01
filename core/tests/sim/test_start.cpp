@@ -25,7 +25,7 @@ Start sample()
 	start.rules.hireGain = 0.025;
 	start.rules.hireDaily = 1560;
 	start.rules.hireToken = 45;
-	start.rules.tavern = {640, 512};
+	start.rules.tavern = {Army(640), Army(512)};
 	start.rules.guardGrowth = 10;
 	start.rules.heroCap = 6;
 
@@ -84,7 +84,7 @@ Start sample()
 	units.unitCost[Res::Gems] = 1;
 	dwelling.gift.units.push_back(units);
 	dwelling.gift.might = 1.025;
-	dwelling.gift.army = 300;
+	dwelling.gift.army = Army(300);
 	start.places.push_back(dwelling);
 
 	PlaceSpec mill;
@@ -108,7 +108,7 @@ Start sample()
 	HeroSpec hero;
 	hero.id = 7;
 	hero.tile = {0, 0, 0};
-	hero.army = 1800;
+	hero.army = Army(1800);
 	hero.might = 1.2100000000000002;
 	hero.gain = 0.03;
 	hero.level = 2;
@@ -120,7 +120,7 @@ Start sample()
 	TownSpec town;
 	town.id = 5;
 	town.tile = {0, 1, 0};
-	town.garrison = 300;
+	town.garrison = Army(300);
 	town.builtToday = true;
 	BuildingSpec hall;
 	hall.id = 10;
@@ -199,7 +199,7 @@ TEST(Start, ANameWithASpaceIsWrittenAsOneWord)
 TEST(Start, RefusesAnotherVersion)
 {
 	std::string text = written(sample());
-	replace(text, "vanguard-start 1", "vanguard-start 2");
+	replace(text, "vanguard-start 2", "vanguard-start 3");
 	std::istringstream in(text);
 	EXPECT_THROW(read(in), BadStart);
 }
@@ -286,5 +286,67 @@ TEST(Start, ATextWithNoTavernLineOffersTwoFullHires)
 	std::istringstream in(text);
 	Start back = read(in);
 	EXPECT_EQ(back.rules.hireToken, 0);
-	EXPECT_EQ(back.rules.tavern, (std::vector<int64_t>{640, 640}));
+	EXPECT_EQ(back.rules.tavern, (std::vector<Army>{Army(640), Army(640)}));
+}
+
+namespace
+{
+
+Start kinded()
+{
+	Start start = sample();
+	start.rules.tavern[0].troops[0].kind = 3;
+	start.rules.tavern[0].troops[1] = Troop{4, 90};
+	start.places[3].gift.units[0].kind = 14;
+	start.places[3].gift.army.troops[0].kind = 14;
+	start.heroes[0].army.troops[0].kind = 0;
+	start.heroes[0].army.troops[1] = Troop{2, 700};
+	start.towns[0].garrison.troops[0].kind = 1;
+	start.towns[0].buildings.back().kind = 1;
+	return start;
+}
+
+void replaceAll(std::string & text, const std::string & from, const std::string & to)
+{
+	for(size_t at = text.find(from); at != std::string::npos; at = text.find(from, at + to.size()))
+		text.replace(at, from.size(), to);
+}
+
+std::string heroArmy(const std::string & army)
+{
+	std::string text = written(sample());
+	replace(text, "army -1:1800", "army " + army);
+	return text;
+}
+
+}
+
+TEST(Start, KindsComeBackTheSameFromTheirText)
+{
+	const Start start = kinded();
+	EXPECT_EQ(through(start), start);
+	EXPECT_NE(written(start).find("army 0:1800,2:700"), std::string::npos);
+}
+
+TEST(Start, AStartOfVersionOneReadsEveryArmyAsOneKind)
+{
+	std::string text = written(sample());
+	replace(text, "vanguard-start 2", "vanguard-start 1");
+	replaceAll(text, " kind -1", "");
+	replaceAll(text, "-1:", "");
+	ASSERT_EQ(text.find(" kind "), std::string::npos);
+	std::istringstream in(text);
+	EXPECT_EQ(read(in), sample());
+}
+
+TEST(Start, RefusesAnArmyOfEightKinds)
+{
+	std::istringstream in(heroArmy("1:1,2:1,3:1,4:1,5:1,6:1,7:1,8:1"));
+	EXPECT_THROW(read(in), BadStart);
+}
+
+TEST(Start, RefusesAnArmyThatIsNoNumber)
+{
+	std::istringstream in(heroArmy("many"));
+	EXPECT_THROW(read(in), BadStart);
 }

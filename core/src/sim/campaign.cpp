@@ -32,10 +32,17 @@ struct Context
 
 int64_t handover(const Context & context, const Position & position, int captain, int seat)
 {
+	const Army & army = position.captains[captain].army;
+	Army garrison = position.seats[seat].garrison;
+	Army held = army;
 	int lead = general(position);
 	if(lead >= 0 && captain != lead)
-		return position.captains[captain].army - context.rulebook.token();
-	return position.seats[seat].garrison;
+	{
+		pass(held, garrison);
+		return army.total() - held.total() - (held.empty() ? context.rulebook.token() : 0);
+	}
+	pass(garrison, held);
+	return held.total() - army.total();
 }
 
 int64_t buyable(const Context & context, const Position & position, Node node, size_t slot)
@@ -52,7 +59,7 @@ bool barren(const Context & context, const Position & position, Node node)
 	if(place.guard > 0 && !(position.marks[node] & Fallen))
 		return false;
 	const Gift & gift = place.gift;
-	if(goldValue(gift.once) > 0 || goldValue(gift.daily) > 0 || gift.experience > 0 || gift.army > 0 || gift.might > 1.0)
+	if(goldValue(gift.once) > 0 || goldValue(gift.daily) > 0 || gift.experience > 0 || !gift.army.empty() || gift.might > 1.0)
 		return false;
 	for(size_t slot = 0; slot < gift.units.size(); ++slot)
 		if(buyable(context, position, node, slot) > 0)
@@ -125,7 +132,7 @@ Reading read(const Context & context, const Position & position, int captain, No
 	if(spent(context, position, captain, node))
 		return reading;
 
-	int64_t ours = static_cast<int64_t>(static_cast<double>(hero.army) * hero.might);
+	int64_t ours = static_cast<int64_t>(static_cast<double>(hero.army.total()) * hero.might);
 	double experience = 0.0;
 	if(way)
 		for(const Stop & stop : context.atlas.stops(*way))
@@ -164,8 +171,8 @@ Reading read(const Context & context, const Position & position, int captain, No
 			double left = std::max(0.0, static_cast<double>(context.lastDay - position.day) - days);
 			gain += static_cast<double>(goldValue(gift.daily)) * left;
 		}
-		gain += static_cast<double>(gift.army) * habits.armyGold;
-		gain += (gift.might - 1.0) * static_cast<double>(hero.army) * habits.armyGold;
+		gain += static_cast<double>(gift.army.total()) * habits.armyGold;
+		gain += (gift.might - 1.0) * static_cast<double>(hero.army.total()) * habits.armyGold;
 		for(size_t i = 0; i < gift.units.size(); ++i)
 			gain += 0.5 * static_cast<double>(buyable(context, position, node, i) * gift.units[i].unitStrength) * habits.armyGold;
 		break;
@@ -180,7 +187,7 @@ Reading read(const Context & context, const Position & position, int captain, No
 bool dares(const Context & context, const Position & position, int captain)
 {
 	const Captain & hero = position.captains[captain];
-	const double whole = static_cast<double>(hero.army) * hero.might;
+	const double whole = static_cast<double>(hero.army.total()) * hero.might;
 	double lossShare = 0.0;
 	double experience = 0.0;
 	auto faces = [&](Node guard)
@@ -242,7 +249,7 @@ void orderFromDefault(const Context & context, Position & position, int captain)
 		if(!reading.allowed)
 			continue;
 		double days = std::max(1.0, static_cast<double>(way.cost)) / std::max(1, hero.daily);
-		double cost = reading.lossShare * static_cast<double>(hero.army) * context.plan.habits.armyGold;
+		double cost = reading.lossShare * static_cast<double>(hero.army.total()) * context.plan.habits.armyGold;
 		double score = (reading.gain - cost) / days;
 		if(score > bestScore)
 		{
@@ -480,7 +487,7 @@ DayRow dayRow(const Position & position)
 	row.army = static_cast<int64_t>(ArmyWorth().of(position));
 	row.lead = static_cast<int64_t>(LeadWorth().of(position));
 	for(const Seat & seat : position.seats)
-		row.garrison += seat.garrison;
+		row.garrison += seat.garrison.total();
 	row.income = position.income[Res::Gold];
 	row.gold = position.purse[Res::Gold];
 	row.heroes = living(position);
@@ -488,7 +495,7 @@ DayRow dayRow(const Position & position)
 		if(hero.alive)
 		{
 			row.level = std::max(row.level, hero.level);
-			row.host += hero.army;
+			row.host += hero.army.total();
 		}
 	for(uint8_t marks : position.marks)
 	{

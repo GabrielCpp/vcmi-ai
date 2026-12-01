@@ -285,7 +285,7 @@ TEST(Trial, AWonFightIsRecordedWithTheArmyBeforeAndAfter)
 	EXPECT_EQ(trial.fights[0].might, 1000);
 	EXPECT_EQ(trial.fights[0].guard, world.place(monster));
 	EXPECT_EQ(trial.fights[0].theirs, 500);
-	EXPECT_EQ(trial.fights[0].after, trial.end.captains[0].army);
+	EXPECT_EQ(trial.fights[0].after, trial.end.captains[0].army.total());
 	EXPECT_LT(trial.fights[0].after, 1000);
 }
 
@@ -320,12 +320,12 @@ TEST(Trial, TheTraceTextReadsBackIntoEntries)
 TEST(Trial, AVisitToTheSeatACaptainStandsOnTakesTheGarrison)
 {
 	Start start = walled();
-	start.towns[0].garrison = 700;
+	start.towns[0].garrison = Army(700);
 	World world(start);
 	Trial trial = replay(world.rules, world.position, tracing({entry(1, Step::Hire, 500, 200), entry(1, Step::Visit, 200, 500)}), 1);
 	EXPECT_EQ(trial.days[0].done, 1);
-	EXPECT_EQ(trial.end.captains[1].army, 1000);
-	EXPECT_EQ(trial.end.seats[0].garrison, 0);
+	EXPECT_EQ(trial.end.captains[1].army.total(), 1000);
+	EXPECT_EQ(trial.end.seats[0].garrison.total(), 0);
 }
 
 TEST(Trial, ATargetWithNoWayIsListedAsAMiss)

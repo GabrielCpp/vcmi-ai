@@ -30,7 +30,7 @@ Start wider(int64_t army)
 {
 	Start start = known();
 	PlaceSpec kept = start.places[0];
-	kept.gift.army = army;
+	kept.gift.army = Army(army);
 	start.places = {hidden(-1, 9, 9), kept};
 	return start;
 }

@@ -12,7 +12,7 @@ struct Stack
 {
 	int slot = 0;
 	int kind = 0;
-	int count = 0;
+	int64_t count = 0;
 	int64_t worth = 0;
 };
 
@@ -20,7 +20,7 @@ struct Shift
 {
 	int from = 0;
 	int to = 0;
-	int count = 0;
+	int64_t count = 0;
 	bool swap = false;
 
 	friend bool operator==(const Shift &, const Shift &) = default;

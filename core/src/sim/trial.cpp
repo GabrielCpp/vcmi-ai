@@ -118,14 +118,14 @@ private:
 		TrialFight fight;
 		fight.day = position.day;
 		fight.captain = captain;
-		fight.army = hero.army;
-		fight.might = static_cast<int64_t>(static_cast<double>(hero.army) * hero.might);
+		fight.army = hero.army.total();
+		fight.might = static_cast<int64_t>(static_cast<double>(hero.army.total()) * hero.might);
 		fight.from = hero.at;
 		fight.to = hero.to;
 		bool moved = rules.march(position, captain);
 		if(position.won != won || position.lost != lost)
 		{
-			fight.after = hero.army;
+			fight.after = hero.army.total();
 			fight.won = position.lost == lost;
 			fight.guard = position.clash.at;
 			fight.theirs = position.clash.theirs;

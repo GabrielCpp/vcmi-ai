@@ -103,7 +103,7 @@ TEST_P(EveryBreeder, ABreederNamesAGeneralWhereOnlyTheWholeArmyBeatsTheGuard)
 	start.rules.hireToken = 40;
 	int hoard = addPlace(start, 11, 11);
 	start.places[hoard].guard = 1300;
-	start.places[hoard].gift.army = 3000;
+	start.places[hoard].gift.army = Army(3000);
 	Atlas atlas(start, quiet());
 	RatioOdds odds;
 	Rulebook rules(atlas, odds);

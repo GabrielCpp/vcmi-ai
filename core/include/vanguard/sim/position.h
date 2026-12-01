@@ -1,5 +1,6 @@
 #pragma once
 
+#include "vanguard/sim/army.h"
 #include "vanguard/sim/atlas.h"
 
 #include <cstdint>
@@ -24,7 +25,7 @@ struct Captain
 	int gone = 0;
 	int points = 0;
 	int daily = 0;
-	int64_t army = 0;
+	Army army;
 	double might = 1.0;
 	double gain = 0.0;
 	int level = 1;
@@ -39,7 +40,7 @@ struct Seat
 {
 	std::vector<uint8_t> built;
 	std::vector<int> waiting;
-	int64_t garrison = 0;
+	Army garrison;
 	bool builtToday = false;
 
 	friend bool operator==(const Seat &, const Seat &) = default;
@@ -76,7 +77,7 @@ struct Position
 	int lost = 0;
 	Tally tally;
 	Clash clash;
-	std::vector<int64_t> tavern;
+	std::vector<Army> tavern;
 	std::vector<uint8_t> marks;
 	std::vector<uint8_t> visitedBy;
 	std::vector<int> stock;
