@@ -2,6 +2,7 @@
 #include "vanguard/sim/beyond.h"
 #include "vanguard/sim/breeder.h"
 #include "vanguard/sim/campaign.h"
+#include "vanguard/sim/campaigner.h"
 #include "vanguard/sim/start.h"
 #include "vanguard/sim/worth.h"
 
@@ -671,13 +672,62 @@ int roll(const Args & args)
 	return 0;
 }
 
+void tally(const Start & start, int general)
+{
+	for(const HeroSpec & hero : start.heroes)
+		std::printf(" %s%d:%lld", hero.id == general ? "*" : "", hero.id, static_cast<long long>(hero.army));
+	for(const TownSpec & town : start.towns)
+		std::printf(" town:%lld", static_cast<long long>(town.garrison));
+	std::printf("\n");
+}
+
+void leads(const Season & season, Plan plan, const Start & start)
+{
+	std::printf("  by general:");
+	for(int lead = -1; lead < static_cast<int>(start.heroes.size()); ++lead)
+	{
+		plan.lead = lead;
+		std::printf(" %d=%.0f", lead < 0 ? vanguard::NoObject : start.heroes[lead].id, season.score(plan));
+	}
+	std::printf("\n");
+}
+
+int mornings(const Args & args)
+{
+	int months = static_cast<int>(args.number("months", 12000));
+	int seeds = static_cast<int>(args.number("seeds", 8));
+	Drill drill;
+	drill.judged = static_cast<int>(args.number("judged", 28));
+	const std::unique_ptr<Worth> worth = worthNamed(args.text("worth", "army"));
+	const std::unique_ptr<Breeder> breeder = breederNamed(args.text("breeder", "niches"));
+	RatioOdds odds;
+	Brief carried;
+	for(const std::string & file : args.words)
+	{
+		Atlas atlas(load(file));
+		const Start & start = atlas.start();
+		Rulebook rules(atlas, odds);
+		int day = start.day;
+		Season season{rules, *worth, first(atlas, 0), horizon(drill, day), seedsFrom(static_cast<uint64_t>(day) * 1000, seeds), {}};
+		Plan before = settle(args.has("fresh") ? Brief{} : carried, atlas);
+		Bred bred = breeder->breed(season, before, months, static_cast<uint64_t>(day));
+		int was = carried.lead;
+		carried = lift(bred.plan, atlas);
+		std::printf("day %d general %d was %d settled %d carried %.0f bred %.0f kept %d:", day, carried.lead, was, before.lead, season.score(before), bred.worth, bred.kept);
+		tally(start, carried.lead);
+		if(args.has("leads"))
+			leads(season, bred.plan, start);
+	}
+	return 0;
+}
+
 }
 
 int main(int argc, char ** argv)
 {
 	if(argc < 2)
 	{
-		std::fprintf(stderr, "usage: vanguard_sim sample|describe|play|replay|breed|roll ...\n");
+		std::fprintf(stderr, "usage: vanguard_sim sample|describe|play|replay|breed|roll|mornings ...\n");
 		return 2;
 	}
 	std::string command = argv[1];
@@ -696,6 +746,8 @@ int main(int argc, char ** argv)
 			return breed(args);
 		if(command == "roll")
 			return roll(args);
+		if(command == "mornings")
+			return mornings(args);
 	}
 	catch(const std::exception & error)
 	{
