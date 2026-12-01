@@ -44,6 +44,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--planner", choices=["kingdom", "bred"], default="kingdom", help="the planner every Vanguard seat uses")
     parser.add_argument("--months", type=int, default=0, help="the simulated months a bred turn may play, by default the plugin's own")
     parser.add_argument("--beyond", choices=["bare", "likeness", "truth"], default="bare", help="what a bred turn takes to lie past the fog: nothing, land like the land it has seen, or the true land")
+    parser.add_argument("--worth", choices=["army", "lead"], default="army", help="what a bred turn judges a plan by: the sum of the hero armies, or the strongest hero")
     parser.add_argument("--rolling", action="store_true", help="let a bred turn look two weeks past today and not end on the last day")
     parser.add_argument("--build", type=Path, default=REPO / "build", help="the build folder that holds the client and the plugin")
     parser.add_argument("--timeout", type=int, default=3600, help="seconds before the game is stopped")
@@ -105,6 +106,7 @@ def command(args: argparse.Namespace, run: Path, map_name: str) -> list[str]:
         docker += ["-e", f"VANGUARD_MONTHS={args.months}"]
     if args.planner == "bred":
         docker += ["-e", f"VANGUARD_BEYOND={args.beyond}"]
+        docker += ["-e", f"VANGUARD_WORTH={args.worth}"]
         if not args.rolling:
             docker += ["-e", f"VANGUARD_JUDGED_DAY={args.days}"]
     for folder in GAME_FOLDERS:
