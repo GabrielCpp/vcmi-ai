@@ -1,7 +1,19 @@
 #include "vanguard/sim/position.h"
 
+#include <algorithm>
+
 namespace vanguard::sim
 {
+
+namespace
+{
+
+bool replaced(const TownSpec & town, int id)
+{
+	return std::any_of(town.buildings.begin(), town.buildings.end(), [id](const BuildingSpec & other) { return other.built && other.replaces == id; });
+}
+
+}
 
 Position first(const Atlas & atlas, uint64_t seed)
 {
@@ -54,7 +66,7 @@ Position first(const Atlas & atlas, uint64_t seed)
 		for(const BuildingSpec & building : town.buildings)
 		{
 			seat.built.push_back(building.built ? 1 : 0);
-			if(building.built)
+			if(building.built && !replaced(town, building.id))
 				position.income += building.daily;
 		}
 		position.seats.push_back(std::move(seat));

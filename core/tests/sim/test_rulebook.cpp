@@ -316,6 +316,25 @@ TEST(Rulebook, AnUpgradesIncomeReplacesTheBases)
 	EXPECT_EQ(world.position.income[Res::Gold], 300);
 }
 
+TEST(Rulebook, AStartCountsOnlyTheIncomeOfTheBuiltUpgrade)
+{
+	Start start = townStart();
+	TownSpec & town = start.towns[0];
+	BuildingSpec base = building(1, 100);
+	base.daily[Res::Gold] = 100;
+	base.built = true;
+	BuildingSpec upgrade = building(2, 100);
+	upgrade.daily[Res::Gold] = 300;
+	upgrade.replaces = 1;
+	upgrade.built = true;
+	BuildingSpec last = building(3, 100);
+	last.daily[Res::Gold] = 900;
+	last.replaces = 2;
+	town.buildings = {base, upgrade, last};
+	World world(start);
+	EXPECT_EQ(world.position.income[Res::Gold], 300);
+}
+
 TEST(Rulebook, ADwellingAddsItsGrowthAtOnce)
 {
 	Start start = townStart();
