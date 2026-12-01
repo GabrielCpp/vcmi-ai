@@ -114,6 +114,8 @@ Two makers produce it: the live game, and a file saved from a live game.
 | Works | Building and recruiting in a seat | The map |
 | Dawn | What a new day and a new week bring | Orders |
 | Growth | Experience into levels, levels into skill | Where the experience came from |
+| Handover | Troops passing between a captain and the seat it stands in: the general takes them, any other captain leaves all but a token (r12) | Why a general was named |
+| Level gain | What one level adds to a hero's fighting strength, from its skills and the odds of its class (r12) | The Position |
 
 **Odds**
 
@@ -130,6 +132,7 @@ Two makers produce it: the live game, and a file saved from a live game.
 | Order | One thing to do: go to a place, build, recruit, hire | Its cost |
 | Plan | The orders of a month, read leniently: an order that cannot be done is skipped. A build is a goal the seat reaches through the buildings it needs (revised, r5) | The Rulebook's rules |
 | Default | What a captain or seat does when its orders run out | The plan |
+| General | The one captain a plan names to carry the army. A plan may name none (r12) | Troop counts |
 | Breeder | The role: a better plan from scored plans | The Rulebook |
 | Season | The start, the last day, the seeds and the lands a plan is scored on, as one mean worth (r5, revised r7) | How a plan is changed |
 | Land | One land that holds more than the seat has seen, and a plan's nodes renamed into it (r7) | How the land was imagined |
@@ -150,6 +153,7 @@ Two makers produce it: the live game, and a file saved from a live game.
 |---|---|---|
 | Worth | The role: a Position in, a number out | The plan |
 | Army worth | One variant: the troops of every captain and seat at the horizon, the number the arena writes (revised, r2) | Other variants |
+| Lead worth | One variant: the fighting strength of the strongest captain at the horizon (r12) | Other variants |
 
 **Proof**
 
@@ -169,6 +173,8 @@ Two makers produce it: the live game, and a file saved from a live game.
 - **I6. The simulated month stays near the real one.** Owner: Trial. Section 5b sets the band.
 - **I7. The Purse never goes below zero.** Owner: Works.
 - **I8. The core stays game-free.** No part above includes a game header. Owner: the build.
+- **I9. A handover loses no troops.** What a captain leaves enters the seat or the general, and the giver keeps its token. Owner: Handover (r12).
+- **I10. A plan with no general plays the month it played before r12.** Owner: Plan. The tests written before r12 enforce it (r12).
 
 ## 4. Forces and patterns
 
@@ -331,6 +337,33 @@ Revision log:
   - What the game shows of the cost. On day 28 the bred seat held 69.5k army where the stock seats held 45.3k to 108.6k. The fights it skipped cost it no troops by the judged day. They cost it hero levels, which the judge does not read.
   - What remains. From day 15 on the game won 2 fights where the roll wins 5 to 7. The game's plans ordered a fight on 7 of the 28 days, 8 orders of 246. 23 orders ended stuck, each two to nine tiles from a monster. The game hired heroes up to 8 and the rolls hire none. One late fight cost about 7% of the army where the odds charge under 2%. None of these is isolated.
   - Decided. No weight on experience is added by hand. A7 is now known to be wrong for the month after day 28, not for the judged day. What a level returns has to be played by the simulator or read by the worth, and that is a design choice for S5.
+- r11. No part changes. The request was to make the simulator play what a hero level returns. A trial before the design shows r10 named the wrong cause.
+  - What the simulator already plays. Experience raises the level. A level multiplies the hero's might by one plus its gain. Might multiplies the army in every fight. Only the worth ignores it.
+  - What the game says a level is worth. A hero's fighting strength is the square root of (1 + 0.05 attack) times (1 + 0.05 defence). The same form over power and knowledge, scaled by the mana left, multiplies it when the hero holds a combat spell. A level adds one point to one of the four skills. The hero's class sets the odds of each skill, by one table below level 10 and another from level 10. A Barbarian gets attack 60 times in 100 and gains about 2.0% a level. A Wizard gets attack or defence 10 times in 100 and gains about 0.25% a level until it holds a combat spell. The Start gave every hero 2% a level whatever its class. The user raised the class odds on 2026-12-01 and supplied the game manual and the Prima guide as sources.
+  - The trial. Day 15 morning of `runs/expects-spent-map1`, fights won by day 28 and the best hero's level, one value per seed.
+
+    | Worth | Gain a level | Fights won | Best hero level |
+    |---|---|---|---|
+    | Army alone | 2% | 7, 5, 7, 8 | 3, 2, 3, 4 |
+    | Sum of each hero's army times might | 2% | 7, 7, 8, 6 | 3, 3, 3, 2 |
+    | Sum of each hero's army times might | 4% | 7, 7, 8 | 3, 3, 4 |
+    | Sum of each hero's army times might | 8% | 9, 8, 6 | 4, 4, 3 |
+    | The strongest hero's army times might | 2% | 9, 10, 7, 9 | 4, 4, 3, 3 |
+
+  - The reading. A worth that adds the heroes up does not care which hero holds the troops. So it does not care about a level either, even at four times what the game gives one. A worth that counts one hero's force moves the plan with no new rule: two more fights and one more level on three seeds of four.
+  - What r10 got wrong. The worth does ignore levels, and removing that changes nothing. The gift r10 put on each monster was 1,500 gold. A level on a hero of 5,000 army is worth 100 strength. r10 showed that fights follow price and prize. It did not show that the missing prize is the level.
+  - The price is what holds the fights back. The breeder settles on a caution that fights at three to one or better. On day 15 the five heroes held 4,891, 3,579, 3,252, 2,679 and 1,301 army, each close to the army it was hired with. No rule passes troops from one hero to another. The biggest hero could beat none or one of the 34 known guards. One hero with the whole 15.7k could have beaten up to fourteen. The merged morning of r10 wins 10 and 9 fights.
+  - The domain agrees. One hero's army fights a fight. The Prima guide names four hero roles: a general who carries the army, scouts, a garrison commander and troop transports. It says guarded places belong to the generals.
+  - Decided. r12 designs the general.
+- r12. Section 2, Rulebook, Campaign and Appraisal. Section 3, I9 and I10. Section 5b, one row. Section 6, S9 to S11. Section 7, A10 to A14. The design of the general, in the order of this note.
+  - Problem. A player who faces Vanguard meets five weak heroes that walk around every guard. A stock seat sends one strong hero through 9 to 17 guards in the month, and its best hero reaches level 4 to 7 where Vanguard's reaches 2. Done is more guards beaten by day 28 and a higher best level, with the day 28 army no lower. Out of scope: handing troops over away from a town, secondary skills from a level, a second general, and spells.
+  - Claims. From the request: a level's return must be played. It already is, and r11 shows it is not the cause. From the user: the class and the faction bias which skill a level raises. It holds as Level gain, from the force that a hero's class varies. From the Prima guide: one general carries the army and the others scout or ferry. It holds as a choice the breeder makes, never a fixed role, because a plan with no general must stay possible.
+  - Parts. The Campaign gains the General: the one captain a plan names to carry the army, or none. The Rulebook gains the Handover: in a seat the general takes the troops that wait there, and any other captain leaves its troops there and keeps a token. The Appraisal gains Lead worth, a second variant. Growth gains Level gain, which the Start's maker calls for each hero.
+  - Flow. A plan names a general or none. With none, every rule is the rule before r12. With one: a hired hero leaves its army in the seat it is hired in. The general takes it at once when it stands there. Bought troops go to the general when it stands in the seat, and wait in the seat otherwise. A captain that arrives in a seat hands over or takes, by who it is. A dead general counts as none.
+  - Forces and patterns. What is worth aiming at varies (F3), so Lead worth is a variant of Worth beside Army worth. The choice moves to assembly: the plugin and the tool pick the variant. Who the general is varies with the plan (F4), so it is one more gene the breeder changes. A hero's class varies, so Level gain is a plain function of skills and odds, with no pattern.
+  - Mapping. Worth and Army worth exist. Lead worth is new, in `worth.h`. The Campaigner built its own Army worth (`core/src/sim/campaigner.cpp:301`), which broke the dependency rule of section 4. It now takes the Worth it is given. The Plan and the Brief are reshaped to carry the general, by captain number in the Plan and by hero id in the Brief. The Position carries the general's number, set from the plan before the first day. Handover is new in the Rulebook. The seat rule there gave every arriving captain the garrison (`rulebook.cpp`, `muster`), and a hired hero kept its tavern army for good. The Herald took the garrison for every hero in a seat. It now takes for the general and leaves for the others. The game port gains one command, a hero leaving its troops in a town (R28 of the adventure note). The simulator hired with a hero standing in the seat, and the game refused that hire. The plugin now moves the standing hero inside the walls first.
+  - Rejected. A fixed rule that the strongest hero is the general. It is a hand rule, and the breeder can find the general itself. A worth that sums army times might, by the trial of r11.
+  - Open. Which worth the Campaigner gets. S9 and S10 settle it by fights won and the day 28 hero armies.
 
 **Lookups resolved.**
 
@@ -376,6 +409,7 @@ Code lives in the namespace `vanguard::sim`, because `Purse`, `Town` and `Hero` 
 | The person who changes the core | 259 tests that run in seconds (r7) | The test run | 259 pass | All pass, and the run stays under 10 s |
 | The person who runs a series | Six matches in 10 to 12 minutes | Nothing | 10 to 12 min with the Kingdom, 15 min with the bred planner (r6) | Saving a start adds under a second a match |
 | The player's installed game | Untouched files | The arena mounts them read-only | No write | No write |
+| The judge of a match | The sum of the hero armies on day 28 | Nothing | 69.5k in the match of r9. Offline from the day 15 morning: measured in S9 before the general is built (r12) | The offline sum is not below the lowest seed before, and the match is not below 0.8 of 69.5k, the noise of one match |
 | A stock seat in the same match | The same information as Vanguard | Nothing | Vanguard reads only what its seat sees | The saved start reads past the fog for offline use only. The planner in the game never does (I3, kept on purpose). Truth does, so a seat that runs it is a measure, never an opponent (r7) |
 
 The band for I6: the simulated army and income at day 28 stay within 30% of the real ones, and the best hero's level within one.
@@ -391,6 +425,9 @@ A series mean moves by 0.2 with nothing changed, so a tighter band could not be 
 - **S6. In the game.** The plugin as the second maker of a Start, and the choice of planner. Done when Vanguard follows the bred plan in the arena and the section 1 outcome is measured on both maps.
 - **S7. Fitted odds.** Fit, with a loss line in the plugin's log. Done when fitted odds shrink the Trial's gap.
 - **S8. The land past the fog.** Land, Beyond and its variants, and the horizon on the judged day. Done when a plan bred with imagined land ends higher in the true land than a plan bred bare, on every saved day. Not met: r7. Closed unmet: r8.
+- **S9. One general.** General, Handover, Lead worth, and the hero armies and the strongest force as two new columns of the roll. Done when rolls from the day 15 morning of `runs/expects-spent-map1` win more fights by day 28 than the 5 to 8 before, on the same four seeds, and the hero armies on day 28 are not lower.
+- **S10. The game hands over.** The game port's new command, the Herald and the plugin. Done when one match on map 1 shows more than 4 fights won and a best hero above level 2 by day 28, with the army row of 5b held.
+- **S11. A level by class.** Level gain, fed by the plugin for each hero and for the tavern's offer. Done when a start saved from a match gives a might hero about 2% a level and a magic hero with no combat spell under 0.5%.
 
 Every slice re-reads the rows of 5b that it can move. S1 to S5 move the tests and the series time. S6 and S7 move all six.
 
@@ -407,3 +444,8 @@ Ordered by the cost of being wrong.
 - **A7. Army at day 28 is what the search should aim at first.** Decided: Army worth. Basis: the arena judges by it. If wrong: a bred plan trades the hero's growth for troops, and S5 brings the learned worth forward.
 - **A8. A plan's score in the simulator's true land says what the game would give.** Decided: the variants of Beyond are compared in the tool before the arena. Basis: the simulator runs 21% and 50% over the real month (r4), with no test that the error is the same for every variant. If wrong: the Truth series in the arena stays near the Bare one, and the day table of r7 says nothing about the game. Wrong: r8.
 - **A9. The land behind the fog on a later day is still the land of day 1.** Decided: the tool joins a day's view with the day 1 map. Basis: none, and it is A2 again. If wrong: the true land of days 12 and 22 holds prizes rivals already took, and Truth is overrated there.
+- **A10. One general is enough for a month.** Decided: a plan names one captain or none. Basis: the Prima guide's roles, and one town in the first month. If wrong: a seat with two towns far apart leaves one side with scouts only, and the Plan names a general per seat.
+- **A11. Troops change hands in a town only.** Decided: no handover between two heroes that meet in the open. Basis: the game allows both, and the town needs no new way in the Atlas. If wrong: S10 shows armies waiting in a seat the general never returns to, and the Handover gains a meeting in the field.
+- **A12. A giver keeps one token and gives the rest.** Decided: the token is the value of one creature of a tavern army. Basis: the game keeps one creature on a hero. If wrong: a hero whose weakest creature is strong keeps more than the simulator says, by under 1% of an army.
+- **A13. Every troop fits the general.** Decided: an army is a number, so a handover never fails for want of a free slot. Basis: A4. If wrong: the match log shows handovers that move part of an army, and the Handover takes troop kinds with the Meeting.
+- **A14. A level's gain is the gain of the next level.** Decided: the Start gives each hero one gain, from its skills and class odds on the saved day. Basis: the gain moves slowly, from 2.0% to 1.9% over five levels for a Barbarian. If wrong: nothing before level 10, where the odds table changes.

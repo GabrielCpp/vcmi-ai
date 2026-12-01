@@ -465,6 +465,13 @@ Revision log:
   learning stone as fresh each morning. With the fix one match on map 1 ends at 69.5k
   army against 47.7k before, second of six seats. The Campaigner still beats 4 guards
   where a stock seat beats 14 to 16.
+- R28. Section 2, Game port. The port gains one command: a hero leaves its troops in the
+  town it stands in and keeps one creature. The troops go to the hero inside the walls
+  when there is one, and to the town otherwise. The Herald gives it for every hero that
+  is not the plan's general (simulator note, r12). Two adapter rules change with it. A
+  hire in a town with a visiting hero moves that hero inside the walls first, where the
+  plugin refused the hire before. A hero inside the walls trades places with the
+  visiting hero before it moves, where it waited before.
 
 Lookups resolved:
 
