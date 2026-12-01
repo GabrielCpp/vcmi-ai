@@ -284,7 +284,19 @@ Revision log:
   - What a Truth plan holds, with one part set back to the Default at a time on day 1. The builds carry the most: 97k falls to between 27k and 55k, and all five plans put a city hall or a capitol first. The targets come next (65k to 74k), then the habits (55k to 80k). No single part repairs a Bare or a Likeness plan.
   - r6 read the caution of 0.999 as an effect of the fog. That reading is refuted. Truth plans hold a caution of 0.83 to 0.999 on day 1 and 0.999 on day 6.
   - Decided. Bare stays the default. Likeness stays as a variant no one gets by default. Truth judges a plan on land its seat has not seen, so it is a measure and never the default (5b).
-  - Open. The arena series with the judged day, and with Truth, wait for a quiet machine. A Beyond that draws from a stock of places seen on other maps is worth building only if the Truth series shows the day 1 gain in the game (A8).
+  - Open when written, closed by r8. The arena series with the judged day, and with Truth. A Beyond that draws from a stock of places seen on other maps is worth building only if the Truth series shows the day 1 gain in the game (A8).
+- r8. No part changes. The arena series r7 left open, six matches each with the bred planner (`runs/beyond-bare-map1`, `runs/beyond-truth-map1`, `runs/beyond-bare-map2`). Other jobs shared the machine. Each figure is the seat's army as a share of the stock median on days 14, 24 and 28.
+  - Map 1, rolling horizon (r6): 1.03, 0.74, 0.73.
+  - Map 1, judged day, Bare: 0.83, 0.76, 0.85.
+  - Map 1, judged day, Truth: 0.94, 0.90, 0.82.
+  - Map 2, rolling horizon (r6): 0.87, 0.58, 0.58.
+  - Map 2, judged day, Bare: 1.14, 0.84, 0.80.
+  - The judged day raises day 28 by 0.12 on map 1 and by 0.22 on map 2. Over the twelve matches the mean share goes from 0.65 to 0.83, one and a half times the standard error of the gap. The judged day stays the arena's behaviour. The Kingdom ends at 0.98 and 0.88 and stays the default.
+  - Truth ends 0.03 under Bare on map 1. No day's gap passes the noise of 0.2. A8 is wrong: the day 1 gain of r7 does not reach the game. The fog is not what holds the bred seat under a stock army.
+  - The search had its time. A turn plays 9,000 to 11,700 months on average in every series, where the measure of r7 used 3,000. A Truth match takes 208 to 247 s, a Bare one 163 to 256 s, and none timed out.
+  - What differs on day 28 on both maps. The bred seat has spent 20k gold on troops where a stock seat has spent 48k. It has beaten 3 guards where a stock seat has beaten 14.
+  - One match of the first series died of an arithmetic fault on day 26, inside a stock seat's turn, and was replayed. It is the second such fault in about a hundred matches, and its cause is unknown.
+  - Decided. No Beyond that draws from a stock of places is built. S8 closes unmet. The next cause to isolate is the troop gold and the guards, not the land.
 
 **Lookups resolved.**
 
@@ -344,7 +356,7 @@ A series mean moves by 0.2 with nothing changed, so a tighter band could not be 
 - **S5. The hero grows.** Growth, and the chest's choice as part of an order. Done when the simulated best hero is within one level of the real one, and breeding picks experience where it pays.
 - **S6. In the game.** The plugin as the second maker of a Start, and the choice of planner. Done when Vanguard follows the bred plan in the arena and the section 1 outcome is measured on both maps.
 - **S7. Fitted odds.** Fit, with a loss line in the plugin's log. Done when fitted odds shrink the Trial's gap.
-- **S8. The land past the fog.** Land, Beyond and its variants, and the horizon on the judged day. Done when a plan bred with imagined land ends higher in the true land than a plan bred bare, on every saved day. Not met: r7.
+- **S8. The land past the fog.** Land, Beyond and its variants, and the horizon on the judged day. Done when a plan bred with imagined land ends higher in the true land than a plan bred bare, on every saved day. Not met: r7. Closed unmet: r8.
 
 Every slice re-reads the rows of 5b that it can move. S1 to S5 move the tests and the series time. S6 and S7 move all six.
 
@@ -359,5 +371,5 @@ Ordered by the cost of being wrong.
 - **A5. Vanguard's turn takes far less than 18 seconds today.** Decided: the search gets a budget in months and a clock, set from a measurement in S6. Basis: the Kingdom's turn takes under a second, and a bred turn with a 6 s clock takes 2 to 7 s (r6). If wrong: the budget shrinks.
 - **A6. Hops between places are close enough to walking tile by tile.** Decided: a captain moves along ways, and a long trip hops over lookouts. Basis: none. If wrong: the Trial shows the simulated hero reaching more than the real one, and ways get a detour cost.
 - **A7. Army at day 28 is what the search should aim at first.** Decided: Army worth. Basis: the arena judges by it. If wrong: a bred plan trades the hero's growth for troops, and S5 brings the learned worth forward.
-- **A8. A plan's score in the simulator's true land says what the game would give.** Decided: the variants of Beyond are compared in the tool before the arena. Basis: the simulator runs 21% and 50% over the real month (r4), with no test that the error is the same for every variant. If wrong: the Truth series in the arena stays near the Bare one, and the day table of r7 says nothing about the game.
+- **A8. A plan's score in the simulator's true land says what the game would give.** Decided: the variants of Beyond are compared in the tool before the arena. Basis: the simulator runs 21% and 50% over the real month (r4), with no test that the error is the same for every variant. If wrong: the Truth series in the arena stays near the Bare one, and the day table of r7 says nothing about the game. Wrong: r8.
 - **A9. The land behind the fog on a later day is still the land of day 1.** Decided: the tool joins a day's view with the day 1 map. Basis: none, and it is A2 again. If wrong: the true land of days 12 and 22 holds prizes rivals already took, and Truth is overrated there.

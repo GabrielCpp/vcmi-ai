@@ -452,6 +452,13 @@ Revision log:
   the bred horizon on the day the arena judges. Replayed in the tool on one map, the
   true land doubles the bred army on day 1 and adds nothing from day 12 on. Likeness
   gives no gain on any day and slows the search three to ten times.
+- R26. Section 2, Planner. No part changes. The arena series R25 waited for (simulator
+  note, r8). With the horizon on the judged day the Campaigner ends at 0.85 of a stock
+  army on map 1 and 0.80 on map 2, from 0.73 and 0.58. The Kingdom ends at 0.98 and 0.88
+  and stays the default. A seat that reads the real land ends at 0.82 on map 1, so the
+  fog is not what holds the Campaigner back. No further variant of Beyond is built. The
+  Campaigner spends 20k gold on troops in a month where a stock seat spends 48k, and
+  beats 3 guards where a stock seat beats 14.
 
 Lookups resolved:
 
