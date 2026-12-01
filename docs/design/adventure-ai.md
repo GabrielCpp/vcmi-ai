@@ -104,7 +104,7 @@ referee keeps score. Two different code bases could fit that.
 | Forecast | The outcome of one army meeting another: who wins, at what loss | Why the fight is wanted |
 | Muster | The army the kingdom can put on one hero by a given day | Where that hero goes |
 | Bestiary | What one kind of creature is worth in a hostile army, with what each lost attack taught (added, R22) | Which fight is wanted |
-| Regroup | Which stacks change hands when two armies meet, so the receiver ends with the strongest its slots hold (added, R31) | Why the armies meet |
+| Regroup | Which stacks change hands when two armies meet, so the receiver ends with the strongest its slots hold (added, R31). The month simulator calls it too, on strengths (R32) | Why the armies meet |
 | Yield | What a prize, a building or an opened gate pays, in gold a day | Who collects it |
 | Purse | The gold and resources free to spend, after what is promised | What they buy |
 
@@ -497,6 +497,12 @@ Revision log:
   end day 28 with 67.4k where 45.3k ended there before, and the town refuses 3
   purchases where it refused 10. The forecast still counts troops the general
   cannot carry.
+- R32. Section 2, Regroup. The month simulator holds an army as seven kinds and
+  moves troops by Regroup, so the forecast and the game rank stacks by one rule
+  (simulator note, r16). A stack's count is a 64-bit number, because the simulator
+  passes a strength there. The plugin's Survey names the kind of every stack it
+  feeds. In one match on map 1 the town dismisses no stack, where it dismissed
+  seven, and the heroes end day 28 with the 85.1k the morning's plan expected.
 
 Lookups resolved:
 

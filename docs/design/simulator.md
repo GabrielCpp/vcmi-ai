@@ -102,6 +102,7 @@ Two makers produce it: the live game, and a file saved from a live game.
 | Holding | For each place: owner, spent marks and whether its guard still stands | The gift |
 | Captain | One hero: where it is, the distance left on its way, move points, army and growth | The Atlas |
 | Seat | One town: what is built, what waits to be recruited and the troops that wait inside (revised, r1) | Prices |
+| Troops | What one captain or one seat holds: seven kinds at most, each with its strength. A shared value, which the Start carries too (r16) | Who holds them and how they move |
 | Purse | The resources in hand | Income sources |
 | Known | The places the player has seen | Sightlines |
 
@@ -111,10 +112,10 @@ Two makers produce it: the live game, and a file saved from a live game.
 |---|---|---|
 | March | Moving a captain along a way, day by day, into the guards on it | What the destination gives |
 | Visit | Applying a place's gift under its renewal | How the captain got there |
-| Works | Building and recruiting in a seat | The map |
+| Works | Building and recruiting in a seat. A purchase enters the garrison by the Regroup rule, and one the garrison would refuse is not bought (revised, r16) | The map |
 | Dawn | What a new day and a new week bring | Orders |
 | Growth | Experience into levels, levels into skill | Where the experience came from |
-| Handover | Troops passing between a captain and the seat it stands in: the general takes them, any other captain leaves all but a token (r12) | Why a general was named |
+| Handover | Troops passing between a captain and the seat it stands in: the general takes them, any other captain leaves all but a token (r12). Which troops pass is the Regroup rule of the adventure note, the one the game adapter runs (revised, r16) | Why a general was named |
 | Level gain | What one level adds to a hero's fighting strength, from its skills and the odds of its class (r12) | The Position |
 
 **Odds**
@@ -173,8 +174,11 @@ Two makers produce it: the live game, and a file saved from a live game.
 - **I6. The simulated month stays near the real one.** Owner: Trial. Section 5b sets the band.
 - **I7. The Purse never goes below zero.** Owner: Works.
 - **I8. The core stays game-free.** No part above includes a game header. Owner: the build.
-- **I9. A handover loses no troops.** What a captain leaves enters the seat or the general, and the giver keeps its token. Owner: Handover (r12).
+- **I9. A handover loses no troops.** What a captain leaves enters the seat or the general, or stays with the giver, which keeps its token. Owner: Handover (r12, revised r16).
 - **I10. A plan with no general plays the month it played before r12.** Owner: Plan. The tests written before r12 enforce it (r12).
+- **I11. No army holds more than seven kinds.** Owner: Troops, whose value has seven places and no way to add an eighth (r16).
+- **I12. The forecast and the game move troops by one rule.** Owner: Regroup. The Handover, the Works and the game adapter all call it, and none of them ranks a stack itself (r16).
+- **I13. A start with one kind and a general plays the month it played before r16.** Owner: Troops. The tests written before r16 enforce it, because their armies are one unnamed kind. A saved morning from before r16 reads as one unnamed kind. A month with no general differs: an idle captain in the seat takes the whole garrison after a purchase, as the game adapter does, where it took the purchase alone before (r16).
 
 ## 4. Forces and patterns
 
@@ -415,6 +419,23 @@ Revision log:
   - Decided. The troops the general cannot carry stay in the garrison. No rule hands them to the other heroes, because that would serve the scoreboard's count of hero armies and not the general. One match each sits inside the noise of 0.2, so 1e and 1f do not rank the purchase rule by army. It closed on the refusals.
   - Open. The forecast and the seven kinds: what the general can carry, and which purchases fit. A hire on the judged day, which no worth charges. A walk the game refuses where the saved land has a path. A hired hero boxed in at the gate by three heroes on the tiles below the town.
   - 303 core tests pass.
+- r16. Section 2, Troops, Works and Handover. Section 3, I9 and I11 to I13. Section 7, A4, A12, A13 and A15 to A18. The forecast learns the seven kinds.
+  - Who feels it. The general on the judged day gets less than the plan promised, and the town throws stacks away for purchases the general cannot carry. In `runs/gather-map1f` the plan expected 73.2k in hero armies and the general ended with 55.0k.
+  - Done. On a morning saved with kinds, the forecast of the judged day counts in the general only what its seven kinds hold, and the rest in the garrison. A purchase the garrison would refuse is not in the plan. In one match the hero armies of day 28 sit within the I6 band of the forecast, and the town dismisses fewer stacks than the seven of 1f.
+  - Out of scope. Upgrading stacks at a town, which would fold a base kind into its upgraded kind. Splitting an army over two heroes. The odds of a fight, which still read one strength (A4). Troops handed over in the open field (A11).
+  - Forces. Kinds vary by faction and by mod, so a kind is a number the simulator never interprets. The rule that moves troops must be the game adapter's rule, or the forecast drifts from the game one edge case at a time. A Position is copied for every simulated month, so Troops stays a fixed block with no allocation. The tests and the saved mornings from before r16 must keep their months.
+  - Decided. Troops is a plain value: seven places, each a kind and a strength. It is no role, because nothing varies in how an army is held. The moves call the Regroup function, which is the pattern for I12: one function, three callers. A stack's count and unit value are not held, because Regroup ranks by their product and the Meeting reads the total.
+  - Decided. A fight takes the same share from every kind (A15). A purchase goes to the garrison first, as in the game, and the general that stands idle in the seat then takes the garrison by the rule. A stack that the rule swaps out of a full garrison for a purchase is dismissed.
+  - Decided. The Start names the kind of every stack a hero, a garrison, a bank's reward and a tavern hero hold, and the kind each dwelling sells. The file is version 2. A version 1 file still loads, as one unnamed kind (I13).
+  - Rejected. A cap on the general's army as one number, with the overflow left in the seat. It needs the ranking of kinds to say what overflows, which is the rule itself. A copy of the rule written for the simulator. Two copies drift (I12).
+  - Mapping. Troops is new, in `core/include/vanguard/sim/army.h`. Captain, Seat, the tavern and the Start's hero, town, gift and tavern reshape from a number to Troops. Handover and Works reshape in `core/src/sim/rulebook.cpp`. The Regroup rule exists in `core/include/vanguard/regroup.h`. The plugin's Survey reshapes to feed kinds. The worths and the planner's readings keep reading a total.
+  - Slices: S12 and S13.
+  - Built. S12 and S13. The moves call `pass` and `join` in `core/src/sim/army.cpp`, which run Regroup on strengths. A captain that leaves its troops takes a token of its weakest kind back only when it would end with none (A12). The core runs 328 tests in 2.1 s, where it ran 303.
+  - Measured, old mornings. The 28 mornings of `runs/gather-map1f/starts` replay in 83.1 s, where they took 81.9 s. Every general's forecast, every bred value and every chosen general is the same. The month with no general differs on four mornings, by the cause I13 names. The count of plans kept differs on days 7 and 23.
+  - Measured, one match. `runs/kinds-map1a` on map 1 dismisses no stack, where 1f dismissed seven. The town delivers each of its 28 purchases in the count the plan ordered. The morning of day 28 expects 85,052 in heroes and garrison together, and the heroes end the day with 85,052. The five stock seats end between 62.9k and 80.8k. The turn takes 3.4 s at the median and 5.6 s at most.
+  - What the match still shows. The forecast leaves 6,684 of that total in the garrison, and the game leaves it with a hero. On day 28 a hero passes its troops to the general at the gate, hero to hero. The kinds the general cannot carry stay with the giver, where the simulator's captain leaves them in the seat first (A11). The total and the general's seven kinds are the same on both paths. The general's own army in the game was not read, because the stats count all heroes together.
+  - Revised, 5b. The old-morning row holds for every general. It no longer holds for the month with no general, which I13 now states.
+  - Open. A walk the game refuses where the saved land has a path, 21 times in this match. A hire on the judged day, which no worth charges. A hired hero boxed in at the gate. Seven guards beaten against 12 to 20 for the stock seats, with a best hero of level 3.
 
 **Lookups resolved.**
 
@@ -457,7 +478,8 @@ Code lives in the namespace `vanguard::sim`, because `Purse`, `Town` and `Hero` 
 |---|---|---|---|---|
 | The player facing Vanguard | An opponent with 0.98 of a stock army at day 28 on map 1 and 0.88 on map 2 | Nothing | Measured, `runs/series-onescale` and `runs/map2-onescale` | No share falls by more than 0.2 in any slice before S6. S6 must raise both |
 | The person waiting on Vanguard's turn | A turn inside the game's 18 seconds | The Budget's clock | 2 to 7 s with the bred planner, `runs/series-bred` (r6). Likeness draws its lands in 0.6 to 1.0 s of that clock. Truth adds 3.9 s on a loaded machine (r7) | The turn stays under 18 s with the search running |
-| The person who changes the core | 293 tests that run in seconds (r13) | The test run | 293 pass | All pass, and the run stays under 10 s |
+| The person who changes the core | 293 tests that run in seconds (r13) | The test run | 293 pass. 303 before r16, 328 with it in 2.1 s | All pass, and the run stays under 10 s |
+| The reader of a morning saved before r16 | The plans and forecasts it replayed before | The tests written before r16 (I13) | The replay of `runs/gather-map1f/starts`, kept before the change (r16). After it, the same for every general, in 83.1 s against 81.9 s | The replay prints the same plan and forecast for every general (revised, r16) |
 | The person who runs a series | Six matches in 10 to 12 minutes | Nothing | 10 to 12 min with the Kingdom, 15 min with the bred planner (r6) | Saving a start adds under a second a match |
 | The player's installed game | Untouched files | The arena mounts them read-only | No write | No write |
 | The judge of a match | The sum of the hero armies on day 28 | Nothing | 69.5k in the match of r9. Offline from the day 15 morning: measured in S9 before the general is built (r12) | The offline sum is not below the lowest seed before, and the match is not below 0.8 of 69.5k, the noise of one match |
@@ -479,6 +501,8 @@ A series mean moves by 0.2 with nothing changed, so a tighter band could not be 
 - **S9. One general.** General, Handover, Lead worth, and the hero armies and the strongest force as two new columns of the roll. Done when rolls from the day 15 morning of `runs/expects-spent-map1` win more fights by day 28 than the 5 to 8 before, on the same four seeds, and the hero armies on day 28 are not lower. Met on fights: r13.
 - **S10. The game hands over.** The game port's new command, the Herald and the plugin. Done when one match on map 1 shows more than 4 fights won and a best hero above level 2 by day 28, with the army row of 5b held. Fights and level met, army row not held: r13.
 - **S11. A level by class.** Level gain, fed by the plugin for each hero and for the tavern's offer. Done when a start saved from a match gives a might hero about 2% a level and a magic hero with no combat spell under 0.5%. Met, the magic half by the core test: r13.
+- **S12. Seven kinds in the month.** Troops, Handover and Works, with the Start's version 2. Done when a start with eight kinds leaves the eighth in the seat after a muster, a purchase the garrison would refuse costs no gold, and the replay of the mornings saved before r16 prints what it printed before. Re-reads the test row, the old-morning row and the turn row of 5b.
+- **S13. Kinds from the game.** The plugin's Survey. Done when one match on map 1 saves mornings with kinds, the forecast of day 28 made that morning is within the I6 band of the hero armies the day ends with, and the town dismisses fewer than the seven stacks of 1f. Re-reads the turn row and the judge's row of 5b.
 
 Every slice re-reads the rows of 5b that it can move. S1 to S5 move the tests and the series time. S6 and S7 move all six.
 
@@ -489,7 +513,7 @@ Ordered by the cost of being wrong.
 - **A1. The client's copy of the game holds the land the seat has not seen.** Decided: the plugin saves a full start with a fog mark per tile. Basis: fog is enforced in the getters, not in the data. If wrong: S1 needs a change in VCMI, which is a patch the user applies. S2 to S5 then run on starts that hold only the seen land.
 - **A2. One kingdom alone is close enough to a month among five rivals.** Decided: no rival in the simulator. Basis: none. If wrong: the Trial shows the simulated month running ahead late. The Rulebook then gains a rule that empties places over time.
 - **A3. A plan bred alone still helps when it is bred again each day from the real position.** Decided: S6 breeds every turn. Basis: rolling horizon evolution in the research on real-time strategy games. If wrong: S6 misses its outcome and the Breeder needs rivals (A2).
-- **A4. One strength number per army is enough for the odds.** Decided: an army is a number. Basis: fights won at a ratio of 0.70 cost about a fifth of the army (R9 in the adventure note). If wrong: the Fit shows a wide spread at one ratio, and the Meeting takes troop kinds.
+- **A4. One strength number per army is enough for the odds.** Decided: an army is a number. Revised in r16: the Meeting still reads one total, and only the moves read kinds. Basis: fights won at a ratio of 0.70 cost about a fifth of the army (R9 in the adventure note). If wrong: the Fit shows a wide spread at one ratio, and the Meeting takes troop kinds.
 - **A5. Vanguard's turn takes far less than 18 seconds today.** Decided: the search gets a budget in months and a clock, set from a measurement in S6. Basis: the Kingdom's turn takes under a second, and a bred turn with a 6 s clock takes 2 to 7 s (r6). If wrong: the budget shrinks.
 - **A6. Hops between places are close enough to walking tile by tile.** Decided: a captain moves along ways, and a long trip hops over lookouts. Basis: none. If wrong: the Trial shows the simulated hero reaching more than the real one, and ways get a detour cost.
 - **A7. Army at day 28 is what the search should aim at first.** Decided: Army worth. Basis: the arena judges by it. If wrong: a bred plan trades the hero's growth for troops, and S5 brings the learned worth forward.
@@ -497,6 +521,10 @@ Ordered by the cost of being wrong.
 - **A9. The land behind the fog on a later day is still the land of day 1.** Decided: the tool joins a day's view with the day 1 map. Basis: none, and it is A2 again. If wrong: the true land of days 12 and 22 holds prizes rivals already took, and Truth is overrated there.
 - **A10. One general is enough for a month.** Decided: a plan names one captain or none. Basis: the Prima guide's roles, and one town in the first month. If wrong: a seat with two towns far apart leaves one side with scouts only, and the Plan names a general per seat.
 - **A11. Troops change hands in a town only.** Decided: no handover between two heroes that meet in the open. Basis: the game allows both, and the town needs no new way in the Atlas. If wrong: S10 shows armies waiting in a seat the general never returns to, and the Handover gains a meeting in the field. Revised: troops also change hands at a gate one of ours holds (r13).
-- **A12. A giver keeps one token and gives the rest.** Decided: the token is the value of one creature of a tavern army. Basis: the game keeps one creature on a hero. If wrong: a hero whose weakest creature is strong keeps more than the simulator says, by under 1% of an army.
-- **A13. Every troop fits the general.** Decided: an army is a number, so a handover never fails for want of a free slot. Basis: A4. If wrong: the match log shows handovers that move part of an army, and the Handover takes troop kinds with the Meeting. Likely false: r13.
+- **A12. A giver keeps one token and gives the rest.** Decided: the token is the value of one creature of a tavern army, taken back from the giver's weakest kind when the giver would end with no troops (r16). The game keeps one creature of the fastest kind, and only when nothing else stays. Basis: the game keeps one creature on a hero. If wrong: a hero whose weakest creature is strong keeps more than the simulator says, by under 1% of an army.
+- **A13. Every troop fits the general.** Decided: an army is a number, so a handover never fails for want of a free slot. Basis: A4. If wrong: the match log shows handovers that move part of an army, and the Handover takes troop kinds with the Meeting. Likely false: r13. False: r15. Replaced by Troops and I11: r16.
 - **A14. A level's gain is the gain of the next level.** Decided: the Start gives each hero one gain, from its skills and class odds on the saved day. Basis: the gain moves slowly, from 2.0% to 1.9% over five levels for a Barbarian. If wrong: nothing before level 10, where the odds table changes.
+- **A15. A fight takes the same share from every kind.** Decided: a won fight scales each kind by the loss share. Basis: none. The game's battle loses the front stacks first. If wrong: the forecast keeps weak kinds the game would lose, by less than the loss share of one fight, and the Meeting takes kinds (A4).
+- **A16. Nobody upgrades a stack.** Decided: a base kind and its upgraded kind stay two kinds, as the bred planner plays them in the game today. Basis: `runs/gather-map1f`, where base and upgraded stacks of one level sat side by side. If wrong: nothing until the planner learns to upgrade, and then the Works gains the upgrade as an order.
+- **A17. Troops of an unnamed kind are one kind.** Decided: a tavern hero of a later week and a morning saved before r16 carry one unnamed kind, and two unnamed stacks join. Basis: none. If wrong: a hire of a later week brings more kinds than the forecast says, by one or two weak stacks.
+- **A18. The replay of saved mornings stands for the turn's time.** Decided: S12 reads the turn row of 5b from the replay's run time, and S13 from the match. Basis: the replay breeds each morning with the game's budget of months.
