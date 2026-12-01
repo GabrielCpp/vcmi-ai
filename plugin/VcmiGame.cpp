@@ -5,6 +5,7 @@
 #include "Foes.h"
 #include "Handover.h"
 #include "Mechanics.h"
+#include "Troops.h"
 
 #include "lib/CCreatureHandler.h"
 #include "lib/IGameSettings.h"
@@ -854,10 +855,16 @@ int VcmiGame::recruit(vanguard::ObjectId townId, int level, int count)
 	const CreatureID creature = offer.second.back();
 	const int before = static_cast<int>(offer.first);
 	const int amount = std::min(count, before);
-	if(amount <= 0 || !town->getUpperArmy()->getSlotFor(creature).validSlot())
+	if(amount <= 0 || !cb.getResourceAmount().canAfford(creature.toCreature()->getFullRecruitCost() * amount))
 		return 0;
 
 	seen.reset();
+	const bool room = makeRoom(cb, *town->getUpperArmy(), creature, amount, [this]()
+	{
+		settle();
+	});
+	if(!room)
+		return 0;
 	cb.recruitCreatures(town, town->getUpperArmy(), creature, amount, level);
 	settle();
 
@@ -968,20 +975,12 @@ bool VcmiGame::takeGarrison(vanguard::ObjectId heroId, vanguard::ObjectId townId
 		return pass(holderId, heroId, townId);
 	}
 
-	std::vector<std::pair<SlotID, CreatureID>> stacks;
-	for(const auto & slot : town->Slots())
-		stacks.emplace_back(slot.first, slot.second->getCreatureID());
-
 	const ui64 before = town->getArmyStrength();
 	seen.reset();
-	for(const auto & [slot, creature] : stacks)
+	regroup(cb, *town, *hero, SlotID(), [this]()
 	{
-		const SlotID place = hero->getSlotFor(creature);
-		if(!place.validSlot())
-			continue;
-		cb.mergeOrSwapStacks(town, hero, slot, place);
 		settle();
-	}
+	});
 	return town->getArmyStrength() < before;
 }
 
@@ -1003,8 +1002,10 @@ bool VcmiGame::leaveGarrison(vanguard::ObjectId heroId, vanguard::ObjectId townI
 
 	const ui64 before = hero->getArmyStrength();
 	seen.reset();
-	cb.bulkMoveArmy(hero->id, town->getUpperArmy()->id, keep);
-	settle();
+	regroup(cb, *hero, *town->getUpperArmy(), keep, [this]()
+	{
+		settle();
+	});
 	hero = ourHero(heroId);
 	return hero && hero->getArmyStrength() < before;
 }

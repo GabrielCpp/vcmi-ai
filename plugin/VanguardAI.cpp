@@ -3,6 +3,7 @@
 
 #include "Mechanics.h"
 #include "Survey.h"
+#include "Troops.h"
 #include "VcmiGame.h"
 
 #include "lib/AsyncRunner.h"
@@ -492,7 +493,12 @@ void VanguardAI::heroExchangeStarted(ObjectInstanceID hero1, ObjectInstanceID he
 		try
 		{
 			if(const std::optional<Transfer> transfer = handover.claim(hero1, hero2))
-				cb->bulkMoveArmy(transfer->from, transfer->to, transfer->keep);
+			{
+				const CGHeroInstance * from = cb->getHero(transfer->from);
+				const CGHeroInstance * to = cb->getHero(transfer->to);
+				if(from && to)
+					regroup(*cb, *from, *to, transfer->keep, []() {});
+			}
 		}
 		catch(const std::exception & e)
 		{

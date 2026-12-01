@@ -7,6 +7,7 @@ set(Vanguard_SRCS
 		Foes.cpp
 		Handover.cpp
 		Survey.cpp
+		Troops.cpp
 		VanguardAI.cpp
 		VcmiGame.cpp
 		Mechanics.cpp
@@ -18,6 +19,7 @@ set(Vanguard_HEADERS
 		Foes.h
 		Handover.h
 		Survey.h
+		Troops.h
 		VanguardAI.h
 		VcmiGame.h
 		Mechanics.h
