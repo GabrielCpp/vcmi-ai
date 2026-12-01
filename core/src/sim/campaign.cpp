@@ -38,6 +38,28 @@ int64_t handover(const Context & context, const Position & position, int captain
 	return position.seats[seat].garrison;
 }
 
+int64_t buyable(const Context & context, const Position & position, Node node, size_t slot)
+{
+	const Units & units = context.atlas.place(node)->gift.units[slot];
+	int64_t stock = position.stock[context.atlas.unitsBase(node) + slot];
+	int64_t cost = goldValue(units.unitCost);
+	return cost > 0 ? std::min<int64_t>(stock, position.purse[Res::Gold] / cost) : stock;
+}
+
+bool barren(const Context & context, const Position & position, Node node)
+{
+	const PlaceSpec & place = *context.atlas.place(node);
+	if(place.guard > 0 && !(position.marks[node] & Fallen))
+		return false;
+	const Gift & gift = place.gift;
+	if(goldValue(gift.once) > 0 || goldValue(gift.daily) > 0 || gift.experience > 0 || gift.army > 0 || gift.might > 1.0)
+		return false;
+	for(size_t slot = 0; slot < gift.units.size(); ++slot)
+		if(buyable(context, position, node, slot) > 0)
+			return false;
+	return true;
+}
+
 bool spent(const Context & context, const Position & position, int captain, Node node)
 {
 	uint8_t marks = position.marks[node];
@@ -45,7 +67,7 @@ bool spent(const Context & context, const Position & position, int captain, Node
 	switch(info.kind)
 	{
 	case NodeKind::Lookout:
-		return marks & Taken;
+		return (marks & Taken) || info.unseen == 0;
 	case NodeKind::Camp:
 		return true;
 	case NodeKind::Seat:
@@ -53,6 +75,8 @@ bool spent(const Context & context, const Position & position, int captain, Node
 	case NodeKind::Place:
 		break;
 	}
+	if(barren(context, position, node))
+		return true;
 	switch(context.atlas.place(node)->renewal)
 	{
 	case Renewal::Never:
@@ -143,13 +167,7 @@ Reading read(const Context & context, const Position & position, int captain, No
 		gain += static_cast<double>(gift.army) * habits.armyGold;
 		gain += (gift.might - 1.0) * static_cast<double>(hero.army) * habits.armyGold;
 		for(size_t i = 0; i < gift.units.size(); ++i)
-		{
-			const Units & units = gift.units[i];
-			int64_t stock = position.stock[context.atlas.unitsBase(node) + i];
-			int64_t cost = goldValue(units.unitCost);
-			int64_t buyable = cost > 0 ? std::min<int64_t>(stock, position.purse[Res::Gold] / cost) : stock;
-			gain += 0.5 * static_cast<double>(buyable * units.unitStrength) * habits.armyGold;
-		}
+			gain += 0.5 * static_cast<double>(buyable(context, position, node, i) * gift.units[i].unitStrength) * habits.armyGold;
 		break;
 	}
 	}

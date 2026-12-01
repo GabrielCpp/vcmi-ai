@@ -123,7 +123,8 @@ public:
 Start guarded()
 {
 	Start start = corridor();
-	addPlace(start, 10, 1);
+	int prize = addPlace(start, 10, 1);
+	start.places[prize].gift.once[Res::Gold] = 100;
 	int monster = addPlace(start, 5, 0);
 	start.places[monster].zone = true;
 	start.places[monster].guard = 900;
@@ -330,6 +331,7 @@ TEST(Campaigning, AHiredHeroMarchesUnderItsNewIdentity)
 	Start start = townStart();
 	start.towns[0].id = 11;
 	int far = addPlace(start, 11, 11);
+	start.places[far].gift.once[Res::Gold] = 100;
 	Atlas atlas(start, quiet());
 	told->plan.targets = {{}, {Target{atlas.placeNode(far), false}}};
 	Recorder game(start);
@@ -351,6 +353,8 @@ TEST(Campaigning, AHireRefusedWhileAHeroStandsInTownIsAskedAgainOnceItLeft)
 	start.towns[0].id = 11;
 	int near = addPlace(start, 2, 2);
 	int far = addPlace(start, 11, 11);
+	start.places[near].gift.once[Res::Gold] = 100;
+	start.places[far].gift.once[Res::Gold] = 100;
 	Atlas atlas(start, quiet());
 	told->plan.targets = {{Target{atlas.placeNode(near), false}}, {Target{atlas.placeNode(far), false}}};
 	Recorder game(start);

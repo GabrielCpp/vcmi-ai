@@ -313,6 +313,58 @@ TEST(Play, ATargetOrderIsFollowed)
 	EXPECT_EQ(aThenC.captains[0].at, atlas.placeNode(c));
 }
 
+TEST(Play, APlannedDwellingTheSeatCannotAffordIsPassedOver)
+{
+	Start start = grass(12, 12);
+	addHero(start, 0, 0);
+	int lair = addPlace(start, 0, 5);
+	int c = addPlace(start, 5, 0);
+	Units units;
+	units.available = 3;
+	units.unitStrength = 120;
+	units.unitCost[Res::Gold] = 150;
+	start.places[lair].gift.units = {units};
+	start.places[lair].renewal = Renewal::Weekly;
+	start.places[c].gift.once[Res::Gold] = 100;
+	FixedOdds odds;
+	Atlas atlas(start, quiet());
+	Rulebook rules(atlas, odds);
+	Plan plan;
+	plan.targets = {{{atlas.placeNode(lair), false}, {atlas.placeNode(c), false}}};
+	Position broke = play(rules, first(atlas, 1), plan, 1);
+	EXPECT_FALSE(broke.marks[atlas.placeNode(lair)] & Taken);
+	EXPECT_EQ(broke.captains[0].at, atlas.placeNode(c));
+
+	Position rich = first(atlas, 1);
+	rich.purse[Res::Gold] = 150;
+	rich = play(rules, rich, plan, 1);
+	EXPECT_TRUE(rich.marks[atlas.placeNode(lair)] & Taken);
+	EXPECT_EQ(rich.captains[0].army, 1120);
+}
+
+TEST(Play, APlannedLookoutWithNothingLeftToSeeIsPassedOver)
+{
+	Start start = grass(24, 24);
+	addHero(start, 0, 0);
+	int c = addPlace(start, 5, 0);
+	start.places[c].gift.once[Res::Gold] = 100;
+	AtlasOptions options;
+	options.lookoutGap = 12;
+	FixedOdds odds;
+	Atlas atlas(start, options);
+	Rulebook rules(atlas, odds);
+	Node lookout = NoNode;
+	for(Node node = 0; node < atlas.size(); ++node)
+		if(atlas.node(node).kind == NodeKind::Lookout && atlas.node(node).tile == Tile{18, 18, 0})
+			lookout = node;
+	ASSERT_NE(lookout, NoNode);
+	Plan plan;
+	plan.targets = {{{lookout, false}, {atlas.placeNode(c), false}}};
+	Position position = play(rules, first(atlas, 1), plan, 1);
+	EXPECT_EQ(position.captains[0].at, atlas.placeNode(c));
+	EXPECT_EQ(position.purse[Res::Gold], 100);
+}
+
 TEST(Play, AnImpossibleEntryIsSkipped)
 {
 	Start start = grass(12, 12);
