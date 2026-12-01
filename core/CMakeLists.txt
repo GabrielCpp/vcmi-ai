@@ -14,6 +14,7 @@ add_library(vanguard_core STATIC
 	src/foresight.cpp
 	src/books.cpp
 	src/bestiary.cpp
+	src/regroup.cpp
 	src/sim/start.cpp
 	src/sim/odds.cpp
 	src/sim/growth.cpp
@@ -44,6 +45,7 @@ if(VANGUARD_TOP_LEVEL)
 		tests/test_kingdom.cpp
 		tests/test_foresight.cpp
 		tests/test_bestiary.cpp
+		tests/test_regroup.cpp
 		tests/sim/test_start.cpp
 		tests/sim/test_odds.cpp
 		tests/sim/test_growth.cpp
