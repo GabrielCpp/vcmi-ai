@@ -29,9 +29,19 @@ struct Scene
 	std::vector<Bystander> friends;
 	std::vector<Tile> doors;
 
+	Crossing crossing() const
+	{
+		return {walker, target, doors.empty() ? around(target) : doors};
+	}
+
 	std::vector<Sidestep> ask(int choices = Choices) const
 	{
-		return makeWay(floor, {walker, target, doors.empty() ? around(target) : doors}, friends, choices);
+		return makeWay(floor, crossing(), friends, choices);
+	}
+
+	Tile wait(ObjectId hero) const
+	{
+		return waitBehind(floor, crossing(), friends, hero);
 	}
 };
 
@@ -212,4 +222,55 @@ TEST(Passage, ATargetOffTheFloorAsksNobody)
 	});
 	scene.target = Tile{9, 9, 0};
 	EXPECT_TRUE(scene.ask().empty());
+}
+
+TEST(Passage, AWalkerWaitsOnTheTileBeforeAFriendThatStays)
+{
+	const Scene scene = sceneOf({
+		"########",
+		"#W..A.T#",
+		"########",
+	});
+	EXPECT_EQ(scene.wait(0), (Tile{3, 1, 0}));
+}
+
+TEST(Passage, AWalkerBesideAFriendThatStaysWaitsWhereItStands)
+{
+	const Scene scene = sceneOf({
+		"######",
+		"#WA.T#",
+		"######",
+	});
+	EXPECT_EQ(scene.wait(0), scene.walker);
+}
+
+TEST(Passage, AWalkerWaitsBehindTheSecondFriendWhenTheFirstMoved)
+{
+	const Scene scene = sceneOf({
+		"#########",
+		"#WA..B.T#",
+		"#########",
+	});
+	EXPECT_EQ(scene.wait(1), (Tile{4, 1, 0}));
+}
+
+TEST(Passage, AFriendOffTheRouteHoldsNoWalkerBack)
+{
+	const Scene scene = sceneOf({
+		"#######",
+		"#W...T#",
+		"#..A..#",
+		"#######",
+	});
+	EXPECT_EQ(scene.wait(0), scene.walker);
+}
+
+TEST(Passage, AWalledTargetLeavesTheWalkerWhereItStands)
+{
+	const Scene scene = sceneOf({
+		"#######",
+		"#W.A#T#",
+		"#######",
+	});
+	EXPECT_EQ(scene.wait(0), scene.walker);
 }

@@ -121,6 +121,23 @@ struct Crowd
 	}
 };
 
+bool crosses(const Floor & floor, const Crossing & crossing)
+{
+	const Tile from = crossing.from;
+	const Tile to = crossing.to;
+	return floor.holds(from) && floor.holds(to) && from != to && from.z == to.z;
+}
+
+std::vector<int> routeOf(const Crowd & crowd, const Crossing & crossing)
+{
+	const Floor & floor = crowd.floor;
+	std::vector<bool> door(crowd.standing.size(), false);
+	for(const Tile & tile : crossing.doors)
+		if(tile.z == crowd.level && floor.holds(tile))
+			door[floor.index(tile)] = true;
+	return crowd.route(floor.index(crossing.from), floor.index(crossing.to), door);
+}
+
 }
 
 bool Floor::holds(Tile at) const
@@ -135,24 +152,18 @@ int Floor::index(Tile at) const
 
 std::vector<Sidestep> makeWay(const Floor & floor, const Crossing & crossing, const std::vector<Bystander> & friends, int choices)
 {
-	const Tile from = crossing.from;
-	const Tile to = crossing.to;
-	if(!floor.holds(from) || !floor.holds(to) || from == to || from.z != to.z)
+	if(!crosses(floor, crossing))
 		return {};
 
-	const Crowd crowd(floor, from.z, friends);
-	std::vector<bool> door(crowd.standing.size(), false);
-	for(const Tile & tile : crossing.doors)
-		if(tile.z == from.z && floor.holds(tile))
-			door[floor.index(tile)] = true;
-	const std::vector<int> route = crowd.route(floor.index(from), floor.index(to), door);
+	const Crowd crowd(floor, crossing.from.z, friends);
+	const std::vector<int> route = routeOf(crowd, crossing);
 	std::vector<bool> onRoute(crowd.standing.size(), false);
 	for(int cell : route)
 		onRoute[cell] = true;
 
 	std::vector<Sidestep> sidesteps;
 	std::vector<bool> barred(crowd.standing.size(), false);
-	barred[floor.index(from)] = true;
+	barred[floor.index(crossing.from)] = true;
 	for(int cell : route)
 	{
 		if(crowd.standing[cell] == NoObject)
@@ -163,6 +174,19 @@ std::vector<Sidestep> makeWay(const Floor & floor, const Crossing & crossing, co
 		sidesteps.push_back(std::move(sidestep));
 	}
 	return sidesteps;
+}
+
+Tile waitBehind(const Floor & floor, const Crossing & crossing, const std::vector<Bystander> & friends, ObjectId hero)
+{
+	if(!crosses(floor, crossing))
+		return crossing.from;
+
+	const Crowd crowd(floor, crossing.from.z, friends);
+	const std::vector<int> route = routeOf(crowd, crossing);
+	for(size_t i = 1; i < route.size(); ++i)
+		if(crowd.standing[route[i]] == hero)
+			return crowd.tile(route[i - 1]);
+	return crossing.from;
 }
 
 }

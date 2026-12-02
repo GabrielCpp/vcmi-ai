@@ -125,7 +125,7 @@ referee keeps score. Two different code bases could fit that.
 | Order | One command to the game with the result it expects | The errand it serves |
 | Answer | The reply to one question the game asks | Other questions |
 | Turn | The loop from "your turn" to "end turn", on a thread of its own, with its time budget (revised, R2) | What is decided inside |
-| Passage | Which of our heroes step aside, and to which tile, so that a hero the game gives no path can walk (added, R33) | Why the hero walks |
+| Passage | Which of our heroes step aside, and to which tile, so that a hero the game gives no path can walk (added, R33), and the tile the walker waits on when one of them stays (added, R38) | Why the hero walks |
 
 **Foresight** (added, R19)
 
@@ -169,6 +169,7 @@ R19).
 | A troop move never leaves the receiver a stack weaker than one the giver still holds, unless the two are the same kind (added, R31). | Regroup |
 | A hero never gives away its last creature (added, R31). | Regroup |
 | A hero asked to make way is sent to a tile off the walker's route that no other asked hero was sent to (added, R33). | Passage |
+| A walker whose way a hero of ours bars waits on the last tile of its route before that hero (added, R38). | Passage |
 | The same game state and seed give the same decisions. | Ranking |
 | A sketch never sends a command to the real game (added, R19). | Sketch |
 | A projection plays by the live kingdom's way of deciding and its prices, so no offer has a rule of its own (added, R19). | Projection |
@@ -547,6 +548,13 @@ Revision log:
   step of 2.5% per point of attack or defense it gives, and one step for an artifact that
   gives neither. The same holds for the artifacts a creature bank pays. The Kingdom
   planner still prices an artifact at its shop price (`VcmiGame.cpp`, `prizeOf`).
+- R38. Section 2 Passage, section 3, and the mapping. In `runs/sides-a` the game lost
+  20 orders of 451 to one cause. A hero that had walked earlier the same day stood in
+  a one-tile corridor with no movement left, so it reached no refuge, and the walker
+  behind it gave up its day where it stood. Passage now names the last tile of the
+  walker's route before the hero that stays (`waitBehind`). The plugin stops asking at
+  the first hero that stays, walks the walker to that tile and reports the order as on
+  the way. The walker is stuck only when it already stands on that tile.
 
 Lookups resolved:
 
@@ -585,7 +593,7 @@ Concepts:
 | Muster, Yield, Purse | New | |
 | Bestiary | New | `core/bestiary`. The plugin fills it once from the game's creature list and keeps it for the match (`plugin/Foes`). The kingdom is rebuilt every turn, so what a lost attack taught lives beside it, not in it |
 | Regroup | New | `core/regroup`. The plugin reads both armies, asks for the shifts and sends each as a split, a swap or a merge (`plugin/Troops`). It runs for a garrison taken, a garrison left and a meeting at a gate. A purchase with no free slot asks the same rule which stack to dismiss |
-| Passage | New | `core/passage`. The plugin builds the floor from the walker's own paths, closes the tile of every hero of ours, names the tiles the target is entered from, and walks each asked hero to the first refuge it reaches this turn (`plugin/VcmiGame`). |
+| Passage | New | `core/passage`. The plugin builds the floor from the walker's own paths, closes the tile of every hero of ours, names the tiles the target is entered from, and walks each asked hero to the first refuge it reaches this turn (`plugin/VcmiGame`). When an asked hero stays, the plugin stops asking and walks the walker to the tile Passage names behind it (R38). |
 | Aim, Ranking, Posting, Outlay | New | |
 | Errand, Order, Answer, Turn | New | The stock AI's query pattern is the domain fact behind R2 |
 | Match | Reshape | VCMI's test-map start plus the patch |

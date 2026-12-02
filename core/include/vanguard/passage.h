@@ -39,5 +39,6 @@ struct Sidestep
 };
 
 std::vector<Sidestep> makeWay(const Floor & floor, const Crossing & crossing, const std::vector<Bystander> & friends, int choices);
+Tile waitBehind(const Floor & floor, const Crossing & crossing, const std::vector<Bystander> & friends, ObjectId hero);
 
 }

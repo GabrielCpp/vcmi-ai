@@ -807,11 +807,11 @@ bool VcmiGame::stepAside(vanguard::ObjectId heroId, const std::vector<vanguard::
 	return false;
 }
 
-VcmiGame::Way VcmiGame::clearWay(vanguard::ObjectId walkerId, const int3 & target)
+VcmiGame::Cleared VcmiGame::clearWay(vanguard::ObjectId walkerId, const int3 & target)
 {
 	const CGHeroInstance * walker = ourHero(walkerId);
 	if(!walker || walker->inBoat() || walker->visitablePos().z != target.z)
-		return Way::Free;
+		return {};
 
 	const int3 stand = walker->visitablePos();
 	const int3 size = cb.getMapSize();
@@ -854,7 +854,7 @@ VcmiGame::Way VcmiGame::clearWay(vanguard::ObjectId walkerId, const int3 & targe
 	}
 
 	const std::vector<vanguard::Sidestep> sidesteps = vanguard::makeWay(floor, crossing, friends, RefugeChoices);
-	Way way = sidesteps.empty() ? Way::Free : Way::Opened;
+	Cleared cleared{sidesteps.empty() ? Way::Free : Way::Opened, stand};
 	std::set<vanguard::Tile> taken;
 	for(const vanguard::Sidestep & sidestep : sidesteps)
 	{
@@ -862,9 +862,11 @@ VcmiGame::Way VcmiGame::clearWay(vanguard::ObjectId walkerId, const int3 & targe
 		if(stepAside(sidestep.hero, sidestep.refuges, taken))
 			continue;
 		logAi->info("Vanguard cannot make way: hero %d has no tile to step to", sidestep.hero);
-		way = Way::Barred;
+		cleared.way = Way::Barred;
+		cleared.wait = posOf(vanguard::waitBehind(floor, crossing, friends, sidestep.hero));
+		break;
 	}
-	return way;
+	return cleared;
 }
 
 vanguard::MoveResult VcmiGame::moveToward(vanguard::ObjectId heroId, vanguard::Tile to)
@@ -914,13 +916,19 @@ vanguard::MoveResult VcmiGame::walk(vanguard::ObjectId heroId, vanguard::Tile to
 	seen.reset();
 	if(askFriends && (!found || heldByFriend(*hero, target)))
 	{
-		const Way way = clearWay(heroId, target);
+		const Cleared cleared = clearWay(heroId, target);
 		hero = ourHero(heroId);
 		if(!hero)
 			return vanguard::MoveResult::HeroLost;
-		if(way == Way::Barred)
-			return stuck(heroId, target, "behind a hero that cannot step aside");
-		if(way == Way::Opened)
+		if(cleared.way == Way::Barred)
+		{
+			if(cleared.wait == hero->visitablePos())
+				return stuck(heroId, target, "behind a hero that cannot step aside");
+			logAi->info("Vanguard waits: hero %d walks to %s behind a hero that stays", heroId, cleared.wait.toString());
+			const vanguard::MoveResult moved = walk(heroId, tileOf(cleared.wait), false);
+			return moved == vanguard::MoveResult::Arrived ? vanguard::MoveResult::OnTheWay : moved;
+		}
+		if(cleared.way == Way::Opened)
 		{
 			path = CGPath();
 			found = pathsOf(hero)->getPath(path, target);

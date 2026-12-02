@@ -4,7 +4,7 @@ runs/
 build-core/
 
 build-core-release/
-build-trial/
+build-trial*/
 
 .agents/runs/
 .agents/worktrees/

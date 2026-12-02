@@ -67,6 +67,12 @@ private:
 		Barred
 	};
 
+	struct Cleared
+	{
+		Way way = Way::Free;
+		int3 wait;
+	};
+
 	Look & look() const;
 	std::unique_ptr<Look> read() const;
 	vanguard::Town townOf(const CGTownInstance * town) const;
@@ -80,7 +86,7 @@ private:
 	bool pass(vanguard::ObjectId from, vanguard::ObjectId to, vanguard::ObjectId town);
 	vanguard::MoveResult walk(vanguard::ObjectId hero, vanguard::Tile to, bool askFriends);
 	bool heldByFriend(const CGHeroInstance & walker, const int3 & target) const;
-	Way clearWay(vanguard::ObjectId walker, const int3 & target);
+	Cleared clearWay(vanguard::ObjectId walker, const int3 & target);
 	bool stepAside(vanguard::ObjectId hero, const std::vector<vanguard::Tile> & refuges, std::set<vanguard::Tile> & taken);
 	void settle();
 
