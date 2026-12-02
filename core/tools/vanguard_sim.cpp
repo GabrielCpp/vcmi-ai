@@ -10,6 +10,7 @@
 #include "replay.h"
 
 #include <functional>
+#include <array>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -458,6 +459,27 @@ std::vector<uint64_t> seedsFrom(uint64_t from, int count)
 	return seeds;
 }
 
+void gains(const Atlas & atlas, const Position & from, const Position & end)
+{
+	std::map<std::string, std::array<int, 3>> byKind;
+	for(Node node = 0; node < atlas.size(); ++node)
+	{
+		const PlaceSpec * place = atlas.place(node);
+		if(!place)
+			continue;
+		const uint8_t gained = end.marks[node] & ~from.marks[node];
+		std::array<int, 3> & counts = byKind[place->kind];
+		counts[0] += gained & Taken ? 1 : 0;
+		counts[1] += gained & Fallen ? 1 : 0;
+		counts[2] += gained & Ours ? 1 : 0;
+	}
+	std::printf("gained by kind (taken, guard beaten, owned):");
+	for(const auto & [kind, counts] : byKind)
+		if(counts[0] + counts[1] + counts[2] > 0)
+			std::printf(" %s %d/%d/%d", kind.c_str(), counts[0], counts[1], counts[2]);
+	std::printf("\n");
+}
+
 void show(const Atlas & atlas, const Plan & plan)
 {
 	const Habits & habits = plan.habits;
@@ -623,8 +645,10 @@ int breed(const Args & args)
 		const Land * land = whole ? whole.get() : lands.empty() ? nullptr : lands[seed % lands.size()].get();
 		Position position = land ? land->first : season.first;
 		position.random = seed;
-		vanguard::sim::play(land ? land->rulebook : rules, std::move(position), land ? land->named(bred.plan) : bred.plan, season.lastDay, &log);
+		const Position from = position;
+		const Position end = vanguard::sim::play(land ? land->rulebook : rules, std::move(position), land ? land->named(bred.plan) : bred.plan, season.lastDay, &log);
 		table(log);
+		gains(land ? land->atlas : atlas, from, end);
 	}
 	return 0;
 }
