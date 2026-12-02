@@ -823,6 +823,27 @@ void orders(const Rulebook & rules, const Season & season, const Plan & plan)
 	std::printf(" | day %d won %d lost %d lead %.0f\n", end.day, end.won, end.lost, LeadWorth().of(end));
 }
 
+Plan forced(const Args & args, const Atlas & atlas, Plan plan)
+{
+	const Start & start = atlas.start();
+	int captain = plan.lead;
+	for(size_t i = 0; captain < 0 && i < start.heroes.size(); ++i)
+		if(start.heroes[i].id == args.number("hero", start.heroes.front().id))
+			captain = static_cast<int>(i);
+	if(captain < 0)
+		return plan;
+	if(static_cast<int>(plan.targets.size()) <= captain)
+		plan.targets.resize(captain + 1);
+	std::vector<Target> front;
+	std::istringstream list(args.text("force", ""));
+	for(std::string word; std::getline(list, word, ',');)
+		for(size_t i = 0; i < start.places.size(); ++i)
+			if(start.places[i].id == std::stoi(word))
+				front.push_back(Target{atlas.placeNode(static_cast<int>(i)), false});
+	plan.targets[captain].insert(plan.targets[captain].begin(), front.begin(), front.end());
+	return plan;
+}
+
 int mornings(const Args & args)
 {
 	int months = static_cast<int>(args.number("months", 12000));
@@ -856,6 +877,12 @@ int mornings(const Args & args)
 			leads(season, bred.plan, start);
 		if(args.has("orders"))
 			orders(rules, season, bred.plan);
+		if(args.has("force"))
+		{
+			const Plan told = forced(args, atlas, bred.plan);
+			std::printf("  forced %.0f against bred %.0f\n", season.score(told), season.score(bred.plan));
+			orders(rules, season, told);
+		}
 	}
 	return 0;
 }
