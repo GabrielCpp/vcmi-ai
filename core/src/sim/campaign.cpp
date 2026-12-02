@@ -510,14 +510,19 @@ DayRow dayRow(const Position & position)
 
 Position play(const Rulebook & rulebook, Position position, const Plan & plan, int lastDay, std::vector<DayRow> * log)
 {
+	return play(rulebook, std::move(position), plan, lastDay, log ? Evening([log](const Position & evening) { log->push_back(dayRow(evening)); }) : Evening());
+}
+
+Position play(const Rulebook & rulebook, Position position, const Plan & plan, int lastDay, const Evening & evening)
+{
 	Context context{rulebook, rulebook.atlas(), plan, lastDay};
 	position.lead = plan.lead;
 
 	while(position.day <= lastDay)
 	{
 		day(context, position);
-		if(log)
-			log->push_back(dayRow(position));
+		if(evening)
+			evening(position);
 		if(position.day >= lastDay)
 			break;
 		rulebook.dawn(position);

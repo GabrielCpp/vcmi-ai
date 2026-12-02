@@ -135,7 +135,7 @@ Two makers produce it: the live game, and a file saved from a live game.
 | Default | What a captain or seat does when its orders run out | The plan |
 | General | The one captain a plan names to carry the army. A plan may name none (r12) | Troop counts |
 | Breeder | The role: a better plan from scored plans | The Rulebook |
-| Season | The start, the last day, the seeds and the lands a plan is scored on, as one mean worth (r5, revised r7) | How a plan is changed |
+| Season | The start, the last day, the seeds and the lands a plan is scored on, as one mean worth. It asks the Reckoning what each played month is worth (r5, revised r7, r18) | How a plan is changed |
 | Land | One land that holds more than the seat has seen, and a plan's nodes renamed into it (r7) | How the land was imagined |
 | Beyond | The role: lands past the fog from the land a seat has seen (r7) | The Season |
 | Bare | One variant of Beyond: no land past the fog (r7) | Other variants |
@@ -155,6 +155,9 @@ Two makers produce it: the live game, and a file saved from a live game.
 | Worth | The role: a Position in, a number out | The plan |
 | Army worth | One variant: the troops of every captain and seat at the horizon, the number the arena writes (revised, r2) | Other variants |
 | Lead worth | One variant: the fighting strength of the strongest captain at the horizon (r12) | Other variants |
+| Reckoning | The role: the worth of each evening of a played month in, the worth of the month out (r18) | The Worth that priced the evenings |
+| Last evening | One variant: the month is worth its last evening. For a planner told the day it is judged on (r18) | Other variants |
+| Every evening | One variant: the month is worth the mean of its evenings. For a planner with no judged day (r18) | Other variants |
 
 **Proof**
 
@@ -448,6 +451,15 @@ Revision log:
   - Built. The core runs 346 tests. The tool gains `way`, which prints the believed hops from a hero to a place, `roll --ahead`, and `mornings --rolling --orders`, which prints each hero's legs and aim for the day.
   - Measured, one match. `runs/sides-a` against `runs/long-roll-a`, both on map 1 over 56 days with the planner not told the judged day. The seat fights 13 battles where it fought 6. Its general is level 4 on day 37, where it stayed level 1 until day 50. The seat's whole army is 43.0k, 105.6k and 178.7k on days 28, 42 and 56, where it was 54.7k, 112.4k and 194.7k. That is inside the noise of one match. The seat is still last of six, with 10 guards beaten against 33 to 44.
   - Open. The seat's army stays in the town. On day 56 the garrison holds 106k of the 179k, and no hero fetched it after day 37. Forty orders still end stuck.
+- r18. Section 2, Worth. A played month is reckoned by a role of its own.
+  - Who feels it. A seat with no judged day never fetches the army its town grows. Each morning the plan looks two weeks ahead and is scored on the last day alone. The garrison grows every week, so a fetch on the last day is never worse than a fetch today. The next morning the last day has moved, and the fetch moves with it. In `runs/sides-a` no hero fetched the garrison between day 37 and day 56.
+  - Done. A plan with no judged day holds the army in the general's hands as early as the walk allows.
+  - Forces. How the days of a month add up varies with what the planner was told, apart from what a Position is worth (F3). A planner told its judged day is paid on that day alone. A planner told nothing is paid by every day it is strong.
+  - Decided. Reckoning is a role beside Worth. The Season prices each evening by the Worth and asks the Reckoning for the month. Last evening returns the last price. Every evening returns the mean. The choice is made at assembly: the plugin picks Every evening when no judged day is set, and the tool takes `--reckon last|every`.
+  - Rejected. A discount per day inside Lead worth. A Worth sees one Position and knows no calendar. A carried aim that pins the fetch to a date. The plan is bred anew each morning, so the score has to pay for the early fetch.
+  - Mapping. `Reckoning`, `LastEvening` and `EveryEvening` are new in `core/include/vanguard/sim/worth.h`. `play` takes an `Evening` to call at the end of each day, and `Season::played` returns the end and the reckoned worth (`core/src/sim/breeder.cpp`). The Niches breeder scored its first seed by the Worth of the end, apart from the Season. It now takes the Season's reckoning.
+  - Built. The core runs 350 tests.
+  - Checked on saved mornings. `breed --days 15 --months 12000 --worth lead --daily` on mornings 45 and 50 of `runs/sides-a`. By the last evening the general's force stays near 110k and jumps to 315k on day 59 and to 291k on day 60. By every evening it reaches 228k on day 48 and 264k on day 54, the day its walk to the town ends.
 
 **Lookups resolved.**
 

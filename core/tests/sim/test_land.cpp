@@ -87,13 +87,14 @@ TEST(Lands, ASeasonJudgesAPlanInTheLandOfItsSeed)
 {
 	World world(known());
 	ArmyWorth worth;
+	LastEvening reckoning;
 	Land poor(wider(0), world.atlas, world.odds);
 	Land rich(wider(500), world.atlas, world.odds);
-	Season season{world.rules, worth, world.position, 3, {0, 1}, {&poor, &rich}};
+	Season season{world.rules, worth, reckoning, world.position, 3, {0, 1}, {&poor, &rich}};
 	Plan plan;
 	plan.targets = {{Target{world.place(0), false}}};
 
-	Season bare{world.rules, worth, world.position, 3, {0, 1}, {}};
+	Season bare{world.rules, worth, reckoning, world.position, 3, {0, 1}, {}};
 	const double idle = bare.month(plan, 0);
 	EXPECT_EQ(season.month(plan, 0), idle);
 	EXPECT_EQ(season.month(plan, 1), idle + 500);
@@ -104,8 +105,9 @@ TEST(Lands, TheMarksOfAnEndComeBackInTheSeenNodes)
 {
 	World world(known());
 	ArmyWorth worth;
+	LastEvening reckoning;
 	Land land(wider(500), world.atlas, world.odds);
-	Season season{world.rules, worth, world.position, 3, {0}, {&land}};
+	Season season{world.rules, worth, reckoning, world.position, 3, {0}, {&land}};
 	Plan plan;
 	plan.targets = {{Target{world.place(0), false}}};
 	std::vector<uint8_t> marks = season.marks(season.end(plan, 0), 0);

@@ -1,6 +1,7 @@
 #include "vanguard/sim/worth.h"
 
 #include <algorithm>
+#include <numeric>
 
 namespace vanguard::sim
 {
@@ -23,6 +24,16 @@ double LeadWorth::of(const Position & position) const
 		if(hero.alive)
 			best = std::max(best, static_cast<double>(hero.army.total()) * hero.might);
 	return best;
+}
+
+double LastEvening::of(const std::vector<double> & evenings) const
+{
+	return evenings.empty() ? 0.0 : evenings.back();
+}
+
+double EveryEvening::of(const std::vector<double> & evenings) const
+{
+	return evenings.empty() ? 0.0 : std::accumulate(evenings.begin(), evenings.end(), 0.0) / static_cast<double>(evenings.size());
 }
 
 }

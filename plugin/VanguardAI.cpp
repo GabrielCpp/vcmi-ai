@@ -160,6 +160,9 @@ void VanguardAI::choosePlanner()
 	std::shared_ptr<const vanguard::sim::Worth> worth = std::make_shared<vanguard::sim::ArmyWorth>();
 	if(scored == "lead")
 		worth = std::make_shared<vanguard::sim::LeadWorth>();
+	std::shared_ptr<const vanguard::sim::Reckoning> reckoning = std::make_shared<vanguard::sim::LastEvening>();
+	if(!drill.judged)
+		reckoning = std::make_shared<vanguard::sim::EveryEvening>();
 	auto bred = std::make_unique<vanguard::sim::Campaigner>(
 		[this]()
 		{
@@ -167,10 +170,10 @@ void VanguardAI::choosePlanner()
 			saveBelief(start, playerID);
 			return start;
 		},
-		std::make_shared<vanguard::sim::Niches>(), std::make_shared<vanguard::sim::RatioOdds>(), drill, beyond, worth);
+		std::make_shared<vanguard::sim::Niches>(), std::make_shared<vanguard::sim::RatioOdds>(), drill, beyond, worth, reckoning);
 	campaigner = bred.get();
 	planner = std::move(bred);
-	logAi->info("Vanguard %s: bred planner, %d months or %d ms a turn, %s beyond the fog, judged on day %d by %s worth", playerID.toString(), drill.months, static_cast<int>(BredTime.count()), past, drill.judged.value_or(0), scored);
+	logAi->info("Vanguard %s: bred planner, %d months or %d ms a turn, %s beyond the fog, judged on day %d by %s worth%s", playerID.toString(), drill.months, static_cast<int>(BredTime.count()), past, drill.judged.value_or(0), scored, drill.judged ? "" : " of every evening");
 }
 
 void VanguardAI::yourTurn(QueryID queryID)

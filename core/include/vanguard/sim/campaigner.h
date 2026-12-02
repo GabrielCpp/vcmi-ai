@@ -75,7 +75,7 @@ class Campaigner : public Planner
 public:
 	using Scout = std::function<Start()>;
 
-	Campaigner(Scout scout, std::shared_ptr<const Breeder> breeder, std::shared_ptr<const Meeting> meeting, Drill drill = {}, std::shared_ptr<const Beyond> beyond = std::make_shared<Bare>(), std::shared_ptr<const Worth> worth = std::make_shared<ArmyWorth>());
+	Campaigner(Scout scout, std::shared_ptr<const Breeder> breeder, std::shared_ptr<const Meeting> meeting, Drill drill = {}, std::shared_ptr<const Beyond> beyond = std::make_shared<Bare>(), std::shared_ptr<const Worth> worth = std::make_shared<ArmyWorth>(), std::shared_ptr<const Reckoning> reckoning = std::make_shared<LastEvening>());
 
 	TurnReport takeTurn(Game & game) override;
 	const Bred & bred() const;
@@ -89,6 +89,7 @@ private:
 	Drill drill;
 	std::shared_ptr<const Beyond> beyond;
 	std::shared_ptr<const Worth> worth;
+	std::shared_ptr<const Reckoning> reckoning;
 	Brief carried;
 	Bred last;
 	Outlook view;

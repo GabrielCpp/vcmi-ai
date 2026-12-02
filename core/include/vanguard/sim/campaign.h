@@ -2,6 +2,7 @@
 
 #include "vanguard/sim/rulebook.h"
 
+#include <functional>
 #include <variant>
 #include <vector>
 
@@ -59,7 +60,10 @@ struct DayRow
 
 DayRow dayRow(const Position & position);
 
+using Evening = std::function<void(const Position &)>;
+
 Position play(const Rulebook & rulebook, Position position, const Plan & plan, int lastDay, std::vector<DayRow> * log = nullptr);
+Position play(const Rulebook & rulebook, Position position, const Plan & plan, int lastDay, const Evening & evening);
 
 Position oneDay(const Rulebook & rulebook, Position position, const Plan & plan, int lastDay);
 

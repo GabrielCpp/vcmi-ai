@@ -13,11 +13,12 @@ struct Bench
 {
 	World world;
 	ArmyWorth worth;
+	LastEvening reckoning;
 	Season season;
 
 	explicit Bench(Start start, int lastDay = 3)
 		: world(std::move(start))
-		, season{world.rules, worth, world.position, lastDay, {1, 2}, {}}
+		, season{world.rules, worth, reckoning, world.position, lastDay, {1, 2}, {}}
 	{
 	}
 };
@@ -31,6 +32,42 @@ TEST(Breeding, ASeasonScoresTheMeanOfItsMonths)
 	Plan lairFirst;
 	lairFirst.builds = {{1}};
 	EXPECT_EQ(bench.season.score(lairFirst), 1500.0);
+}
+
+TEST(Reckoning, TheLastEveningIsTheWorthOfTheMonth)
+{
+	EXPECT_EQ(LastEvening().of({1.0, 5.0, 9.0}), 9.0);
+}
+
+TEST(Reckoning, EveryEveningCountsTheSame)
+{
+	EXPECT_EQ(EveryEvening().of({1.0, 5.0, 9.0}), 5.0);
+}
+
+double monthOfAPileAt(int x, const Reckoning & reckoning)
+{
+	Start start = grass(24, 2);
+	addHero(start, 0, 0);
+	int pile = addPlace(start, x, 0);
+	start.places[pile].gift.army = Army(3000);
+	World world(std::move(start));
+	ArmyWorth worth;
+	Season season{world.rules, worth, reckoning, world.position, 3, {1}, {}};
+	Plan plan;
+	plan.targets = {{Target{world.place(pile), false}}};
+	return season.month(plan, 1);
+}
+
+TEST(Breeding, AMonthReckonedOnItsLastEveningIgnoresWhenAGainCame)
+{
+	EXPECT_EQ(monthOfAPileAt(3, LastEvening()), 4000.0);
+	EXPECT_EQ(monthOfAPileAt(20, LastEvening()), 4000.0);
+}
+
+TEST(Breeding, AMonthReckonedOnEveryEveningRewardsTheEarlierGain)
+{
+	EXPECT_EQ(monthOfAPileAt(3, EveryEvening()), 4000.0);
+	EXPECT_EQ(monthOfAPileAt(20, EveryEvening()), 3000.0);
 }
 
 class EveryBreeder : public testing::TestWithParam<std::shared_ptr<Breeder>>
@@ -108,7 +145,8 @@ TEST_P(EveryBreeder, ABreederNamesAGeneralWhereOnlyTheWholeArmyBeatsTheGuard)
 	RatioOdds odds;
 	Rulebook rules(atlas, odds);
 	ArmyWorth worth;
-	Season season{rules, worth, first(atlas, 1), 8, {1, 2}, {}};
+	LastEvening reckoning;
+	Season season{rules, worth, reckoning, first(atlas, 1), 8, {1, 2}, {}};
 	EXPECT_EQ(season.score(Plan{}), 2000.0);
 	Bred bred = GetParam()->breed(season, Plan{}, 400, 1);
 	EXPECT_GE(bred.plan.lead, 0);

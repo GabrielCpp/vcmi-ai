@@ -515,6 +515,15 @@ std::unique_ptr<Breeder> breederNamed(const std::string & name)
 	throw std::runtime_error("unknown breeder " + name);
 }
 
+std::unique_ptr<Reckoning> reckoningNamed(const std::string & name)
+{
+	if(name == "last")
+		return std::make_unique<LastEvening>();
+	if(name == "every")
+		return std::make_unique<EveryEvening>();
+	throw std::runtime_error("unknown reckoning " + name);
+}
+
 std::unique_ptr<Worth> worthNamed(const std::string & name)
 {
 	if(name == "army")
@@ -604,8 +613,9 @@ int breed(const Args & args)
 	Rulebook rules(atlas, odds);
 	const std::unique_ptr<Worth> chosen = worthNamed(args.text("worth", "army"));
 	const Worth & worth = *chosen;
-	Season season{rules, worth, first(atlas, seed), setup.lastDay, seedsFrom(seed, seeds), {}};
-	Season fresh{rules, worth, season.first, season.lastDay, seedsFrom(seed + 1000, static_cast<int>(args.number("fresh", 16))), {}};
+	const std::unique_ptr<Reckoning> reckoning = reckoningNamed(args.text("reckon", "last"));
+	Season season{rules, worth, *reckoning, first(atlas, seed), setup.lastDay, seedsFrom(seed, seeds), {}};
+	Season fresh{rules, worth, *reckoning, season.first, season.lastDay, seedsFrom(seed + 1000, static_cast<int>(args.number("fresh", 16))), {}};
 	std::vector<std::unique_ptr<Land>> lands = landsOf(args, atlas, odds);
 	for(const std::unique_ptr<Land> & land : lands)
 	{
@@ -631,7 +641,7 @@ int breed(const Args & args)
 	std::printf("fresh %zu seeds: default %.0f, bred %.0f\n", fresh.seeds.size(), fresh.score(Plan{}), fresh.score(bred.plan));
 	if(whole)
 	{
-		Season real{rules, worth, season.first, season.lastDay, fresh.seeds, {whole.get()}};
+		Season real{rules, worth, *reckoning, season.first, season.lastDay, fresh.seeds, {whole.get()}};
 		std::printf("in the whole land on %zu seeds: default %.0f, bred %.0f\n", real.seeds.size(), real.score(Plan{}), real.score(bred.plan));
 		if(args.has("swaps"))
 			swaps(real, bred.plan);
@@ -712,6 +722,7 @@ int roll(const Args & args)
 	Rulebook rules(atlas, odds);
 	const std::unique_ptr<Worth> chosen = worthNamed(args.text("worth", "army"));
 	const Worth & worth = *chosen;
+	const std::unique_ptr<Reckoning> reckoning = reckoningNamed(args.text("reckon", "last"));
 	std::unique_ptr<Breeder> breeder = breederNamed(args.text("breeder", "niches"));
 	Position position = first(atlas, seed);
 	Plan plan;
@@ -723,7 +734,7 @@ int roll(const Args & args)
 		const int horizon = ahead > 0 ? day + ahead : setup.lastDay;
 		if((day - setup.start.day) % every == 0)
 		{
-			Season season{rules, worth, position, horizon, seedsFrom(static_cast<uint64_t>(day) * 1000, seeds), {}};
+			Season season{rules, worth, *reckoning, position, horizon, seedsFrom(static_cast<uint64_t>(day) * 1000, seeds), {}};
 			Bred bred = breeder->breed(season, plan, months, seed + static_cast<uint64_t>(day));
 			plan = bred.plan;
 			forecasts.push_back(bred.worth);
@@ -807,6 +818,7 @@ int mornings(const Args & args)
 	if(!args.has("rolling"))
 		drill.judged = static_cast<int>(args.number("judged", 28));
 	const std::unique_ptr<Worth> worth = worthNamed(args.text("worth", "army"));
+	const std::unique_ptr<Reckoning> reckoning = reckoningNamed(args.text("reckon", "last"));
 	const std::unique_ptr<Breeder> breeder = breederNamed(args.text("breeder", "niches"));
 	RatioOdds odds;
 	Brief carried;
@@ -816,7 +828,7 @@ int mornings(const Args & args)
 		const Start & start = atlas.start();
 		Rulebook rules(atlas, odds);
 		int day = start.day;
-		Season season{rules, *worth, first(atlas, 0), horizon(drill, day), seedsFrom(static_cast<uint64_t>(day) * 1000, seeds), {}};
+		Season season{rules, *worth, *reckoning, first(atlas, 0), horizon(drill, day), seedsFrom(static_cast<uint64_t>(day) * 1000, seeds), {}};
 		Plan before = settle(args.has("fresh") ? Brief{} : carried, atlas);
 		Bred bred = breeder->breed(season, before, months, static_cast<uint64_t>(day));
 		int was = carried.lead;

@@ -229,12 +229,23 @@ Plan cross(Plan child, const Plan & other, Dice & dice)
 
 }
 
-Position Season::end(const Plan & plan, uint64_t seed) const
+Month Season::played(const Plan & plan, uint64_t seed) const
 {
 	const Land * land = lands.empty() ? nullptr : lands[seed % lands.size()];
 	Position position = land ? land->first : first;
 	position.random = seed;
-	return land ? play(land->rulebook, std::move(position), land->named(plan), lastDay) : play(rulebook, std::move(position), plan, lastDay);
+	std::vector<double> evenings;
+	const Evening note = [&](const Position & evening) { evenings.push_back(worth.of(evening)); };
+	Position end = land ? play(land->rulebook, std::move(position), land->named(plan), lastDay, note) : play(rulebook, std::move(position), plan, lastDay, note);
+	if(evenings.empty())
+		evenings.push_back(worth.of(end));
+	const double reckoned = reckoning.of(evenings);
+	return {std::move(end), reckoned};
+}
+
+Position Season::end(const Plan & plan, uint64_t seed) const
+{
+	return played(plan, seed).end;
 }
 
 std::vector<uint8_t> Season::marks(const Position & end, uint64_t seed) const
@@ -244,7 +255,7 @@ std::vector<uint8_t> Season::marks(const Position & end, uint64_t seed) const
 
 double Season::month(const Plan & plan, uint64_t seed) const
 {
-	return worth.of(end(plan, seed));
+	return played(plan, seed).worth;
 }
 
 double Season::score(const Plan & plan) const
@@ -306,11 +317,12 @@ Bred Niches::breed(const Season & season, Plan from, const Budget & budget, uint
 
 	auto enter = [&](Plan child)
 	{
-		Position end = season.end(child, season.seeds.front());
+		const Month month = season.played(child, season.seeds.front());
+		const Position & end = month.end;
 		++best.months;
 		int kind = kindOf(end);
 		Elite & elite = elites[kind];
-		std::vector<double> scores{season.worth.of(end)};
+		std::vector<double> scores{month.worth};
 		if(elite.filled)
 		{
 			if(!ahead(season, child, elite.marks, scores, best.months))

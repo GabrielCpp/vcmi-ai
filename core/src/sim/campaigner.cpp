@@ -332,13 +332,14 @@ int horizon(const Drill & drill, int day)
 	return drill.judged && day <= *drill.judged ? *drill.judged : std::max(drill.lastDay, day + drill.ahead);
 }
 
-Campaigner::Campaigner(Scout scout, std::shared_ptr<const Breeder> breeder, std::shared_ptr<const Meeting> meeting, Drill drill, std::shared_ptr<const Beyond> beyond, std::shared_ptr<const Worth> worth)
+Campaigner::Campaigner(Scout scout, std::shared_ptr<const Breeder> breeder, std::shared_ptr<const Meeting> meeting, Drill drill, std::shared_ptr<const Beyond> beyond, std::shared_ptr<const Worth> worth, std::shared_ptr<const Reckoning> reckoning)
 	: scout(std::move(scout))
 	, breeder(std::move(breeder))
 	, meeting(std::move(meeting))
 	, drill(drill)
 	, beyond(std::move(beyond))
 	, worth(std::move(worth))
+	, reckoning(std::move(reckoning))
 {
 }
 
@@ -354,7 +355,7 @@ TurnReport Campaigner::takeTurn(Game & game)
 	for(Start & land : beyond->lands(atlas.start(), drill.lands))
 		lands.push_back(std::make_unique<Land>(std::move(land), atlas, *meeting));
 
-	Season season{rulebook, *worth, first(atlas, 0), lastDay, {}, {}};
+	Season season{rulebook, *worth, *reckoning, first(atlas, 0), lastDay, {}, {}};
 	for(const std::unique_ptr<Land> & land : lands)
 		season.lands.push_back(land.get());
 	for(int i = 0; i < drill.seeds; ++i)
