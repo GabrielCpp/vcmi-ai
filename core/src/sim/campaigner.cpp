@@ -121,6 +121,11 @@ private:
 	std::set<int> halted;
 	std::set<int> levied;
 
+	void give(const Sell & sell)
+	{
+		report.events.push_back(Sold{Sale{sell.resource, sell.amount}, game.sell(sell.resource, sell.amount)});
+	}
+
 	void give(const Raise & raise)
 	{
 		const TownSpec & town = start.towns[raise.seat];

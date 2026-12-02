@@ -467,6 +467,48 @@ int64_t Rulebook::buy(Position & position, int seat, int dwelling, int64_t count
 	return units;
 }
 
+Resources Rulebook::kept(const Position & position) const
+{
+	const Start & start = atlas_.start();
+	Resources kept;
+	for(size_t seat = 0; seat < position.seats.size(); ++seat)
+	{
+		const TownSpec & town = start.towns[seat];
+		const Seat & state = position.seats[seat];
+		for(size_t i = 0; i < town.buildings.size(); ++i)
+			if(!state.built[i])
+				kept += town.buildings[i].cost;
+		for(size_t level = 0; level < state.waiting.size(); ++level)
+			if(int dwelling = dwellingOf(position, static_cast<int>(seat), static_cast<int>(level)); dwelling >= 0 && state.waiting[level] > 0)
+				kept += scaled(town.buildings[dwelling].unitCost, state.waiting[level]);
+	}
+	return kept;
+}
+
+Resources Rulebook::sell(Position & position) const
+{
+	const Resources & prices = atlas_.start().rules.sale;
+	const int gold = static_cast<int>(Res::Gold);
+	Resources sold;
+	bool open = false;
+	for(int i = 0; i < ResCount; ++i)
+		open = open || (i != gold && prices.amount[i] > 0 && position.purse.amount[i] > 0);
+	if(!open)
+		return sold;
+	const Resources held = kept(position);
+	for(int i = 0; i < ResCount; ++i)
+	{
+		const int64_t spare = position.purse.amount[i] - held.amount[i];
+		if(i == gold || prices.amount[i] <= 0 || spare <= 0)
+			continue;
+		sold.amount[i] = spare;
+		position.purse.amount[i] -= spare;
+		position.purse.amount[gold] += spare * prices.amount[i];
+		position.tally.soldGold += spare * prices.amount[i];
+	}
+	return sold;
+}
+
 void Rulebook::collect(Position & position, int seat) const
 {
 	Node here = atlas_.seatNode(seat);

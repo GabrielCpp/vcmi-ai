@@ -68,7 +68,11 @@ public:
 		return true;
 	}
 
-	bool sell(Res, int64_t) override { return false; }
+	bool sell(Res resource, int64_t amount) override
+	{
+		say("sell", {static_cast<int>(resource), static_cast<int>(amount)});
+		return true;
+	}
 
 	bool takeGarrison(ObjectId hero, ObjectId town) override
 	{
@@ -198,6 +202,21 @@ TEST(Orders, TodayRaisesThenLevies)
 	EXPECT_EQ(orders[1], Order{(Levy{0, 0, 10})});
 }
 
+TEST(Orders, TodaySellsTheSpareBeforeItBuilds)
+{
+	Start start = choice();
+	start.rules.sale[Res::Wood] = 25;
+	start.purse[Res::Wood] = 4;
+	start.purse[Res::Gold] = 900;
+	World world(start);
+	Plan plan;
+	plan.builds = {{0}};
+	std::vector<Order> orders = today(world.rules, world.position, plan, 3);
+	ASSERT_GE(orders.size(), 2u);
+	EXPECT_EQ(orders[0], Order{(Sell{Res::Wood, 4})});
+	EXPECT_EQ(orders[1], Order{(Raise{0, 0})});
+}
+
 TEST(Orders, ALegStopsAtEachGuardOnTheWay)
 {
 	World world(guarded());
@@ -287,6 +306,22 @@ TEST(Campaigning, ATurnCarriesOutTheFirstDayOfTheBredPlan)
 	EXPECT_EQ(report.events[0], Event{(Spent{Build{7, 2}, 1})});
 	EXPECT_EQ(report.events[1], Event{(Spent{Recruit{7, 0, 10}, 10})});
 	EXPECT_EQ(report.rounds, 1);
+}
+
+TEST(Campaigning, ATurnSellsTheSpareAtTheMarket)
+{
+	auto told = std::make_shared<Told>();
+	Start start = choice();
+	start.rules.sale[Res::Ore] = 25;
+	start.purse[Res::Ore] = 6;
+	Recorder game(start);
+	Campaigner planner = campaigner(start, told);
+	TurnReport report = planner.takeTurn(game);
+
+	ASSERT_FALSE(game.said.empty());
+	EXPECT_EQ(game.said[0], "sell " + std::to_string(static_cast<int>(Res::Ore)) + " 6");
+	ASSERT_FALSE(report.events.empty());
+	EXPECT_EQ(report.events[0], Event{(Sold{Sale{Res::Ore, 6}, true})});
 }
 
 TEST(Campaigning, ATurnKeepsTheEveningItsPlanExpects)

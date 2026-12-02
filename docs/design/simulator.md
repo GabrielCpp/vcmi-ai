@@ -113,6 +113,7 @@ Two makers produce it: the live game, and a file saved from a live game.
 | March | Moving a captain along a way, day by day, into the guards on it | What the destination gives |
 | Visit | Applying a place's gift under its renewal | How the captain got there |
 | Works | Building and recruiting in a seat. A purchase enters the garrison by the Regroup rule, and one the garrison would refuse is not bought (revised, r16) | The map |
+| Market | Turning the resources no unbuilt building and no waiting troop costs into gold, at the rate the Start gives (r19) | Who set the rate |
 | Dawn | What a new day and a new week bring | Orders |
 | Growth | Experience into levels, levels into skill | Where the experience came from |
 | Handover | Troops passing between a captain and the seat it stands in: the general takes them, any other captain leaves all but a token (r12). Which troops pass is the Regroup rule of the adventure note, the one the game adapter runs (revised, r16) | Why a general was named |
@@ -130,7 +131,7 @@ Two makers produce it: the live game, and a file saved from a live game.
 
 | Concept | Owns | Never knows |
 |---|---|---|
-| Order | One thing to do: go to a place, build, recruit, hire | Its cost |
+| Order | One thing to do: go to a place, build, recruit, hire, sell (revised, r19) | Its cost |
 | Plan | The orders of a month, read leniently: an order that cannot be done is skipped. A build is a goal the seat reaches through the buildings it needs (revised, r5) | The Rulebook's rules |
 | Default | What a captain or seat does when its orders run out | The plan |
 | General | The one captain a plan names to carry the army. A plan may name none (r12) | Troop counts |
@@ -460,6 +461,16 @@ Revision log:
   - Mapping. `Reckoning`, `LastEvening` and `EveryEvening` are new in `core/include/vanguard/sim/worth.h`. `play` takes an `Evening` to call at the end of each day, and `Season::played` returns the end and the reckoned worth (`core/src/sim/breeder.cpp`). The Niches breeder scored its first seed by the Worth of the end, apart from the Season. It now takes the Season's reckoning.
   - Built. The core runs 350 tests.
   - Checked on saved mornings. `breed --days 15 --months 12000 --worth lead --daily` on mornings 45 and 50 of `runs/sides-a`. By the last evening the general's force stays near 110k and jumps to 315k on day 59 and to 291k on day 60. By every evening it reaches 228k on day 48 and 264k on day 54, the day its walk to the town ends.
+
+- r19. Section 2, Rulebook. A seat sells the resources nothing it owns can use.
+  - Who feels it. A seat with a full store of wood and gems buys fewer troops than a rival with the same land. In `runs/sides-a` the five stock seats sold 16k to 33k of gold in resources by day 56. Our seat sold nothing and ended with resources worth 14.9k at the market.
+  - Done. Each morning the seat holds no resource beyond what its unbuilt buildings and its waiting troops cost, when its market buys that resource.
+  - Forces. The rate varies with the number of markets a seat owns, so it arrives as a fact of the Start. What to keep does not vary: a resource a building still costs is worth more in the building than at the market's rate.
+  - Decided. Market is a rule of the Rulebook. The Start carries the gold one unit of each resource sells for, zero where no market buys it. The day opens with the sale, before any building. The sale keeps the cost of every building not yet raised and the cost of the troops waiting in a raised dwelling. The rest turns into gold. The Campaign writes one sell Order per resource sold, and the Herald hands it to the game.
+  - Rejected. A habit that sets how much to sell. Inside a two-week month a plan that sells everything always scores higher, so the breeder would learn to strip the store. A purchase of a missing resource with gold. The rate is a tenth of the sale rate with one market, and no saved morning shows a building waiting on one resource alone.
+  - Mapping. `Rules::sale` is new in `core/include/vanguard/sim/start.h`, written as one `sale` line. A file with no such line sells nothing. `Rulebook::sell` and `Tally::soldGold` are new. `Sell` joins the `Order` variant in `core/include/vanguard/sim/campaign.h`. The plugin's Survey fills the rates from the game's own offer (R36 of the adventure note). The Kingdom planner already sold by the same keep rule (`Outlay::sales`).
+  - Built. The core runs 358 tests. The tool takes `--sale N`, which prices wood and ore at N and the four rare resources at twice N on a saved morning with no sale line. Its daily table gains a `sold` column.
+  - Checked on saved mornings. `breed --days 14 --worth lead --reckon every --daily --sale 25` on morning 28 of `runs/sides-a`. The seat sells 2,775 of gold on day 28 and 8,175 by day 41. It spends 61.6k on troops by day 41, where it spent 54.8k with no sale.
 
 **Lookups resolved.**
 

@@ -461,12 +461,23 @@ void act(const Context & context, Position & position)
 	}
 }
 
+void trade(const Context & context, Position & position)
+{
+	const Resources sold = context.rulebook.sell(position);
+	if(!context.orders)
+		return;
+	for(int i = 0; i < ResCount; ++i)
+		if(sold.amount[i] > 0)
+			context.orders->push_back(Sell{static_cast<Res>(i), sold.amount[i]});
+}
+
 void day(const Context & context, Position & position)
 {
 	const Habits & habits = context.plan.habits;
 	const Rules & rules = context.atlas.start().rules;
 	int seats = static_cast<int>(position.seats.size());
 	std::vector<int64_t> keep(seats, habits.reserve);
+	trade(context, position);
 	for(int s = 0; s < seats; ++s)
 		keep[s] = std::max(keep[s], works(context, position, s));
 	for(int s = 0; s < seats; ++s)

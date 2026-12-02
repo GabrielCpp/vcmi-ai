@@ -67,6 +67,14 @@ Position play(const Rulebook & rulebook, Position position, const Plan & plan, i
 
 Position oneDay(const Rulebook & rulebook, Position position, const Plan & plan, int lastDay);
 
+struct Sell
+{
+	Res resource = Res::Wood;
+	int64_t amount = 0;
+
+	friend bool operator==(const Sell &, const Sell &) = default;
+};
+
 struct Raise
 {
 	int seat = 0;
@@ -100,7 +108,7 @@ struct Leg
 	friend bool operator==(const Leg &, const Leg &) = default;
 };
 
-using Order = std::variant<Raise, Call, Levy, Leg>;
+using Order = std::variant<Sell, Raise, Call, Levy, Leg>;
 
 std::vector<Order> today(const Rulebook & rulebook, Position position, const Plan & plan, int lastDay);
 

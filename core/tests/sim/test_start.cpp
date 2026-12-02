@@ -27,6 +27,8 @@ Start sample()
 	start.rules.hireToken = 45;
 	start.rules.tavern = {Army(640), Army(512)};
 	start.rules.guardGrowth = 10;
+	start.rules.sale[Res::Wood] = 25;
+	start.rules.sale[Res::Gems] = 50;
 	start.rules.heroCap = 6;
 
 	start.ground.size = {4, 3, 2};
@@ -284,6 +286,14 @@ TEST(Start, RefusesASideOffTheMap)
 	replace(text, "side 2 1 0 253\n", "side 9 1 0 253\n");
 	std::istringstream in(text);
 	EXPECT_THROW(read(in), BadStart);
+}
+
+TEST(Start, ATextWithNoSaleLineSellsNothing)
+{
+	std::string text = written(sample());
+	replace(text, "sale wood:25,gems:50\n", "");
+	std::istringstream in(text);
+	EXPECT_EQ(read(in).rules.sale, Resources{});
 }
 
 TEST(Start, RefusesAGroundThatDoesNotMatchItsSize)

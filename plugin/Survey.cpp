@@ -445,6 +445,7 @@ sim::Start survey(CCallback & cb, PlayerColor player, const Foes & foes, bool pa
 	start.rules.hireCost[vanguard::Res::Gold] = GameConstants::HERO_GOLD_COST;
 	start.rules.heroCap = cb.getSettings().getInteger(EGameSettings::HEROES_PER_PLAYER_ON_MAP_CAP);
 	start.rules.guardGrowth = static_cast<int>(cb.getSettings().getInteger(EGameSettings::CREATURES_WEEKLY_GROWTH_PERCENT));
+	start.rules.sale = game.salePrices();
 	if(!towns.empty())
 	{
 		for(const CGHeroInstance * hire : cb.getAvailableHeroes(towns.front()))

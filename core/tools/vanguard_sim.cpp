@@ -396,9 +396,9 @@ int describe(const Args & args)
 
 void table(const std::vector<DayRow> & log)
 {
-	std::printf("day   army income   gold lvl heroes taken known won lost  troops  builds   found  fallen    host    lead\n");
+	std::printf("day   army income   gold lvl heroes taken known won lost  troops  builds   found    sold  fallen    host    lead\n");
 	for(const DayRow & row : log)
-		std::printf("%3d %7lld %6lld %6lld %3d %6d %5d %5d %3d %4d %7lld %7lld %7lld %7lld %7lld %7lld\n", row.day, static_cast<long long>(row.army), static_cast<long long>(row.income), static_cast<long long>(row.gold), row.level, row.heroes, row.taken, row.known, row.won, row.lost, static_cast<long long>(row.tally.troopGold), static_cast<long long>(row.tally.buildGold), static_cast<long long>(row.tally.foundGold), static_cast<long long>(row.tally.fallen), static_cast<long long>(row.host), static_cast<long long>(row.lead));
+		std::printf("%3d %7lld %6lld %6lld %3d %6d %5d %5d %3d %4d %7lld %7lld %7lld %7lld %7lld %7lld %7lld\n", row.day, static_cast<long long>(row.army), static_cast<long long>(row.income), static_cast<long long>(row.gold), row.level, row.heroes, row.taken, row.known, row.won, row.lost, static_cast<long long>(row.tally.troopGold), static_cast<long long>(row.tally.buildGold), static_cast<long long>(row.tally.foundGold), static_cast<long long>(row.tally.soldGold), static_cast<long long>(row.tally.fallen), static_cast<long long>(row.host), static_cast<long long>(row.lead));
 }
 
 struct Setup
@@ -408,7 +408,7 @@ struct Setup
 	uint64_t seed;
 
 	explicit Setup(const Args & args)
-		: start(load(args.words.at(0)))
+		: start(load(args.words.at(0), args))
 		, lastDay(start.day + static_cast<int>(args.number("days", 28)) - 1)
 		, seed(static_cast<uint64_t>(args.number("seed", 1)))
 	{
@@ -824,7 +824,7 @@ int mornings(const Args & args)
 	Brief carried;
 	for(const std::string & file : args.words)
 	{
-		Atlas atlas(load(file));
+		Atlas atlas(load(file, args));
 		const Start & start = atlas.start();
 		Rulebook rules(atlas, odds);
 		int day = start.day;

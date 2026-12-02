@@ -535,6 +535,12 @@ Revision log:
   before the last step onto a dwelling, and dismisses the stack Regroup gives up
   (`VcmiGame::makeRoomAt`). It makes room for one new kind a visit. A dwelling that
   sells two new kinds sells the second on the next visit.
+- R36. Section 5, the Survey and the Herald. The stock seats sold 16k to 33k of gold in
+  resources by day 56 of `runs/sides-a`, and the bred planner sold nothing. The Kingdom
+  planner already sold through `Game::sell`. The Survey now writes the gold each resource
+  sells for into the Start, from the offer of the seat's own market
+  (`VcmiGame::salePrices`). The month simulator sells the spare each morning (r19 of the
+  simulator note), and the Herald hands each sell order to the game.
 
 Lookups resolved:
 

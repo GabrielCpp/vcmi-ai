@@ -63,3 +63,17 @@ inline vanguard::sim::Start load(const std::string & path)
 	}
 	return vanguard::sim::read(in);
 }
+
+inline vanguard::sim::Start load(const std::string & path, const Args & args)
+{
+	vanguard::sim::Start start = load(path);
+	const int64_t common = static_cast<int64_t>(args.number("sale", 0));
+	if(common <= 0)
+		return start;
+	for(int i = 0; i < vanguard::ResCount; ++i)
+		start.rules.sale.amount[i] = common * 2;
+	start.rules.sale[vanguard::Res::Wood] = common;
+	start.rules.sale[vanguard::Res::Ore] = common;
+	start.rules.sale[vanguard::Res::Gold] = 0;
+	return start;
+}

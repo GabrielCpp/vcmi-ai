@@ -31,6 +31,68 @@ BuildingSpec dwelling(int id, int level, int growth, int64_t gold, int64_t stren
 
 }
 
+TEST(Rulebook, ASaleTurnsSpareResourcesIntoGold)
+{
+	Start start = choice();
+	start.rules.sale[Res::Wood] = 25;
+	start.rules.sale[Res::Gems] = 50;
+	start.purse[Res::Wood] = 12;
+	start.purse[Res::Gems] = 4;
+	start.purse[Res::Ore] = 9;
+	World world(start);
+	const Resources sold = world.rules.sell(world.position);
+	EXPECT_EQ(sold[Res::Wood], 12);
+	EXPECT_EQ(sold[Res::Gems], 4);
+	EXPECT_EQ(sold[Res::Ore], 0);
+	EXPECT_EQ(world.position.purse[Res::Wood], 0);
+	EXPECT_EQ(world.position.purse[Res::Ore], 9);
+	EXPECT_EQ(world.position.purse[Res::Gold], 1000 + 12 * 25 + 4 * 50);
+	EXPECT_EQ(world.position.tally.soldGold, 500);
+}
+
+TEST(Rulebook, ASaleKeepsWhatAnUnbuiltBuildingCosts)
+{
+	Start start = choice();
+	start.rules.sale[Res::Wood] = 25;
+	start.towns[0].buildings[0].cost[Res::Wood] = 10;
+	start.purse[Res::Wood] = 12;
+	World world(start);
+	EXPECT_EQ(world.rules.sell(world.position)[Res::Wood], 2);
+	EXPECT_EQ(world.position.purse[Res::Wood], 10);
+}
+
+TEST(Rulebook, ASaleSellsWhatARaisedBuildingCost)
+{
+	Start start = choice();
+	start.rules.sale[Res::Wood] = 25;
+	start.towns[0].buildings[0].cost[Res::Wood] = 10;
+	start.towns[0].buildings[0].built = true;
+	start.purse[Res::Wood] = 12;
+	World world(start);
+	EXPECT_EQ(world.rules.sell(world.position)[Res::Wood], 12);
+}
+
+TEST(Rulebook, ASaleKeepsWhatTheWaitingUnitsCost)
+{
+	Start start = choice();
+	start.rules.sale[Res::Sulfur] = 50;
+	start.towns[0].buildings[1].built = true;
+	start.towns[0].buildings[1].unitCost[Res::Sulfur] = 1;
+	start.towns[0].waiting = {3};
+	start.purse[Res::Sulfur] = 5;
+	World world(start);
+	EXPECT_EQ(world.rules.sell(world.position)[Res::Sulfur], 2);
+}
+
+TEST(Rulebook, ASeatWithNoMarketSellsNothing)
+{
+	Start start = choice();
+	start.purse[Res::Wood] = 12;
+	World world(start);
+	EXPECT_EQ(world.rules.sell(world.position), Resources{});
+	EXPECT_EQ(world.position.purse[Res::Wood], 12);
+}
+
 TEST(Rulebook, AMarchTakesTwoDaysWhenTheWayIsLongerThanADay)
 {
 	Start start = arena();

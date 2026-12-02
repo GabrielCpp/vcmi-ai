@@ -19,6 +19,7 @@ public:
 	int64_t recruit(Position & position, int seat, int64_t keep) const;
 	int64_t enlist(Position & position, int seat, int level, int64_t count, int64_t keep = 0) const;
 	bool hire(Position & position, int seat) const;
+	Resources sell(Position & position) const;
 	bool muster(Position & position, int captain) const;
 	bool leave(Position & position, int captain) const;
 	void rally(Position & position) const;
@@ -40,6 +41,7 @@ private:
 	int dwellingOf(const Position & position, int seat, int level) const;
 	int64_t buy(Position & position, int seat, int dwelling, int64_t count, int64_t keep) const;
 	void collect(Position & position, int seat) const;
+	Resources kept(const Position & position) const;
 	void handOver(Position & position, int captain) const;
 	int seatUnder(const Position & position, int captain) const;
 };

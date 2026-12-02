@@ -52,6 +52,7 @@ struct Tally
 	int64_t buildGold = 0;
 	int64_t hireGold = 0;
 	int64_t foundGold = 0;
+	int64_t soldGold = 0;
 	int64_t fallen = 0;
 
 	friend bool operator==(const Tally &, const Tally &) = default;

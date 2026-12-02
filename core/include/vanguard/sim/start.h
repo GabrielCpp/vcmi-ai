@@ -125,6 +125,7 @@ struct Rules
 	std::vector<Army> tavern;
 	int heroCap = 8;
 	int guardGrowth = 0;
+	Resources sale;
 
 	friend bool operator==(const Rules &, const Rules &) = default;
 };
