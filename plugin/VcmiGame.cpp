@@ -7,6 +7,8 @@
 #include "Mechanics.h"
 #include "Troops.h"
 
+#include "vanguard/passage.h"
+
 #include "lib/CCreatureHandler.h"
 #include "lib/IGameSettings.h"
 #include "lib/TerrainHandler.h"
@@ -37,6 +39,7 @@ constexpr int64_t MillGold = 750;
 constexpr int64_t WheelGold = 1000;
 constexpr int64_t GardenGold = 500;
 constexpr int64_t TownDailyGold = 1000;
+constexpr int RefugeChoices = 4;
 
 vanguard::MoveResult stuck(vanguard::ObjectId hero, const int3 & target, const std::string & why)
 {
@@ -762,7 +765,102 @@ std::optional<double> VcmiGame::daysTo(vanguard::ObjectId hero, vanguard::Tile t
 	return static_cast<double>(node->getCost());
 }
 
+bool VcmiGame::heldByFriend(const CGHeroInstance & walker, const int3 & target) const
+{
+	for(const CGHeroInstance * other : cb.getHeroesInfo())
+		if(other != &walker && !other->isGarrisoned() && !other->getVisitedTown() && other->visitablePos() == target)
+			return true;
+	return false;
+}
+
+bool VcmiGame::stepAside(vanguard::ObjectId heroId, const std::vector<vanguard::Tile> & refuges, std::set<vanguard::Tile> & taken)
+{
+	const CGHeroInstance * mover = ourHero(heroId);
+	if(!mover)
+		return false;
+	const std::shared_ptr<CPathsInfo> reach = pathsOf(mover);
+	for(const vanguard::Tile & refuge : refuges)
+	{
+		const CGPathNode * node = reach->getPathInfo(posOf(refuge));
+		if(taken.count(refuge) || !node || !node->reachable() || node->turns > 0 || node->accessible != EPathAccessibility::ACCESSIBLE)
+			continue;
+		walk(heroId, refuge, false);
+		mover = ourHero(heroId);
+		if(!mover || mover->visitablePos() != posOf(refuge))
+			return false;
+		taken.insert(refuge);
+		logAi->info("Vanguard makes way: hero %d steps to %s", heroId, posOf(refuge).toString());
+		return true;
+	}
+	return false;
+}
+
+VcmiGame::Way VcmiGame::clearWay(vanguard::ObjectId walkerId, const int3 & target)
+{
+	const CGHeroInstance * walker = ourHero(walkerId);
+	if(!walker || walker->inBoat() || walker->visitablePos().z != target.z)
+		return Way::Free;
+
+	const int3 stand = walker->visitablePos();
+	const int3 size = cb.getMapSize();
+	const std::shared_ptr<CPathsInfo> paths = pathsOf(walker);
+	vanguard::Floor floor;
+	floor.width = size.x;
+	floor.height = size.y;
+	floor.open.reserve(static_cast<size_t>(size.x) * size.y);
+	for(int y = 0; y < size.y; ++y)
+		for(int x = 0; x < size.x; ++x)
+		{
+			const int3 at(x, y, stand.z);
+			const EPathAccessibility rated = paths->getNode(at, EPathfindingLayer::LAND)->accessible;
+			const bool underTarget = rated == EPathAccessibility::GUARDED && cb.guardingCreaturePosition(at) == target;
+			floor.open.push_back(rated == EPathAccessibility::ACCESSIBLE || underTarget);
+		}
+
+	std::vector<vanguard::Bystander> friends;
+	for(const CGHeroInstance * other : cb.getHeroesInfo())
+	{
+		const int3 at = other->visitablePos();
+		if(other == walker || at.z != stand.z)
+			continue;
+		floor.open[floor.index(tileOf(at))] = false;
+		const bool housed = other->isGarrisoned() || other->getVisitedTown() || other->inBoat();
+		if(housed || (at != target && cb.getVisitableObjs(at, false).size() > 1))
+			continue;
+		friends.push_back({other->id.getNum(), tileOf(at)});
+	}
+
+	vanguard::Crossing crossing{tileOf(stand), tileOf(target), {}};
+	for(int dy = -1; dy <= 1; ++dy)
+	{
+		for(int dx = -1; dx <= 1; ++dx)
+		{
+			const int3 door = target + int3(dx, dy, 0);
+			if(door != target && cb.isInTheMap(door) && cb.checkForVisitableDir(door, target))
+				crossing.doors.push_back(tileOf(door));
+		}
+	}
+
+	const std::vector<vanguard::Sidestep> sidesteps = vanguard::makeWay(floor, crossing, friends, RefugeChoices);
+	Way way = sidesteps.empty() ? Way::Free : Way::Opened;
+	std::set<vanguard::Tile> taken;
+	for(const vanguard::Sidestep & sidestep : sidesteps)
+	{
+		logAi->info("Vanguard asks hero %d to make way for hero %d from %s toward %s", sidestep.hero, walkerId, stand.toString(), target.toString());
+		if(stepAside(sidestep.hero, sidestep.refuges, taken))
+			continue;
+		logAi->info("Vanguard cannot make way: hero %d has no tile to step to", sidestep.hero);
+		way = Way::Barred;
+	}
+	return way;
+}
+
 vanguard::MoveResult VcmiGame::moveToward(vanguard::ObjectId heroId, vanguard::Tile to)
+{
+	return walk(heroId, to, true);
+}
+
+vanguard::MoveResult VcmiGame::walk(vanguard::ObjectId heroId, vanguard::Tile to, bool askFriends)
 {
 	const CGHeroInstance * hero = ourHero(heroId);
 	if(!hero)
@@ -796,10 +894,25 @@ vanguard::MoveResult VcmiGame::moveToward(vanguard::ObjectId heroId, vanguard::T
 	}
 
 	CGPath path;
-	const bool found = pathsOf(hero)->getPath(path, target);
+	bool found = pathsOf(hero)->getPath(path, target);
 	seen.reset();
+	if(askFriends && (!found || heldByFriend(*hero, target)))
+	{
+		const Way way = clearWay(heroId, target);
+		hero = ourHero(heroId);
+		if(!hero)
+			return vanguard::MoveResult::HeroLost;
+		if(way == Way::Barred)
+			return stuck(heroId, target, "behind a hero that cannot step aside");
+		if(way == Way::Opened)
+		{
+			path = CGPath();
+			found = pathsOf(hero)->getPath(path, target);
+			seen.reset();
+		}
+	}
 	if(!found || path.nodes.size() < 2)
-		return stuck(heroId, target, found ? "the path has no step" : "no path");
+		return stuck(heroId, target, found ? std::string("the path has no step") : "no path from " + hero->visitablePos().toString());
 
 	for(size_t i = path.nodes.size() - 1; i > 0; --i)
 	{

@@ -5,6 +5,8 @@
 #include "lib/constants/EntityIdentifiers.h"
 #include "lib/int3.h"
 
+#include <set>
+
 VCMI_LIB_NAMESPACE_BEGIN
 class CCallback;
 class CGDwelling;
@@ -58,6 +60,13 @@ public:
 private:
 	struct Look;
 
+	enum class Way
+	{
+		Free,
+		Opened,
+		Barred
+	};
+
 	Look & look() const;
 	std::unique_ptr<Look> read() const;
 	vanguard::Town townOf(const CGTownInstance * town) const;
@@ -68,6 +77,10 @@ private:
 	bool monsterAt(const int3 & at) const;
 	bool atGate(const CGHeroInstance & walker, const CGTownInstance & town) const;
 	bool pass(vanguard::ObjectId from, vanguard::ObjectId to, vanguard::ObjectId town);
+	vanguard::MoveResult walk(vanguard::ObjectId hero, vanguard::Tile to, bool askFriends);
+	bool heldByFriend(const CGHeroInstance & walker, const int3 & target) const;
+	Way clearWay(vanguard::ObjectId walker, const int3 & target);
+	bool stepAside(vanguard::ObjectId hero, const std::vector<vanguard::Tile> & refuges, std::set<vanguard::Tile> & taken);
 	void settle();
 
 	CCallback & cb;
