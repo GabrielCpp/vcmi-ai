@@ -157,6 +157,19 @@ struct Ground
 		return at.x >= 0 && at.y >= 0 && at.z >= 0 && at.x < size.x && at.y < size.y && at.z < size.z;
 	}
 
+	int unseenWithin(Tile at, int sight) const
+	{
+		int count = 0;
+		for(int dy = -sight; dy <= sight; ++dy)
+			for(int dx = -sight; dx <= sight; ++dx)
+			{
+				const Tile near{at.x + dx, at.y + dy, at.z};
+				if(dx * dx + dy * dy <= sight * sight && holds(near) && seen[index(near)] == 0)
+					++count;
+			}
+		return count;
+	}
+
 	bool joins(size_t from, size_t to, int dx, int dy) const
 	{
 		return (sides[from] & sideBit(dx, dy)) != 0 && (sides[to] & sideBit(-dx, -dy)) != 0;

@@ -44,6 +44,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--planner", choices=["kingdom", "bred"], default="kingdom", help="the planner every Vanguard seat uses")
     parser.add_argument("--months", type=int, default=0, help="the simulated months a bred turn may play, by default the plugin's own")
     parser.add_argument("--turn-ms", type=int, default=0, help="the milliseconds a bred turn may plan for, by default the plugin's own")
+    parser.add_argument("--rounds", type=int, default=0, help="the most times a bred turn may look and plan again in one day, by default the plugin's own")
     parser.add_argument("--cpu-shares", type=int, default=0, help="the docker CPU weight of the game, by default docker's own 1024")
     parser.add_argument("--beyond", choices=["bare", "likeness", "truth"], default="bare", help="what a bred turn takes to lie past the fog: nothing, land like the land it has seen, or the true land")
     parser.add_argument("--worth", choices=["army", "lead", "prospect"], default="army", help="what a bred turn judges a plan by: the sum of the hero armies, the strongest hero, or the strongest hero plus what a fortnight of income buys")
@@ -109,6 +110,8 @@ def command(args: argparse.Namespace, run: Path, map_name: str) -> list[str]:
         docker += ["-e", f"VANGUARD_MONTHS={args.months}"]
     if args.turn_ms:
         docker += ["-e", f"VANGUARD_TURN_MS={args.turn_ms}"]
+    if args.rounds:
+        docker += ["-e", f"VANGUARD_ROUNDS={args.rounds}"]
     if args.planner == "bred":
         docker += ["-e", f"VANGUARD_BEYOND={args.beyond}"]
         docker += ["-e", f"VANGUARD_WORTH={args.worth}"]

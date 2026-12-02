@@ -146,8 +146,8 @@ Two makers produce it: the live game, and a file saved from a live game.
 | Niches | One variant of the breeder: keep the best plan of each kind and breed from all of them (r5) | Other variants |
 | Budget | How long one search may run: a count of months, and a clock when the game sets one (r6) | What is searched |
 | Brief | A plan in the game's own names, object ids and tiles, so it outlives one day's Atlas (r6) | Node numbers |
-| Campaigner | One variant of the planner in the game: breed from yesterday's Brief on today's Start, then give today's orders to the Herald (r6) | How an order is carried out |
-| Herald | Carrying today's orders out in the game, in order, with a report of each (r6) | Why an order was chosen |
+| Campaigner | One variant of the planner in the game: breed from yesterday's Brief on today's Start, then give today's orders to the Herald (r6). It looks and breeds again in the same day when a hero with movement left has seen new land (r23) | How an order is carried out |
+| Herald | Carrying today's orders out in the game, in order, with a report of each (r6). A hero that arrives where unseen land was in sight gets no further order in that round (r23) | Why an order was chosen |
 
 **Appraisal**
 
@@ -493,6 +493,13 @@ Revision log:
   - Who feels it. A seat stops buying a creature level once its town raises the horde building of that level. In `runs/truth-b` the home town held 114 creatures of its second level and 33 of its fifth on day 56, with 41,000 gold in the purse. Those 147 creatures cost 35,700 gold and are worth 57,700 of army, the gap between the seat and the middle stock seat.
   - Cause. The game names the dwelling a horde building draws over, in the same field an upgraded dwelling uses for the dwelling it takes over. The Works read every such link as a takeover, so the level had no dwelling left to sell from.
   - Decided. A dwelling is taken over only by a raised dwelling of the same creature level. Any other building that names it leaves it selling.
+- r23. Section 2, Campaigner and Herald. A turn looks again when a hero sees new land.
+  - Who feels it. A hero at the edge of the seen land walks one step into the fog a day, then spends the rest of the day walking home. In `runs/truth-b` the scout reached 143,158 on day 11, 147,159 on day 12 and 151,162 on day 13. Each day it then walked back toward its town at 130,168. It gained four to seven tiles a day out of fifteen.
+  - Cause. The Campaigner planned once a morning, on the land seen that morning. Past the edge that land holds nothing, so the next order of the day is the best thing already known, and that lies behind the hero. The Herald sent that order before anyone looked at what the walk had shown.
+  - Decided. A turn is up to `Drill::rounds` rounds, four by default. In every round but the last, a hero that arrives on a tile with unseen land in sight gets no further order. When such a hero has movement left, the Campaigner asks its scout for a new Start, breeds again from the carried Brief and carries out the rest of the day. A later round plans with one share in `rounds` of the months and of the time. The Outlook stays the first round's.
+  - Rejected. A rule that keeps an exploring hero walking outward. It is a hand rule, and it picks a direction without a look at what the fog held.
+  - Mapping. `Ground::unseenWithin` is new in `core/include/vanguard/sim/start.h`, and the Atlas counts a lookout's unseen tiles with it. `Campaigner::playRound` is new. The plugin reads `VANGUARD_ROUNDS` and the arena takes `--rounds` (R40 of the adventure note).
+  - Built. A turn whose hero sees new land with movement left walks to the pile the second look shows, and never walks home in between. The core runs 371 tests.
   - Rejected. Dropping the link in the game adapter. A saved morning from before the change would still lose the level, and the rule about what sells belongs to the Works.
   - Mapping. `Rulebook::dwellingOf` in `core/src/sim/rulebook.cpp`.
   - Built. A town with a dwelling and a horde building that names it sells the dwelling's creatures. On the day 50 morning of `runs/truth-b` the plan now buys the 33 fifth-level creatures. The core runs 368 tests.

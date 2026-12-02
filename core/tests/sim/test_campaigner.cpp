@@ -184,6 +184,80 @@ std::vector<Event> hires(const TurnReport & report)
 	return found;
 }
 
+class Sequel : public Breeder
+{
+public:
+	std::vector<Plan> plans;
+	mutable size_t next = 0;
+
+	Bred breed(const Season &, Plan, const Budget &, uint64_t) const override
+	{
+		Bred bred;
+		bred.plan = plans[std::min(next++, plans.size() - 1)];
+		return bred;
+	}
+};
+
+int addPile(Start & start, int x, int id)
+{
+	int pile = addPlace(start, x, 0);
+	start.places[pile].id = id;
+	start.places[pile].gift.once[Res::Gold] = 100;
+	return pile;
+}
+
+Start fogged()
+{
+	Start start = grass(21, 1);
+	for(int x = 11; x < 21; ++x)
+	{
+		start.ground.seen[start.ground.index({x, 0, 0})] = 0;
+		start.ground.step[start.ground.index({x, 0, 0})] = 0;
+	}
+	addPile(start, 0, 0);
+	addPile(start, 8, 1);
+	addHero(start, 5, 0);
+	return start;
+}
+
+Start cleared()
+{
+	Start start = grass(21, 1);
+	addPile(start, 0, 0);
+	addPile(start, 12, 2);
+	addHero(start, 8, 0);
+	start.heroes[0].points = 700;
+	return start;
+}
+
+std::shared_ptr<Sequel> outThenBack()
+{
+	auto sequel = std::make_shared<Sequel>();
+	Plan out;
+	out.targets = {{Target{1, false}, Target{0, false}}};
+	Plan on;
+	on.targets = {{Target{1, false}}};
+	sequel->plans = {out, on};
+	return sequel;
+}
+
+Campaigner twoLooks(std::shared_ptr<const Breeder> breeder, int rounds)
+{
+	auto looks = std::make_shared<int>(0);
+	Drill drill{200, 2, 3, 0, {}, 3, {}};
+	drill.rounds = rounds;
+	return Campaigner([looks] { return (*looks)++ == 0 ? fogged() : cleared(); }, std::move(breeder), std::make_shared<FixedOdds>(1.0), drill);
+}
+
+std::vector<std::string> walks(const Recorder & game)
+{
+	std::vector<std::string> found;
+	for(const std::string & line : game.said)
+		if(line.rfind("move", 0) == 0)
+			found.push_back(line);
+	return found;
+}
+
 Campaigner campaigner(Start start, std::shared_ptr<const Breeder> breeder)
 {
 	return Campaigner([start] { return start; }, std::move(breeder), std::make_shared<FixedOdds>(1.0), Drill{200, 2, 3, 0, {}, 3, {}});
@@ -538,6 +612,44 @@ TEST(Campaigning, APlanIsJudgedInTheLandsBeyond)
 	Campaigner([start] { return start; }, told, odds, drill, std::make_shared<Twins>()).takeTurn(game);
 
 	EXPECT_EQ(lands, (std::vector<size_t>{0, 2}));
+}
+
+TEST(Campaigning, ATurnLooksAgainAfterAHeroSeesNewLand)
+{
+	Recorder game(fogged());
+	game.band[0].movePoints = 700;
+	Campaigner planner = twoLooks(outThenBack(), 4);
+	TurnReport report = planner.takeTurn(game);
+
+	std::vector<std::string> walked = walks(game);
+	ASSERT_GE(walked.size(), 2u);
+	EXPECT_EQ(walked[0], "move 0 8 0");
+	EXPECT_EQ(walked[1], "move 0 12 0");
+	EXPECT_EQ(report.rounds, 2);
+}
+
+TEST(Campaigning, AHeroWithNoMovementLeftEndsTheTurn)
+{
+	Recorder game(fogged());
+	Campaigner planner = twoLooks(outThenBack(), 4);
+	TurnReport report = planner.takeTurn(game);
+
+	EXPECT_EQ(walks(game), (std::vector<std::string>{"move 0 8 0"}));
+	EXPECT_EQ(report.rounds, 1);
+}
+
+TEST(Campaigning, TheLastRoundOfATurnWalksThePlanThrough)
+{
+	Recorder game(fogged());
+	game.band[0].movePoints = 700;
+	Campaigner planner = twoLooks(outThenBack(), 1);
+	TurnReport report = planner.takeTurn(game);
+
+	std::vector<std::string> walked = walks(game);
+	ASSERT_GE(walked.size(), 2u);
+	EXPECT_EQ(walked[0], "move 0 8 0");
+	EXPECT_EQ(walked[1], "move 0 0 0");
+	EXPECT_EQ(report.rounds, 1);
 }
 
 TEST(Campaigning, ARealBreederFindsTheBuildAndTheGameGetsIt)

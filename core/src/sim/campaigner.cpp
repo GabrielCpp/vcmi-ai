@@ -83,11 +83,12 @@ Aim aimAt(const Atlas & atlas, Node node, ObjectId hero)
 class Herald
 {
 public:
-	Herald(const Atlas & atlas, Game & game, int lead)
+	Herald(const Atlas & atlas, Game & game, int lead, bool looksAgain)
 		: atlas(atlas)
 		, start(atlas.start())
 		, game(game)
 		, lead(lead)
+		, looksAgain(looksAgain)
 	{
 		for(const HeroSpec & hero : start.heroes)
 			heroes.push_back(hero.id);
@@ -103,11 +104,20 @@ public:
 		return report;
 	}
 
+	bool sawMore() const
+	{
+		for(const Hero & hero : game.heroes())
+			if(looked.count(hero.id) && hero.movePoints > 0)
+				return true;
+		return false;
+	}
+
 private:
 	const Atlas & atlas;
 	const Start & start;
 	Game & game;
 	int lead;
+	bool looksAgain;
 	bool stale = true;
 	TurnReport report;
 	struct Summons
@@ -120,6 +130,7 @@ private:
 	std::vector<Summons> summoned;
 	std::set<int> halted;
 	std::set<int> levied;
+	std::set<ObjectId> looked;
 
 	void give(const Sell & sell)
 	{
@@ -184,6 +195,11 @@ private:
 			halted.insert(leg.captain);
 		else if(step.aim.kind == AimKind::Gather)
 			step.garrisonTaken = arrive(step.aim);
+		if(step.result == MoveResult::Arrived && looksAgain && start.ground.unseenWithin(step.aim.tile, start.rules.sight) > 0)
+		{
+			halted.insert(leg.captain);
+			looked.insert(step.aim.hero);
+		}
 		report.events.push_back(step);
 	}
 
@@ -350,7 +366,20 @@ Campaigner::Campaigner(Scout scout, std::shared_ptr<const Breeder> breeder, std:
 
 TurnReport Campaigner::takeTurn(Game & game)
 {
-	const Budget budget = drill.time ? Budget(drill.months, *drill.time) : Budget(drill.months);
+	TurnReport report;
+	const int rounds = std::max(1, drill.rounds);
+	for(int round = 0; round < rounds; ++round)
+		if(!playRound(game, round, report))
+			break;
+	return report;
+}
+
+bool Campaigner::playRound(Game & game, int round, TurnReport & report)
+{
+	const int rounds = std::max(1, drill.rounds);
+	const int share = round == 0 ? 1 : rounds;
+	const int months = std::max(1, drill.months / share);
+	const Budget budget = drill.time ? Budget(months, *drill.time / share) : Budget(months);
 	Atlas atlas(scout());
 	Rulebook rulebook(atlas, *meeting);
 	const int day = atlas.start().day;
@@ -365,14 +394,19 @@ TurnReport Campaigner::takeTurn(Game & game)
 		season.lands.push_back(land.get());
 	for(int i = 0; i < drill.seeds; ++i)
 		season.seeds.push_back(static_cast<uint64_t>(day) * 1000 + i);
-	last = breeder->breed(season, settle(carried, atlas), budget, static_cast<uint64_t>(day));
+	last = breeder->breed(season, settle(carried, atlas), budget, static_cast<uint64_t>(day) + (static_cast<uint64_t>(round) << 32));
 	carried = lift(last.plan, atlas);
 
 	Position position = season.first;
 	if(!season.seeds.empty())
 		position.random = season.seeds.front();
-	view = Outlook{dayRow(position), dayRow(oneDay(rulebook, position, last.plan, lastDay))};
-	return Herald(atlas, game, last.plan.lead).carryOut(today(rulebook, std::move(position), last.plan, lastDay));
+	if(round == 0)
+		view = Outlook{dayRow(position), dayRow(oneDay(rulebook, position, last.plan, lastDay))};
+	Herald herald(atlas, game, last.plan.lead, round + 1 < rounds);
+	TurnReport done = herald.carryOut(today(rulebook, std::move(position), last.plan, lastDay));
+	report.events.insert(report.events.end(), done.events.begin(), done.events.end());
+	report.rounds += done.rounds;
+	return herald.sawMore();
 }
 
 const Bred & Campaigner::bred() const

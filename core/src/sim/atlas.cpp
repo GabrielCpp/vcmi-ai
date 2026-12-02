@@ -334,13 +334,7 @@ void Atlas::makeLookouts(Scratch & scratch)
 		NodeInfo info;
 		info.kind = NodeKind::Lookout;
 		info.tile = {scratch.x(index), scratch.y(index), scratch.z(index)};
-		for(int dy = -sight; dy <= sight; ++dy)
-			for(int dx = -sight; dx <= sight; ++dx)
-			{
-				Tile at{info.tile.x + dx, info.tile.y + dy, info.tile.z};
-				if(dx * dx + dy * dy <= sight * sight && ground.holds(at) && ground.seen[ground.index(at)] == 0)
-					++info.unseen;
-			}
+		info.unseen = ground.unseenWithin(info.tile, sight);
 		nodes_.push_back(info);
 		scratch.nodeAt[index] = static_cast<Node>(nodes_.size()) - 1;
 	}

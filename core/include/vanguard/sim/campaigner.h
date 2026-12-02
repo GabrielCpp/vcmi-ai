@@ -60,6 +60,7 @@ struct Drill
 	std::optional<std::chrono::milliseconds> time;
 	int lands = 3;
 	std::optional<int> judged;
+	int rounds = 4;
 };
 
 int horizon(const Drill & drill, int day);
@@ -93,6 +94,8 @@ private:
 	Brief carried;
 	Bred last;
 	Outlook view;
+
+	bool playRound(Game & game, int round, TurnReport & report);
 };
 
 }

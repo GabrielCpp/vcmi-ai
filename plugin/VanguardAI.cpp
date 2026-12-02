@@ -148,6 +148,8 @@ void VanguardAI::choosePlanner()
 		drill.months = std::max(1, std::atoi(months));
 	if(const char * time = std::getenv("VANGUARD_TURN_MS"))
 		drill.time = std::chrono::milliseconds(std::max(1, std::atoi(time)));
+	if(const char * rounds = std::getenv("VANGUARD_ROUNDS"))
+		drill.rounds = std::max(1, std::atoi(rounds));
 	if(const char * judged = std::getenv("VANGUARD_JUDGED_DAY"))
 		drill.judged = std::max(1, std::atoi(judged));
 	const char * chosen = std::getenv("VANGUARD_BEYOND");
@@ -168,10 +170,12 @@ void VanguardAI::choosePlanner()
 	if(!drill.judged)
 		reckoning = std::make_shared<vanguard::sim::EveryEvening>();
 	auto bred = std::make_unique<vanguard::sim::Campaigner>(
-		[this]()
+		[this, saved = 0]() mutable
 		{
 			vanguard::sim::Start start = survey(*cb, playerID, foes, false);
-			saveBelief(start, playerID);
+			if(start.day != saved)
+				saveBelief(start, playerID);
+			saved = start.day;
 			return start;
 		},
 		std::make_shared<vanguard::sim::Niches>(), std::make_shared<vanguard::sim::RatioOdds>(), drill, beyond, worth, reckoning);

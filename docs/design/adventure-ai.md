@@ -560,6 +560,12 @@ Revision log:
   second town. The Survey now asks the game about each unbuilt building and leaves
   out one the town can never raise. It marks the Capitol as a building one player
   holds once (r21 of the simulator note).
+- R40. Section 5, the Survey and the plugin's turn. The bred planner now asks for a
+  Survey more than once a turn, each time a hero with movement left has seen new land
+  (r23 of the simulator note). The plugin saves one belief file a day, from the first
+  Survey of the turn, so a saved morning stays the morning. `VANGUARD_ROUNDS` sets the
+  most rounds a turn may take, and the arena passes it as `--rounds`. One round is the
+  turn as it was before.
 
 Lookups resolved:
 
