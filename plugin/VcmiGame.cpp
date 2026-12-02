@@ -632,7 +632,8 @@ bool VcmiGame::atGate(const CGHeroInstance & walker, const CGTownInstance & town
 	const int3 stand = walker.visitablePos();
 	if(walker.isGarrisoned() || stand.z != gate.z || stand.dist2dSQ(gate) > 2)
 		return false;
-	const CGPathNode * node = pathsOf(&walker)->getPathInfo(gate);
+	const std::shared_ptr<CPathsInfo> paths = pathsOf(&walker);
+	const CGPathNode * node = paths->getPathInfo(gate);
 	return node && node->reachable() && node->turns == 0;
 }
 
