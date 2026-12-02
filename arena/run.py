@@ -43,6 +43,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--starts", action="store_true", help="make Vanguard write a full start file per seat to <run>/starts")
     parser.add_argument("--planner", choices=["kingdom", "bred"], default="kingdom", help="the planner every Vanguard seat uses")
     parser.add_argument("--months", type=int, default=0, help="the simulated months a bred turn may play, by default the plugin's own")
+    parser.add_argument("--turn-ms", type=int, default=0, help="the milliseconds a bred turn may plan for, by default the plugin's own")
+    parser.add_argument("--cpu-shares", type=int, default=0, help="the docker CPU weight of the game, by default docker's own 1024")
     parser.add_argument("--beyond", choices=["bare", "likeness", "truth"], default="bare", help="what a bred turn takes to lie past the fog: nothing, land like the land it has seen, or the true land")
     parser.add_argument("--worth", choices=["army", "lead", "prospect"], default="army", help="what a bred turn judges a plan by: the sum of the hero armies, the strongest hero, or the strongest hero plus what a fortnight of income buys")
     parser.add_argument("--rolling", action="store_true", help="let a bred turn look two weeks past today and not end on the last day")
@@ -88,6 +90,7 @@ def command(args: argparse.Namespace, run: Path, map_name: str) -> list[str]:
     docker = [
         "docker", "run", "--rm",
         "--name", f"vcmi-arena-{run.name}",
+        *(["--cpu-shares", str(args.cpu_shares)] if args.cpu_shares else []),
         "-u", f"{os.getuid()}:{os.getgid()}",
         "-e", "HOME=/tmp",
         "-e", "XDG_DATA_HOME=/arena/data",
@@ -104,6 +107,8 @@ def command(args: argparse.Namespace, run: Path, map_name: str) -> list[str]:
     docker += ["-e", f"VANGUARD_PLANNER={args.planner}"]
     if args.months:
         docker += ["-e", f"VANGUARD_MONTHS={args.months}"]
+    if args.turn_ms:
+        docker += ["-e", f"VANGUARD_TURN_MS={args.turn_ms}"]
     if args.planner == "bred":
         docker += ["-e", f"VANGUARD_BEYOND={args.beyond}"]
         docker += ["-e", f"VANGUARD_WORTH={args.worth}"]

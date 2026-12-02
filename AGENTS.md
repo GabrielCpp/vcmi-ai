@@ -39,7 +39,9 @@ python3 arena/series.py --map <map.vmap> --ai Vanguard Nullkiller2 --out runs/<n
 ```
 
 `--planner bred` makes every Vanguard seat follow a bred month in place of the Kingdom.
-`--months` caps the simulated months a bred turn plays.
+`--months` caps the simulated months a bred turn plays. `--turn-ms` sets the time a bred
+turn may plan for, 6000 ms by default. `--cpu-shares` sets the docker CPU weight of the
+game, so a match can run beside other work without taking its cores.
 `run.py --starts` saves the start and each day's view of a bred seat under the run's `starts/` folder.
 Each bred turn writes two lines to `client.out`. `holds` is the seat's morning and `expects` is the evening its plan counts on. Read them beside `stats.csv` to find the gold, troops or fights that did not arrive.
 `build-core-release/vanguard_sim roll <start>` replays a saved start in the simulator and plans again every `--every` days, as a bred seat does in a match.

@@ -146,6 +146,8 @@ void VanguardAI::choosePlanner()
 	drill.time = BredTime;
 	if(const char * months = std::getenv("VANGUARD_MONTHS"))
 		drill.months = std::max(1, std::atoi(months));
+	if(const char * time = std::getenv("VANGUARD_TURN_MS"))
+		drill.time = std::chrono::milliseconds(std::max(1, std::atoi(time)));
 	if(const char * judged = std::getenv("VANGUARD_JUDGED_DAY"))
 		drill.judged = std::max(1, std::atoi(judged));
 	const char * chosen = std::getenv("VANGUARD_BEYOND");
@@ -175,7 +177,7 @@ void VanguardAI::choosePlanner()
 		std::make_shared<vanguard::sim::Niches>(), std::make_shared<vanguard::sim::RatioOdds>(), drill, beyond, worth, reckoning);
 	campaigner = bred.get();
 	planner = std::move(bred);
-	logAi->info("Vanguard %s: bred planner, %d months or %d ms a turn, %s beyond the fog, judged on day %d by %s worth%s", playerID.toString(), drill.months, static_cast<int>(BredTime.count()), past, drill.judged.value_or(0), scored, drill.judged ? "" : " of every evening");
+	logAi->info("Vanguard %s: bred planner, %d months or %d ms a turn, %s beyond the fog, judged on day %d by %s worth%s", playerID.toString(), drill.months, static_cast<int>(drill.time->count()), past, drill.judged.value_or(0), scored, drill.judged ? "" : " of every evening");
 }
 
 void VanguardAI::yourTurn(QueryID queryID)
