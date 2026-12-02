@@ -112,7 +112,7 @@ Two makers produce it: the live game, and a file saved from a live game.
 |---|---|---|
 | March | Moving a captain along a way, day by day, into the guards on it | What the destination gives |
 | Visit | Applying a place's gift under its renewal | How the captain got there |
-| Works | Building and recruiting in a seat. A purchase enters the garrison by the Regroup rule, and one the garrison would refuse is not bought (revised, r16). A building the Start marks lone stands in one seat only (r21) | The map |
+| Works | Building and recruiting in a seat. A purchase enters the garrison by the Regroup rule, and one the garrison would refuse is not bought (revised, r16). A building the Start marks lone stands in one seat only (r21). A dwelling sells until a raised dwelling of its level takes it over (r22) | The map |
 | Market | Turning the resources no unbuilt building and no waiting troop costs into gold, at the rate the Start gives (r19) | Who set the rate |
 | Dawn | What a new day and a new week bring | Orders |
 | Growth | Experience into levels, levels into skill | Where the experience came from |
@@ -489,6 +489,13 @@ Revision log:
   - Rejected. A list of building numbers in the core. Which building is lone is a fact of the game, so the adapter names it.
   - Mapping. `BuildingSpec::lone` is new in `core/include/vanguard/sim/start.h`, and `Rulebook::canBuild` reads it. The plugin's Survey asks the game for each unbuilt building (`plugin/Survey.cpp`).
   - Built. A plan that names a lone building another seat holds passes over it and builds its next choice. The core runs 367 tests.
+- r22. Section 2, Works. A horde building leaves its dwelling selling.
+  - Who feels it. A seat stops buying a creature level once its town raises the horde building of that level. In `runs/truth-b` the home town held 114 creatures of its second level and 33 of its fifth on day 56, with 41,000 gold in the purse. Those 147 creatures cost 35,700 gold and are worth 57,700 of army, the gap between the seat and the middle stock seat.
+  - Cause. The game names the dwelling a horde building draws over, in the same field an upgraded dwelling uses for the dwelling it takes over. The Works read every such link as a takeover, so the level had no dwelling left to sell from.
+  - Decided. A dwelling is taken over only by a raised dwelling of the same creature level. Any other building that names it leaves it selling.
+  - Rejected. Dropping the link in the game adapter. A saved morning from before the change would still lose the level, and the rule about what sells belongs to the Works.
+  - Mapping. `Rulebook::dwellingOf` in `core/src/sim/rulebook.cpp`.
+  - Built. A town with a dwelling and a horde building that names it sells the dwelling's creatures. On the day 50 morning of `runs/truth-b` the plan now buys the 33 fifth-level creatures. The core runs 368 tests.
 
 **Lookups resolved.**
 

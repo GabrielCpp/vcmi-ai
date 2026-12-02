@@ -559,6 +559,23 @@ TEST(Rulebook, AnUpgradedDwellingSuppliesTheTroop)
 	EXPECT_EQ(gold(world.position), 5000 - 300);
 }
 
+TEST(Rulebook, AHordeBuildingLeavesItsDwellingSelling)
+{
+	Start start = townStart();
+	BuildingSpec lair = dwelling(1, 0, 10, 0, 40, 100);
+	lair.built = true;
+	BuildingSpec horde = building(2, 0);
+	horde.built = true;
+	horde.replaces = 1;
+	horde.hordeLevel = 0;
+	horde.hordeGrowth = 2;
+	start.towns[0].buildings = {lair, horde};
+	start.towns[0].waiting = {2};
+	World world(start);
+	EXPECT_EQ(world.rules.recruit(world.position, 0, 0), 80);
+	EXPECT_EQ(world.position.seats[0].waiting[0], 0);
+}
+
 TEST(Rulebook, TheWeekBringsGrowthWithFortAndHorde)
 {
 	Start start = townStart();

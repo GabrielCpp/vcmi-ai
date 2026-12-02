@@ -460,7 +460,7 @@ int Rulebook::dwellingOf(const Position & position, int seat, int level) const
 			continue;
 		bool replaced = false;
 		for(size_t j = 0; j < town.buildings.size(); ++j)
-			replaced = replaced || (state.built[j] && town.buildings[j].replaces == spec.id && j != i);
+			replaced = replaced || (state.built[j] && town.buildings[j].level == level && town.buildings[j].replaces == spec.id && j != i);
 		if(!replaced)
 			chosen = static_cast<int>(i);
 	}
