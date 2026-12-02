@@ -341,6 +341,19 @@ TEST(Rulebook, AGiftBuysUnitsBestStrengthPerGoldFirst)
 	EXPECT_EQ(world.position.stock[1], 0);
 }
 
+TEST(Rulebook, AGiftOfMightRaisesTheHeroAndAddsNoGold)
+{
+	Start start = arena();
+	int artifact = addPlace(start, 2, 0);
+	start.places[artifact].gift.might = 1.05;
+	World world(start);
+	const int64_t before = gold(world.position);
+	world.travel(0, world.place(artifact));
+	EXPECT_DOUBLE_EQ(world.position.captains[0].might, 1.05);
+	EXPECT_EQ(gold(world.position), before);
+	EXPECT_EQ(world.position.tally.foundGold, 0);
+}
+
 TEST(Rulebook, ALevelGainedRaisesMight)
 {
 	Start start = arena();

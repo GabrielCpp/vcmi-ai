@@ -235,6 +235,15 @@ sim::Gift boostGift(const CGObjectInstance & object)
 	return gift;
 }
 
+double artifactMight(const CArtifact & artifact)
+{
+	int points = 0;
+	for(const auto & bonus : artifact.getExportedBonusList())
+		if(bonus->type == BonusType::PRIMARY_SKILL && (bonus->subtype == PrimarySkill::ATTACK || bonus->subtype == PrimarySkill::DEFENSE))
+			points += bonus->val;
+	return std::pow(PointMight, std::max(points, 1));
+}
+
 void readChest(const CRewardableObject & chest, sim::Gift & gift)
 {
 	bool gold = false;
@@ -268,7 +277,7 @@ void readBank(const CRewardableObject & bank, sim::Gift & gift)
 			continue;
 		gift.once = resourcesOf(info.reward.resources);
 		for(const ArtifactID & artifact : info.reward.grantedArtifacts)
-			gift.once[vanguard::Res::Gold] += artifact.toArtifact()->getPrice();
+			gift.might *= artifactMight(*artifact.toArtifact());
 		gift.experience = info.reward.heroExperience;
 		for(const auto & creature : info.reward.creatures)
 			if(creature.getCreature())
@@ -369,7 +378,8 @@ struct Reader
 				break;
 			case vanguard::PrizeKind::Artifact:
 				out.kind = "artifact";
-				out.gift.once = prize->once;
+				if(const auto * item = dynamic_cast<const CGArtifact *>(&object); item && item->getArtifactType().hasValue())
+					out.gift.might = artifactMight(*item->getArtifactType().toArtifact());
 				break;
 			case vanguard::PrizeKind::Boost:
 				out.kind = "boost";

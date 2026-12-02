@@ -541,6 +541,12 @@ Revision log:
   sells for into the Start, from the offer of the seat's own market
   (`VcmiGame::salePrices`). The month simulator sells the spare each morning (r19 of the
   simulator note), and the Herald hands each sell order to the game.
+- R37. Section 5, the Survey. The Survey wrote an artifact into the Start as gold, at its
+  shop price. A hero that picked one up gained no gold in the game, so the bred plan
+  counted on troops it could never buy. The Survey now writes an artifact as might: one
+  step of 2.5% per point of attack or defense it gives, and one step for an artifact that
+  gives neither. The same holds for the artifacts a creature bank pays. The Kingdom
+  planner still prices an artifact at its shop price (`VcmiGame.cpp`, `prizeOf`).
 
 Lookups resolved:
 
