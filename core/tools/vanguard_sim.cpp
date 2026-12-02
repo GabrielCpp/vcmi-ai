@@ -7,6 +7,7 @@
 #include "vanguard/sim/worth.h"
 
 #include "args.h"
+#include "guards.h"
 #include "replay.h"
 
 #include <functional>
@@ -524,14 +525,14 @@ std::unique_ptr<Reckoning> reckoningNamed(const std::string & name)
 	throw std::runtime_error("unknown reckoning " + name);
 }
 
-std::unique_ptr<Worth> worthNamed(const std::string & name)
+std::unique_ptr<Worth> worthNamed(const std::string & name, int days = Drill{}.ahead)
 {
 	if(name == "army")
 		return std::make_unique<ArmyWorth>();
 	if(name == "lead")
 		return std::make_unique<LeadWorth>();
 	if(name == "prospect")
-		return std::make_unique<ProspectWorth>(Drill{}.ahead);
+		return std::make_unique<ProspectWorth>(days);
 	throw std::runtime_error("unknown worth " + name);
 }
 
@@ -810,6 +811,16 @@ void orders(const Rulebook & rules, const Season & season, const Plan & plan)
 		spot(atlas, evening.captains[i].aim);
 		std::printf(" host %lld\n", static_cast<long long>(evening.captains[i].army.total()));
 	}
+	std::printf("  ahead:");
+	std::vector<uint8_t> marks = position.marks;
+	const Position end = vanguard::sim::play(rules, position, plan, season.lastDay, [&](const Position & at)
+	{
+		for(size_t i = 0; i < at.marks.size() && i < start.places.size(); ++i)
+			if((at.marks[i] & Fallen) && !(marks[i] & Fallen))
+				std::printf(" d%d:%s@%d,%d", at.day, start.places[i].kind.c_str(), start.places[i].tile.x, start.places[i].tile.y);
+		marks = at.marks;
+	});
+	std::printf(" | day %d won %d lost %d lead %.0f\n", end.day, end.won, end.lost, LeadWorth().of(end));
 }
 
 int mornings(const Args & args)
@@ -817,12 +828,13 @@ int mornings(const Args & args)
 	int months = static_cast<int>(args.number("months", 12000));
 	int seeds = static_cast<int>(args.number("seeds", 8));
 	Drill drill;
+	drill.ahead = static_cast<int>(args.number("ahead", drill.ahead));
 	if(!args.has("rolling"))
 		drill.judged = static_cast<int>(args.number("judged", 28));
-	const std::unique_ptr<Worth> worth = worthNamed(args.text("worth", "army"));
+	const std::unique_ptr<Worth> worth = worthNamed(args.text("worth", "army"), drill.ahead);
 	const std::unique_ptr<Reckoning> reckoning = reckoningNamed(args.text("reckon", "last"));
 	const std::unique_ptr<Breeder> breeder = breederNamed(args.text("breeder", "niches"));
-	RatioOdds odds;
+	RatioOdds odds(args.real("sharpness", MeasuredSharpness), args.real("toll", MeasuredToll));
 	Brief carried;
 	for(const std::string & file : args.words)
 	{
@@ -831,6 +843,9 @@ int mornings(const Args & args)
 		Rulebook rules(atlas, odds);
 		int day = start.day;
 		Season season{rules, *worth, *reckoning, first(atlas, 0), horizon(drill, day), seedsFrom(static_cast<uint64_t>(day) * 1000, seeds), {}};
+		const std::vector<std::unique_ptr<Land>> lands = landsOf(args, atlas, odds);
+		for(const std::unique_ptr<Land> & land : lands)
+			season.lands.push_back(land.get());
 		Plan before = settle(args.has("fresh") ? Brief{} : carried, atlas);
 		Bred bred = breeder->breed(season, before, months, static_cast<uint64_t>(day));
 		int was = carried.lead;
@@ -874,6 +889,8 @@ int main(int argc, char ** argv)
 			return roll(args);
 		if(command == "mornings")
 			return mornings(args);
+		if(command == "guards")
+			return guardsCommand(args);
 	}
 	catch(const std::exception & error)
 	{
