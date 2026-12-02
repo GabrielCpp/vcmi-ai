@@ -125,6 +125,7 @@ referee keeps score. Two different code bases could fit that.
 | Order | One command to the game with the result it expects | The errand it serves |
 | Answer | The reply to one question the game asks | Other questions |
 | Turn | The loop from "your turn" to "end turn", on a thread of its own, with its time budget (revised, R2) | What is decided inside |
+| Passage | Which of our heroes step aside, and to which tile, so that a hero the game gives no path can walk (added, R33) | Why the hero walks |
 
 **Foresight** (added, R19)
 
@@ -167,6 +168,7 @@ R19).
 | A hostile army that beat our attack is read from then on as worth at least what we brought (added, R22). | Bestiary |
 | A troop move never leaves the receiver a stack weaker than one the giver still holds, unless the two are the same kind (added, R31). | Regroup |
 | A hero never gives away its last creature (added, R31). | Regroup |
+| A hero asked to make way is sent to a tile off the walker's route that no other asked hero was sent to (added, R33). | Passage |
 | The same game state and seed give the same decisions. | Ranking |
 | A sketch never sends a command to the real game (added, R19). | Sketch |
 | A projection plays by the live kingdom's way of deciding and its prices, so no offer has a rule of its own (added, R19). | Projection |
@@ -503,6 +505,22 @@ Revision log:
   passes a strength there. The plugin's Survey names the kind of every stack it
   feeds. In one match on map 1 the town dismisses no stack, where it dismissed
   seven, and the heroes end day 28 with the 85.1k the morning's plan expected.
+- R33. Section 2 Passage, section 3, and the mapping. The game counts a hero of ours as
+  an obstacle. A hero parked in a one-tile passage left every hero behind it with no
+  path. A walk whose last step met a friend parked beside it and locked it in. Passage
+  takes the route that crosses the fewest of our heroes, and gives each hero on it the
+  nearest free tiles off that route. The target is entered only from a tile the game
+  allows. The plugin asks when the game gives no path, or when a hero of ours stands
+  on the target. It never asks a hero in a town, in a garrison or in a boat, nor one
+  that stands on a place other than the target. A tile a monster guards counts as free
+  ground only when that monster is the target, and no hero steps aside onto one. The
+  game rates a tile that holds two visitable things as free ground
+  (`evaluateAccessibility`), so the plugin closes the tile of every hero of ours
+  itself. In three matches of the tan seat, one after each step of the rule,
+  the game refuses 1, 4 and 4 walks where it refused 28, and the heroes end day 28
+  with 49.3k, 71.0k and 53.8k where they ended with 3.1k. The walks still refused
+  wait behind a hero that ended its day in the mouth of the town gate with no
+  movement left. A captain whose walk is refused still halts for the day.
 
 Lookups resolved:
 
@@ -541,6 +559,7 @@ Concepts:
 | Muster, Yield, Purse | New | |
 | Bestiary | New | `core/bestiary`. The plugin fills it once from the game's creature list and keeps it for the match (`plugin/Foes`). The kingdom is rebuilt every turn, so what a lost attack taught lives beside it, not in it |
 | Regroup | New | `core/regroup`. The plugin reads both armies, asks for the shifts and sends each as a split, a swap or a merge (`plugin/Troops`). It runs for a garrison taken, a garrison left and a meeting at a gate. A purchase with no free slot asks the same rule which stack to dismiss |
+| Passage | New | `core/passage`. The plugin builds the floor from the walker's own paths, closes the tile of every hero of ours, names the tiles the target is entered from, and walks each asked hero to the first refuge it reaches this turn (`plugin/VcmiGame`). |
 | Aim, Ranking, Posting, Outlay | New | |
 | Errand, Order, Answer, Turn | New | The stock AI's query pattern is the domain fact behind R2 |
 | Match | Reshape | VCMI's test-map start plus the patch |
