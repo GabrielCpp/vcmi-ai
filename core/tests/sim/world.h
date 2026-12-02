@@ -28,11 +28,19 @@ inline Start grass(int width, int height, int levels = 1)
 	start.ground.step.assign(count, 100);
 	start.ground.road.assign(count, 0);
 	start.ground.seen.assign(count, 1);
+	start.ground.sides.assign(count, EverySide);
 	start.rules.sight = 5;
 	start.rules.levels = {0, 1000, 2000, 3200};
 	start.rules.hireDaily = 1500;
 	start.rules.heroCap = 4;
 	return start;
+}
+
+inline void closeAbove(Start & start, int x, int y)
+{
+	uint8_t & sides = start.ground.sides[start.ground.index({x, y, 0})];
+	for(int dx = -1; dx <= 1; ++dx)
+		sides &= static_cast<uint8_t>(~sideBit(dx, -1));
 }
 
 inline int addPlace(Start & start, int x, int y, int z = 0)

@@ -73,6 +73,7 @@ public:
 		ground.step.assign(count, 100);
 		ground.road.assign(count, 0);
 		ground.seen.assign(count, 0);
+		ground.sides.assign(count, EverySide);
 		for(int z = 0; z < levels; ++z)
 		{
 			blobs(ground, z);
@@ -653,6 +654,51 @@ int breed(const Args & args)
 	return 0;
 }
 
+int wayCommand(const Args & args)
+{
+	if(args.words.empty())
+		return 2;
+	Start start = load(args.words[0]);
+	const int heroId = static_cast<int>(args.number("hero", 0));
+	const int placeId = static_cast<int>(args.number("to", 0));
+	Atlas atlas(start);
+	Node at = NoNode;
+	int daily = 0;
+	for(size_t i = 0; i < start.heroes.size(); ++i)
+		if(start.heroes[i].id == heroId)
+		{
+			at = atlas.campNode(static_cast<int>(i));
+			daily = start.heroes[i].daily;
+		}
+	Node goal = NoNode;
+	for(size_t i = 0; i < start.places.size(); ++i)
+		if(start.places[i].id == placeId)
+			goal = atlas.placeNode(static_cast<int>(i));
+	if(at == NoNode || goal == NoNode)
+	{
+		std::printf("hero or place not found\n");
+		return 1;
+	}
+	std::printf("hero %d walks %d a day\n", heroId, daily);
+	int total = 0;
+	while(at != goal)
+	{
+		const Node hop = atlas.next(at, goal);
+		const Way * way = hop == NoNode ? nullptr : atlas.way(at, hop);
+		if(!way)
+		{
+			std::printf("no way on\n");
+			return 1;
+		}
+		const NodeInfo & info = atlas.node(hop);
+		const PlaceSpec * place = atlas.place(hop);
+		total += way->cost;
+		std::printf("to %s %d at %d,%d,%d cost %d stops %d total %d\n", place ? place->kind.c_str() : "node", place ? place->id : hop, info.tile.x, info.tile.y, info.tile.z, way->cost, way->stopCount, total);
+		at = hop;
+	}
+	return 0;
+}
+
 int roll(const Args & args)
 {
 	Setup setup(args);
@@ -660,6 +706,7 @@ int roll(const Args & args)
 	int months = static_cast<int>(args.number("months", 3000));
 	int seeds = static_cast<int>(args.number("seeds", 8));
 	int every = std::max(1, static_cast<int>(args.number("every", 1)));
+	int ahead = static_cast<int>(args.number("ahead", 0));
 	Atlas atlas(setup.start);
 	RatioOdds odds;
 	Rulebook rules(atlas, odds);
@@ -673,16 +720,17 @@ int roll(const Args & args)
 	while(true)
 	{
 		int day = position.day;
+		const int horizon = ahead > 0 ? day + ahead : setup.lastDay;
 		if((day - setup.start.day) % every == 0)
 		{
-			Season season{rules, worth, position, setup.lastDay, seedsFrom(static_cast<uint64_t>(day) * 1000, seeds), {}};
+			Season season{rules, worth, position, horizon, seedsFrom(static_cast<uint64_t>(day) * 1000, seeds), {}};
 			Bred bred = breeder->breed(season, plan, months, seed + static_cast<uint64_t>(day));
 			plan = bred.plan;
 			forecasts.push_back(bred.worth);
 		}
 		else
 			forecasts.push_back(forecasts.back());
-		position = oneDay(rules, std::move(position), plan, setup.lastDay);
+		position = oneDay(rules, std::move(position), plan, horizon);
 		log.push_back(dayRow(position));
 		if(position.day >= setup.lastDay)
 			break;
@@ -716,12 +764,48 @@ void leads(const Season & season, Plan plan, const Start & start)
 	std::printf("\n");
 }
 
+void spot(const Atlas & atlas, Node node)
+{
+	if(node == NoNode)
+	{
+		std::printf(" nowhere");
+		return;
+	}
+	const NodeInfo & info = atlas.node(node);
+	const PlaceSpec * place = atlas.place(node);
+	const char * kind = place ? place->kind.c_str() : info.kind == NodeKind::Seat ? "seat" : info.kind == NodeKind::Lookout ? "lookout" : "camp";
+	std::printf(" %s@%d,%d", kind, info.tile.x, info.tile.y);
+}
+
+void orders(const Rulebook & rules, const Season & season, const Plan & plan)
+{
+	const Atlas & atlas = rules.atlas();
+	const Start & start = atlas.start();
+	Position position = season.first;
+	position.random = season.seeds.front();
+	const std::vector<Order> given = today(rules, position, plan, season.lastDay);
+	const Position evening = oneDay(rules, position, plan, season.lastDay);
+	for(size_t i = 0; i < start.heroes.size(); ++i)
+	{
+		std::printf("  hero %d at %d,%d legs:", start.heroes[i].id, start.heroes[i].tile.x, start.heroes[i].tile.y);
+		for(const Order & order : given)
+			if(const Leg * leg = std::get_if<Leg>(&order); leg && leg->captain == static_cast<int>(i))
+				spot(atlas, leg->to);
+		std::printf(" | evening at");
+		spot(atlas, evening.captains[i].at);
+		std::printf(" aim");
+		spot(atlas, evening.captains[i].aim);
+		std::printf(" host %lld\n", static_cast<long long>(evening.captains[i].army.total()));
+	}
+}
+
 int mornings(const Args & args)
 {
 	int months = static_cast<int>(args.number("months", 12000));
 	int seeds = static_cast<int>(args.number("seeds", 8));
 	Drill drill;
-	drill.judged = static_cast<int>(args.number("judged", 28));
+	if(!args.has("rolling"))
+		drill.judged = static_cast<int>(args.number("judged", 28));
 	const std::unique_ptr<Worth> worth = worthNamed(args.text("worth", "army"));
 	const std::unique_ptr<Breeder> breeder = breederNamed(args.text("breeder", "niches"));
 	RatioOdds odds;
@@ -741,6 +825,8 @@ int mornings(const Args & args)
 		tally(start, carried.lead);
 		if(args.has("leads"))
 			leads(season, bred.plan, start);
+		if(args.has("orders"))
+			orders(rules, season, bred.plan);
 	}
 	return 0;
 }
@@ -751,7 +837,7 @@ int main(int argc, char ** argv)
 {
 	if(argc < 2)
 	{
-		std::fprintf(stderr, "usage: vanguard_sim sample|describe|play|replay|breed|roll|mornings ...\n");
+		std::fprintf(stderr, "usage: vanguard_sim sample|describe|play|replay|breed|roll|mornings|way ...\n");
 		return 2;
 	}
 	std::string command = argv[1];
@@ -768,6 +854,8 @@ int main(int argc, char ** argv)
 			return replayCommand(args);
 		if(command == "breed")
 			return breed(args);
+		if(command == "way")
+			return wayCommand(args);
 		if(command == "roll")
 			return roll(args);
 		if(command == "mornings")

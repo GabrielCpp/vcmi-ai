@@ -521,6 +521,11 @@ Revision log:
   with 49.3k, 71.0k and 53.8k where they ended with 3.1k. The walks still refused
   wait behind a hero that ended its day in the mouth of the town gate with no
   movement left. A captain whose walk is refused still halts for the day.
+- R34. Section 5, the Survey. The month simulator's Start names the sides each tile is
+  entered from (r17 of the simulator note). The Survey fills them for every visitable
+  tile from the game's own rule, `checkForVisitableDir`, one question per neighbour. A
+  mine, a dwelling and most places close their three upper sides. The plan now prices a
+  place by the way the game allows.
 
 Lookups resolved:
 

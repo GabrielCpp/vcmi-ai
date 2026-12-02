@@ -91,7 +91,7 @@ Two makers produce it: the live game, and a file saved from a live game.
 | Place | One spot a hero can go to, and the fixed facts of what stands there | Whether it is spent |
 | Gift | What a visit gives, stated as data: resources, income, army, experience, a skill point | The place kinds that carry it |
 | Renewal | When a place can give again: never, once per hero, each week, or while owned | The gift |
-| Way | The cost between two places and the guards whose ground it crosses | The traveller's pace |
+| Way | The cost between two places and the guards whose ground it crosses. It takes no step the game forbids (r17) | The traveller's pace |
 | Lookout | A place with nothing on it, from which unseen land comes into sight | Gifts |
 | Sightline | Which places come into sight from a place | The Position |
 
@@ -438,6 +438,16 @@ Revision log:
   - Read. The army lead of one match does not hold. The refused walk is no longer a small cost: on the judged day it costs the whole army.
   - Revised, 5b. The old-morning row holds for every general. It no longer holds for the month with no general, which I13 now states.
   - Open. A walk the game refuses where the saved land has a path, 21 times in this match. A hire on the judged day, which no worth charges. A hired hero boxed in at the gate. Seven guards beaten against 12 to 20 for the stock seats, with a best hero of level 3.
+- r17. Section 2, Way. The Start names the sides a tile is entered from.
+  - Who feels it. A captain sent to a place the game enters only from below walks to the tile above it and stands there. On map 1 the plan believed a mine lay 1,093 points away, entered from above. The game's way to it runs 2,289 points, from the south and through a monster. The captain was sent, refused and sent again.
+  - Done. A Way never takes a step the game forbids, so a place costs in the plan what it costs in the game.
+  - Forces. The game sets the entry sides per object, and a mod may change them. The simulator never interprets an object, so the sides arrive as a fact of the tile.
+  - Decided. The Ground holds one byte per tile, one bit per neighbour. A step joins two tiles only when the tile left and the tile entered both allow it. Open ground allows all eight. The Start writes one `side` line for each tile that closes a side. The file is version 3. A file of version 1 or 2 loads with every side open.
+  - Rejected. A fixed rule in the Atlas that no place is entered from above. The game holds exceptions per object, and the copy would drift.
+  - Mapping. `Ground::sides` and `Ground::joins` are new in `core/include/vanguard/sim/start.h`. The search in `core/src/sim/atlas.cpp` asks `joins` for every step. The plugin's Survey fills the sides from the game's own rule (R34 of the adventure note).
+  - Built. The core runs 346 tests. The tool gains `way`, which prints the believed hops from a hero to a place, `roll --ahead`, and `mornings --rolling --orders`, which prints each hero's legs and aim for the day.
+  - Measured, one match. `runs/sides-a` against `runs/long-roll-a`, both on map 1 over 56 days with the planner not told the judged day. The seat fights 13 battles where it fought 6. Its general is level 4 on day 37, where it stayed level 1 until day 50. The seat's whole army is 43.0k, 105.6k and 178.7k on days 28, 42 and 56, where it was 54.7k, 112.4k and 194.7k. That is inside the noise of one match. The seat is still last of six, with 10 guards beaten against 33 to 44.
+  - Open. The seat's army stays in the town. On day 56 the garrison holds 106k of the 179k, and no hero fetched it after day 37. Forty orders still end stuck.
 
 **Lookups resolved.**
 

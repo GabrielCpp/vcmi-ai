@@ -55,6 +55,41 @@ TEST(Atlas, ABlockedWallForcesTheDetourCost)
 	EXPECT_EQ(costOf(atlas, atlas.campNode(0), atlas.placeNode(a)), 2 * (2 * 141 + 2 * 100));
 }
 
+TEST(Atlas, APlaceClosedFromAboveIsEnteredFromItsSide)
+{
+	Start start = grass(5, 5);
+	addHero(start, 2, 0);
+	int a = addPlace(start, 2, 2);
+	closeAbove(start, 2, 2);
+	Atlas atlas(start, quiet());
+	EXPECT_EQ(costOf(atlas, atlas.campNode(0), atlas.placeNode(a)), 141 + 100 + 100);
+}
+
+TEST(Atlas, AHeroOnAPlaceClosedFromAboveLeavesByItsSide)
+{
+	Start start = grass(5, 5);
+	addPlace(start, 2, 2);
+	closeAbove(start, 2, 2);
+	addHero(start, 2, 2);
+	int b = addPlace(start, 2, 0);
+	Atlas atlas(start, quiet());
+	EXPECT_EQ(costOf(atlas, atlas.campNode(0), atlas.placeNode(b)), 100 + 100 + 141);
+}
+
+TEST(Atlas, APlaceWalledBelowAndClosedFromAboveHasNoWay)
+{
+	Start start = grass(5, 3);
+	addHero(start, 2, 0);
+	int a = addPlace(start, 2, 1);
+	closeAbove(start, 2, 1);
+	for(int x = 0; x < 5; ++x)
+		start.ground.step[start.ground.index({x, 2, 0})] = 0;
+	start.ground.step[start.ground.index({1, 1, 0})] = 0;
+	start.ground.step[start.ground.index({3, 1, 0})] = 0;
+	Atlas atlas(start, quiet());
+	EXPECT_EQ(atlas.way(atlas.campNode(0), atlas.placeNode(a)), nullptr);
+}
+
 TEST(Atlas, APathNeverPassesThroughAnotherPlacesTile)
 {
 	Start start = grass(5, 1);

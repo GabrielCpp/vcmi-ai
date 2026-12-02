@@ -12,7 +12,7 @@
 namespace vanguard::sim
 {
 
-inline constexpr int StartVersion = 2;
+inline constexpr int StartVersion = 3;
 
 enum class Renewal
 {
@@ -129,12 +129,21 @@ struct Rules
 	friend bool operator==(const Rules &, const Rules &) = default;
 };
 
+inline constexpr uint8_t EverySide = 0xFF;
+
+inline uint8_t sideBit(int dx, int dy)
+{
+	const int slot = (dy + 1) * 3 + (dx + 1);
+	return static_cast<uint8_t>(1u << (slot > 4 ? slot - 1 : slot));
+}
+
 struct Ground
 {
 	Tile size;
 	std::vector<uint16_t> step;
 	std::vector<uint16_t> road;
 	std::vector<uint8_t> seen;
+	std::vector<uint8_t> sides;
 
 	size_t index(Tile at) const
 	{
@@ -144,6 +153,11 @@ struct Ground
 	bool holds(Tile at) const
 	{
 		return at.x >= 0 && at.y >= 0 && at.z >= 0 && at.x < size.x && at.y < size.y && at.z < size.z;
+	}
+
+	bool joins(size_t from, size_t to, int dx, int dy) const
+	{
+		return (sides[from] & sideBit(dx, dy)) != 0 && (sides[to] & sideBit(-dx, -dy)) != 0;
 	}
 
 	friend bool operator==(const Ground &, const Ground &) = default;

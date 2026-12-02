@@ -468,6 +468,7 @@ sim::Start survey(CCallback & cb, PlayerColor player, const Foes & foes, bool pa
 	ground.step.assign(tiles, 0);
 	ground.road.assign(tiles, 0);
 	ground.seen.assign(tiles, 0);
+	ground.sides.assign(tiles, sim::EverySide);
 	for(int z = 0; z < size.z; ++z)
 	{
 		for(int y = 0; y < size.y; ++y)
@@ -488,6 +489,14 @@ sim::Start survey(CCallback & cb, PlayerColor player, const Foes & foes, bool pa
 				ground.step[index] = static_cast<uint16_t>(terrain->moveCost);
 				if(tile.hasRoad())
 					ground.road[index] = tile.getRoad()->movementCost;
+				if(!tile.visitable())
+					continue;
+				uint8_t sides = 0;
+				for(int dy = -1; dy <= 1; ++dy)
+					for(int dx = -1; dx <= 1; ++dx)
+						if((dx != 0 || dy != 0) && map.checkForVisitableDir(pos + int3(dx, dy, 0), &tile, pos))
+							sides |= sim::sideBit(dx, dy);
+				ground.sides[index] = sides;
 			}
 		}
 	}

@@ -33,6 +33,8 @@ Start sample()
 	start.ground.step.assign(24, 100);
 	start.ground.road.assign(24, 0);
 	start.ground.seen.assign(24, 0);
+	start.ground.sides.assign(24, EverySide);
+	start.ground.sides[start.ground.index({2, 1, 0})] = static_cast<uint8_t>(EverySide & ~sideBit(0, -1));
 	start.ground.step[start.ground.index({1, 0, 0})] = 0;
 	start.ground.step[start.ground.index({2, 1, 0})] = 175;
 	start.ground.step[start.ground.index({3, 2, 1})] = 125;
@@ -199,7 +201,7 @@ TEST(Start, ANameWithASpaceIsWrittenAsOneWord)
 TEST(Start, RefusesAnotherVersion)
 {
 	std::string text = written(sample());
-	replace(text, "vanguard-start 2", "vanguard-start 3");
+	replace(text, "vanguard-start 3", "vanguard-start 4");
 	std::istringstream in(text);
 	EXPECT_THROW(read(in), BadStart);
 }
@@ -264,6 +266,24 @@ TEST(Start, ATextWithNoUsedLineLeavesEveryPlaceFresh)
 		EXPECT_FALSE(place.spent);
 		EXPECT_TRUE(place.usedBy.empty());
 	}
+}
+
+TEST(Start, ATextWithNoSideLineLeavesEveryTileOpen)
+{
+	std::string text = written(sample());
+	replace(text, "vanguard-start 3", "vanguard-start 2");
+	replace(text, "side 2 1 0 253\n", "");
+	std::istringstream in(text);
+	const Start start = read(in);
+	EXPECT_EQ(start.ground.sides, std::vector<uint8_t>(24, EverySide));
+}
+
+TEST(Start, RefusesASideOffTheMap)
+{
+	std::string text = written(sample());
+	replace(text, "side 2 1 0 253\n", "side 9 1 0 253\n");
+	std::istringstream in(text);
+	EXPECT_THROW(read(in), BadStart);
 }
 
 TEST(Start, RefusesAGroundThatDoesNotMatchItsSize)
@@ -331,7 +351,7 @@ TEST(Start, KindsComeBackTheSameFromTheirText)
 TEST(Start, AStartOfVersionOneReadsEveryArmyAsOneKind)
 {
 	std::string text = written(sample());
-	replace(text, "vanguard-start 2", "vanguard-start 1");
+	replace(text, "vanguard-start 3", "vanguard-start 1");
 	replaceAll(text, " kind -1", "");
 	replaceAll(text, "-1:", "");
 	ASSERT_EQ(text.find(" kind "), std::string::npos);

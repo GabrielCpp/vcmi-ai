@@ -291,7 +291,7 @@ void write(const Start & start, std::ostream & out)
 {
 	const Ground & ground = start.ground;
 	const size_t tiles = static_cast<size_t>(ground.size.x) * ground.size.y * ground.size.z;
-	if(ground.step.size() != tiles || ground.road.size() != tiles || ground.seen.size() != tiles)
+	if(ground.step.size() != tiles || ground.road.size() != tiles || ground.seen.size() != tiles || ground.sides.size() != tiles)
 		throw BadStart("the ground does not match its size");
 
 	out << std::setprecision(17);
@@ -334,6 +334,11 @@ void write(const Start & start, std::ostream & out)
 			out << row << '\n';
 		}
 	}
+	for(int z = 0; z < ground.size.z; ++z)
+		for(int y = 0; y < ground.size.y; ++y)
+			for(int x = 0; x < ground.size.x; ++x)
+				if(ground.sides[ground.index({x, y, z})] != EverySide)
+					out << "side " << x << ' ' << y << ' ' << z << ' ' << static_cast<int>(ground.sides[ground.index({x, y, z})]) << '\n';
 
 	for(const PlaceSpec & place : start.places)
 	{
@@ -481,6 +486,7 @@ Start read(std::istream & in)
 			ground.step.assign(tiles, 0);
 			ground.road.assign(tiles, 0);
 			ground.seen.assign(tiles, 0);
+			ground.sides.assign(tiles, EverySide);
 		}
 		else if(key == "cost")
 		{
@@ -498,6 +504,13 @@ Start read(std::istream & in)
 			readRows(in, row, start.ground, start.ground.road, [&](char letter, int at) { return costOf(roads, letter, '.', at); });
 		else if(key == "fog")
 			readRows(in, row, start.ground, start.ground.seen, [](char letter, int) { return static_cast<uint8_t>(letter == '.' ? 1 : 0); });
+		else if(key == "side")
+		{
+			const Tile at = line.tile();
+			if(!start.ground.holds(at) || start.ground.sides.empty())
+				line.fail("a side is off the map");
+			start.ground.sides[start.ground.index(at)] = static_cast<uint8_t>(line.value<int>());
+		}
 		else if(key == "place")
 		{
 			PlaceSpec place;

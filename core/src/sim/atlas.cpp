@@ -418,7 +418,7 @@ void Atlas::search(Node from, Scratch & scratch)
 				if(nx < 0 || ny < 0 || nx >= scratch.width || ny >= scratch.height)
 					continue;
 				int next = (z * scratch.height + ny) * scratch.width + nx;
-				if(ground.step[next] == 0)
+				if(ground.step[next] == 0 || !ground.joins(static_cast<size_t>(here), static_cast<size_t>(next), dx, dy))
 					continue;
 				int cost = ground.road[here] > 0 && ground.road[next] > 0 ? ground.road[here] : ground.step[here];
 				if(dx != 0 && dy != 0)
