@@ -432,6 +432,24 @@ TEST(Rulebook, BuildingNeedsItsNeedsTheGoldAndOncePerDay)
 	EXPECT_FALSE(world.rules.build(world.position, 0, 7));
 }
 
+TEST(Rulebook, ALoneBuildingStandsInOneSeatOnly)
+{
+	Start start = townStart();
+	addTown(start, 2, 2);
+	BuildingSpec capitol = building(13, 100);
+	capitol.lone = true;
+	start.towns[0].buildings = {capitol, building(20, 100)};
+	start.towns[1].buildings = {building(20, 100), capitol};
+	World world(start);
+	EXPECT_TRUE(world.rules.canBuild(world.position, 1, 1));
+	EXPECT_TRUE(world.rules.build(world.position, 0, 0));
+	EXPECT_FALSE(world.rules.canBuild(world.position, 1, 1));
+	EXPECT_TRUE(world.rules.build(world.position, 1, 0));
+	world.rules.dawn(world.position);
+	EXPECT_TRUE(world.rules.build(world.position, 0, 1));
+	EXPECT_FALSE(world.rules.build(world.position, 1, 1));
+}
+
 TEST(Rulebook, AnUpgradesIncomeReplacesTheBases)
 {
 	Start start = townStart();

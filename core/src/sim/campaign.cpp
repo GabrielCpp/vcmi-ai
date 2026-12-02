@@ -365,6 +365,8 @@ int64_t works(const Context & context, Position & position, int seat)
 		{
 			if(goal < 0 || goal >= static_cast<int>(town.buildings.size()) || position.seats[seat].built[goal])
 				continue;
+			if(context.rulebook.heldElsewhere(position, seat, goal))
+				continue;
 			int index = stepToward(context, position, seat, goal);
 			if(index < 0)
 				continue;

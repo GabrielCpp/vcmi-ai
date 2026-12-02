@@ -28,6 +28,7 @@ public:
 	void dawn(Position & position) const;
 	bool canBuild(const Position & position, int seat, int building) const;
 	bool needsMet(const Position & position, int seat, int building) const;
+	bool heldElsewhere(const Position & position, int seat, int building) const;
 	int64_t guardAt(const Position & position, Node place) const;
 
 private:

@@ -555,6 +555,11 @@ Revision log:
   walker's route before the hero that stays (`waitBehind`). The plugin stops asking at
   the first hero that stays, walks the walker to that tile and reports the order as on
   the way. The walker is stuck only when it already stands on that tile.
+- R39. Section 5, the Survey. In `runs/like-b` the game refused 43 building orders of
+  the bred plan: a shipyard in a town with no water beside it, and a Capitol in a
+  second town. The Survey now asks the game about each unbuilt building and leaves
+  out one the town can never raise. It marks the Capitol as a building one player
+  holds once (r21 of the simulator note).
 
 Lookups resolved:
 

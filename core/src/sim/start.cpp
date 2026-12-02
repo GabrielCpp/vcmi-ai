@@ -396,6 +396,7 @@ void write(const Start & start, std::ostream & out)
 				<< " growth " << building.growth
 				<< " unit " << building.unitStrength << ' ' << text(building.unitCost)
 				<< " kind " << building.kind
+				<< " lone " << (building.lone ? 1 : 0)
 				<< " fort " << building.fort
 				<< " horde " << building.hordeLevel << ' ' << building.hordeGrowth
 				<< " needs";
@@ -634,6 +635,11 @@ Start read(std::istream & in)
 			if(mark == "kind")
 			{
 				building.kind = line.value<int>();
+				mark = line.word();
+			}
+			if(mark == "lone")
+			{
+				building.lone = line.flag();
 				mark = line.word();
 			}
 			if(mark != "fort")

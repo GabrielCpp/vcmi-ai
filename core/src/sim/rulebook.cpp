@@ -400,9 +400,23 @@ bool Rulebook::needsMet(const Position & position, int seat, int building) const
 	return true;
 }
 
+bool Rulebook::heldElsewhere(const Position & position, int seat, int building) const
+{
+	const BuildingSpec & spec = atlas_.start().towns[seat].buildings[building];
+	if(!spec.lone)
+		return false;
+	for(int other = 0; other < static_cast<int>(position.seats.size()); ++other)
+	{
+		const int index = other == seat ? -1 : atlas_.buildingIndex(other, spec.id);
+		if(index >= 0 && position.seats[other].built[index])
+			return true;
+	}
+	return false;
+}
+
 bool Rulebook::canBuild(const Position & position, int seat, int building) const
 {
-	if(!needsMet(position, seat, building))
+	if(!needsMet(position, seat, building) || heldElsewhere(position, seat, building))
 		return false;
 	const Seat & state = position.seats[seat];
 	if(state.built[building] || state.builtToday)

@@ -112,7 +112,7 @@ Two makers produce it: the live game, and a file saved from a live game.
 |---|---|---|
 | March | Moving a captain along a way, day by day, into the guards on it | What the destination gives |
 | Visit | Applying a place's gift under its renewal | How the captain got there |
-| Works | Building and recruiting in a seat. A purchase enters the garrison by the Regroup rule, and one the garrison would refuse is not bought (revised, r16) | The map |
+| Works | Building and recruiting in a seat. A purchase enters the garrison by the Regroup rule, and one the garrison would refuse is not bought (revised, r16). A building the Start marks lone stands in one seat only (r21) | The map |
 | Market | Turning the resources no unbuilt building and no waiting troop costs into gold, at the rate the Start gives (r19) | Who set the rate |
 | Dawn | What a new day and a new week bring | Orders |
 | Growth | Experience into levels, levels into skill | Where the experience came from |
@@ -482,6 +482,13 @@ Revision log:
   - Mapping. `ProspectWorth` is new in `core/include/vanguard/sim/worth.h`. The tool takes `--worth prospect`, the arena takes `--worth prospect`, and the plugin reads `VANGUARD_WORTH=prospect`.
   - Built. The core runs 360 tests.
   - Checked offline. The same replay with `--worth prospect --reckon every` ends day 28 with 5500 gold a day, 122k of army and a general's force of 118k, against 88k by Lead worth on the last evening. On ten saved mornings of `runs/sides-a` (days 12 to 30) the general heads for its town on six mornings, against one by Lead worth on the last evening and nine by Lead worth on every evening.
+- r21. Section 2, Works, and the Start. A seat's plan orders only what the game will build.
+  - Who feels it. A seat with two towns stops building. In `runs/like-b` the plan ordered a shipyard in the home town on 25 mornings and a Capitol in the second town on 18. The game refused each one, because the home town has no water beside it and a player holds one Capitol. The home town built nothing after day 29, and up to 35,000 gold sat unspent.
+  - Done. A saved morning lists no building its town can never raise, and the plan orders no second Capitol.
+  - Decided. The Start marks a building one player may hold once as lone, and the Works refuses it while another seat holds the same building. The game adapter leaves out of the Start every building the game says the town can never raise. The file is version 4. A file of version 1 to 3 loads with no lone building.
+  - Rejected. A list of building numbers in the core. Which building is lone is a fact of the game, so the adapter names it.
+  - Mapping. `BuildingSpec::lone` is new in `core/include/vanguard/sim/start.h`, and `Rulebook::canBuild` reads it. The plugin's Survey asks the game for each unbuilt building (`plugin/Survey.cpp`).
+  - Built. A plan that names a lone building another seat holds passes over it and builds its next choice. The core runs 367 tests.
 
 **Lookups resolved.**
 

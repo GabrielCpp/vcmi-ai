@@ -12,7 +12,7 @@
 namespace vanguard::sim
 {
 
-inline constexpr int StartVersion = 3;
+inline constexpr int StartVersion = 4;
 
 enum class Renewal
 {
@@ -92,6 +92,7 @@ struct BuildingSpec
 	int64_t unitStrength = 0;
 	Resources unitCost;
 	int kind = NoKind;
+	bool lone = false;
 	int fort = 0;
 	int hordeLevel = -1;
 	int hordeGrowth = 0;

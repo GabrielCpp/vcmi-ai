@@ -184,7 +184,12 @@ sim::Army armyOf(const CCreatureSet & army)
 	return out;
 }
 
-sim::TownSpec townSpecOf(const CGTownInstance & town)
+bool neverBuilt(EBuildingState state)
+{
+	return state == EBuildingState::NO_WATER || state == EBuildingState::FORBIDDEN || state == EBuildingState::BUILDING_ERROR;
+}
+
+sim::TownSpec townSpecOf(CCallback & cb, const CGTownInstance & town)
 {
 	sim::TownSpec out;
 	out.id = town.id.getNum();
@@ -199,7 +204,10 @@ sim::TownSpec townSpecOf(const CGTownInstance & town)
 		const bool built = town.hasBuilt(id);
 		if(!built && (building->mode == CBuilding::BUILD_SPECIAL || building->mode == CBuilding::BUILD_GRAIL))
 			continue;
+		if(!built && neverBuilt(cb.canBuildStructure(&town, id)))
+			continue;
 		out.buildings.push_back(buildingOf(town, *building));
+		out.buildings.back().lone = id == BuildingID::CAPITOL;
 	}
 
 	for(const auto & offer : town.creatures)
@@ -535,6 +543,6 @@ sim::Start survey(CCallback & cb, PlayerColor player, const Foes & foes, bool pa
 	for(const CGHeroInstance * hero : heroes)
 		start.heroes.push_back(heroSpecOf(*hero));
 	for(const CGTownInstance * town : towns)
-		start.towns.push_back(townSpecOf(*town));
+		start.towns.push_back(townSpecOf(cb, *town));
 	return start;
 }

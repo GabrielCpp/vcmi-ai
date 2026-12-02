@@ -292,6 +292,27 @@ TEST(Play, APlanBuildWaitsForGoldInsteadOfSkipping)
 	EXPECT_EQ(position.seats[0].built, (std::vector<uint8_t>{0, 0}));
 }
 
+TEST(Play, APlanPassesOverALoneBuildingAnotherSeatHolds)
+{
+	Start start = townStart();
+	addTown(start, 2, 2);
+	start.purse[Res::Gold] = 50;
+	BuildingSpec capitol = building(13, 100);
+	capitol.lone = true;
+	BuildingSpec hall = building(11, 10);
+	hall.daily[Res::Gold] = 5;
+	start.towns[1].buildings = {capitol, hall};
+	capitol.built = true;
+	start.towns[0].buildings = {capitol};
+	FixedOdds odds;
+	Atlas atlas(start, quiet());
+	Rulebook rules(atlas, odds);
+	Plan plan;
+	plan.builds = {{}, {0, 1}};
+	Position position = play(rules, first(atlas, 1), plan, 1);
+	EXPECT_EQ(position.seats[1].built, (std::vector<uint8_t>{0, 1}));
+}
+
 TEST(Play, ATargetOrderIsFollowed)
 {
 	Start start = grass(12, 12);

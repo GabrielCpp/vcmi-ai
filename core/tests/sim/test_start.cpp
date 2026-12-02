@@ -203,7 +203,7 @@ TEST(Start, ANameWithASpaceIsWrittenAsOneWord)
 TEST(Start, RefusesAnotherVersion)
 {
 	std::string text = written(sample());
-	replace(text, "vanguard-start 3", "vanguard-start 4");
+	replace(text, "vanguard-start 4", "vanguard-start 5");
 	std::istringstream in(text);
 	EXPECT_THROW(read(in), BadStart);
 }
@@ -273,7 +273,7 @@ TEST(Start, ATextWithNoUsedLineLeavesEveryPlaceFresh)
 TEST(Start, ATextWithNoSideLineLeavesEveryTileOpen)
 {
 	std::string text = written(sample());
-	replace(text, "vanguard-start 3", "vanguard-start 2");
+	replace(text, "vanguard-start 4", "vanguard-start 2");
 	replace(text, "side 2 1 0 253\n", "");
 	std::istringstream in(text);
 	const Start start = read(in);
@@ -333,6 +333,7 @@ Start kinded()
 	start.heroes[0].army.troops[1] = Troop{2, 700};
 	start.towns[0].garrison.troops[0].kind = 1;
 	start.towns[0].buildings.back().kind = 1;
+	start.towns[0].buildings.back().lone = true;
 	return start;
 }
 
@@ -361,8 +362,9 @@ TEST(Start, KindsComeBackTheSameFromTheirText)
 TEST(Start, AStartOfVersionOneReadsEveryArmyAsOneKind)
 {
 	std::string text = written(sample());
-	replace(text, "vanguard-start 3", "vanguard-start 1");
+	replace(text, "vanguard-start 4", "vanguard-start 1");
 	replaceAll(text, " kind -1", "");
+	replaceAll(text, " lone 0", "");
 	replaceAll(text, "-1:", "");
 	ASSERT_EQ(text.find(" kind "), std::string::npos);
 	std::istringstream in(text);
