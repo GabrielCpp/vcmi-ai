@@ -555,7 +555,7 @@ std::vector<std::unique_ptr<Land>> landsOf(const Args & args, const Atlas & atla
 	return lands;
 }
 
-Start joined(const Start & seen, const Start & whole)
+Start joined(const Start & seen, const Start & whole, bool fogged = true)
 {
 	if(seen.ground.seen.size() != whole.ground.seen.size())
 		throw std::runtime_error("the whole land has another size");
@@ -575,7 +575,7 @@ Start joined(const Start & seen, const Start & whole)
 	{
 		if(held.count(place.id) > 0 || !ground.holds(place.tile) || ground.seen[ground.index(place.tile)] != 0)
 			continue;
-		place.seen = false;
+		place.seen = !fogged;
 		start.places.push_back(std::move(place));
 		++added;
 	}
@@ -712,6 +712,8 @@ int wayCommand(const Args & args)
 	return 0;
 }
 
+void spot(const Atlas & atlas, Node node);
+
 int roll(const Args & args)
 {
 	Setup setup(args);
@@ -720,6 +722,8 @@ int roll(const Args & args)
 	int seeds = static_cast<int>(args.number("seeds", 8));
 	int every = std::max(1, static_cast<int>(args.number("every", 1)));
 	int ahead = static_cast<int>(args.number("ahead", 0));
+	if(!args.text("whole", "").empty())
+		setup.start = joined(setup.start, load(args.text("whole", "")), !args.has("lifted"));
 	Atlas atlas(setup.start);
 	RatioOdds odds;
 	Rulebook rules(atlas, odds);
@@ -744,8 +748,39 @@ int roll(const Args & args)
 		}
 		else
 			forecasts.push_back(forecasts.back());
+		const std::vector<uint8_t> before = position.marks;
 		position = oneDay(rules, std::move(position), plan, horizon);
 		log.push_back(dayRow(position));
+		if(args.has("takes"))
+		{
+			int lookouts = 0;
+			std::printf("day %d takes", position.day);
+			for(Node node = 0; node < atlas.size(); ++node)
+			{
+				if((position.marks[node] & Taken) == 0 || (before[node] & Taken) != 0)
+					continue;
+				if(!atlas.place(node))
+				{
+					++lookouts;
+					continue;
+				}
+				spot(atlas, node);
+				if((before[node] & Known) == 0)
+					std::printf("*");
+			}
+			if(args.has("reveals"))
+			{
+				std::printf(" | reveals");
+				for(Node node = 0; node < atlas.size(); ++node)
+					if((position.marks[node] & Known) != 0 && (before[node] & Known) == 0)
+						spot(atlas, node);
+			}
+			std::printf(" | lookouts %d | heroes at", lookouts);
+			for(const Captain & hero : position.captains)
+				if(hero.alive)
+					spot(atlas, hero.at);
+			std::printf("\n");
+		}
 		if(position.day >= setup.lastDay)
 			break;
 		rules.dawn(position);
