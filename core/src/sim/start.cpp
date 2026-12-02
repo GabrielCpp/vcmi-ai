@@ -18,6 +18,7 @@ namespace
 constexpr std::array<const char *, ResCount> ResNames{"wood", "mercury", "ore", "sulfur", "crystal", "gems", "gold"};
 constexpr std::array<const char *, 4> RenewalNames{"never", "hero", "week", "owned"};
 constexpr std::array<const char *, 3> OwnerNames{"none", "us", "other"};
+constexpr int64_t MostKinds = 100000;
 const std::string Letters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
 std::string text(const Resources & resources)
@@ -48,6 +49,23 @@ std::string text(const Army & army)
 		gap = ",";
 	}
 	return gap[0] ? out.str() : "0";
+}
+
+std::string text(const std::vector<int> & strides)
+{
+	std::string out;
+	for(int stride : strides)
+		out += (out.empty() ? " strides " : ",") + std::to_string(stride);
+	return out;
+}
+
+void writeKinds(std::ostream & out, const char * key, const std::vector<int64_t> & values)
+{
+	out << key;
+	for(size_t kind = 0; kind < values.size(); ++kind)
+		if(values[kind] > 0)
+			out << ' ' << kind << ':' << values[kind];
+	out << '\n';
 }
 
 std::string word(const std::string & name)
@@ -168,6 +186,34 @@ public:
 	Army army()
 	{
 		return armyOf(word());
+	}
+
+	std::vector<int> strides(std::string more = {})
+	{
+		std::vector<int> out;
+		if(more.empty() && !next(more))
+			return out;
+		if(more != "strides")
+			fail("expected strides");
+		std::istringstream parts(word());
+		for(std::string part; std::getline(parts, part, ',');)
+			out.push_back(static_cast<int>(number(part)));
+		return out;
+	}
+
+	std::vector<int64_t> byKind()
+	{
+		std::vector<int64_t> out;
+		for(std::string part; next(part);)
+		{
+			const size_t colon = part.find(':');
+			const int64_t kind = colon == std::string::npos ? -1 : number(part.substr(0, colon));
+			if(kind < 0 || kind >= MostKinds)
+				fail("expected kind:number");
+			out.resize(std::max<size_t>(out.size(), kind + 1), 0);
+			out[kind] = number(part.substr(colon + 1));
+		}
+		return out;
 	}
 
 	void expect(const char * key)
@@ -304,7 +350,9 @@ void write(const Start & start, std::ostream & out)
 	for(int64_t level : start.rules.levels)
 		out << ' ' << level;
 	out << '\n';
-	out << "hire cost " << text(start.rules.hireCost) << " army " << start.rules.hireArmy << " might " << start.rules.hireMight << " gain " << start.rules.hireGain << " daily " << start.rules.hireDaily << " cap " << start.rules.heroCap << " token " << start.rules.hireToken << '\n';
+	out << "hire cost " << text(start.rules.hireCost) << " army " << start.rules.hireArmy << " might " << start.rules.hireMight << " gain " << start.rules.hireGain << " daily " << start.rules.hireDaily << " cap " << start.rules.heroCap << " token " << start.rules.hireToken << text(start.rules.hireStrides) << '\n';
+	writeKinds(out, "heads", start.rules.heads);
+	writeKinds(out, "speeds", start.rules.speeds);
 	out << "tavern";
 	for(const Army & army : start.rules.tavern)
 		out << ' ' << text(army);
@@ -377,7 +425,7 @@ void write(const Start & start, std::ostream & out)
 			<< " level " << hero.level
 			<< " exp " << hero.experience
 			<< " points " << hero.points
-			<< " daily " << hero.daily << '\n';
+			<< " daily " << hero.daily << text(hero.strides) << '\n';
 	}
 
 	for(const TownSpec & town : start.towns)
@@ -467,8 +515,18 @@ Start read(std::istream & in)
 			start.rules.hireDaily = line.value<int>();
 			line.expect("cap");
 			start.rules.heroCap = line.value<int>();
-			start.rules.hireToken = line.after<int64_t>("token", 0);
+			std::string more;
+			if(line.next(more) && more == "token")
+			{
+				start.rules.hireToken = line.value<int64_t>();
+				more.clear();
+			}
+			start.rules.hireStrides = line.strides(more);
 		}
+		else if(key == "heads")
+			start.rules.heads = line.byKind();
+		else if(key == "speeds")
+			start.rules.speeds = line.byKind();
 		else if(key == "growth")
 			start.rules.guardGrowth = line.value<int>();
 		else if(key == "sale")
@@ -597,6 +655,7 @@ Start read(std::istream & in)
 			hero.points = line.value<int>();
 			line.expect("daily");
 			hero.daily = line.value<int>();
+			hero.strides = line.strides();
 			start.heroes.push_back(hero);
 		}
 		else if(key == "town")

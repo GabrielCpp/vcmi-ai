@@ -24,6 +24,8 @@ public:
 	bool leave(Position & position, int captain) const;
 	void rally(Position & position) const;
 	int64_t token() const;
+	Troop keeps(const Army & army) const;
+	int pace(const Position & position, int captain) const;
 	bool march(Position & position, int captain) const;
 	void dawn(Position & position) const;
 	bool canBuild(const Position & position, int seat, int building) const;
@@ -45,6 +47,7 @@ private:
 	Resources kept(const Position & position) const;
 	void handOver(Position & position, int captain) const;
 	int seatUnder(const Position & position, int captain) const;
+	int64_t speedOf(const Troop & troop) const;
 };
 
 }

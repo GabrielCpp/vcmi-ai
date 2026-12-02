@@ -25,6 +25,9 @@ Start sample()
 	start.rules.hireGain = 0.025;
 	start.rules.hireDaily = 1560;
 	start.rules.hireToken = 45;
+	start.rules.heads = {0, 45, 0, 120};
+	start.rules.speeds = {0, 5, 0, 7};
+	start.rules.hireStrides = {1500, 1500, 1560};
 	start.rules.tavern = {Army(640), Army(512)};
 	start.rules.guardGrowth = 10;
 	start.rules.sale[Res::Wood] = 25;
@@ -119,6 +122,7 @@ Start sample()
 	hero.experience = 1100;
 	hero.points = 900;
 	hero.daily = 1630;
+	hero.strides = {1500, 1560, 1630};
 	start.heroes.push_back(hero);
 
 	TownSpec town;
@@ -302,6 +306,33 @@ TEST(Start, RefusesAGroundThatDoesNotMatchItsSize)
 	start.ground.seen.pop_back();
 	std::ostringstream out;
 	EXPECT_THROW(write(start, out), BadStart);
+}
+
+std::string without(std::string text, const char * key)
+{
+	const size_t line = text.find(key);
+	EXPECT_NE(line, std::string::npos);
+	if(line != std::string::npos)
+		text.erase(line, text.find('\n', line) - line + 1);
+	return text;
+}
+
+TEST(Start, ATextWithNoHeadsLineKnowsNoCreatureWorth)
+{
+	std::istringstream in(without(written(sample()), "heads"));
+	EXPECT_TRUE(read(in).rules.heads.empty());
+}
+
+TEST(Start, AnOlderTextKnowsNoSpeedAndNoStride)
+{
+	std::string text = without(written(sample()), "speeds");
+	for(size_t at = text.find(" strides"); at != std::string::npos; at = text.find(" strides"))
+		text.erase(at, text.find('\n', at) - at);
+	std::istringstream in(text);
+	const Start start = read(in);
+	EXPECT_TRUE(start.rules.speeds.empty());
+	EXPECT_TRUE(start.rules.hireStrides.empty());
+	EXPECT_TRUE(start.heroes[0].strides.empty());
 }
 
 TEST(Start, ATextWithNoTavernLineOffersTwoFullHires)

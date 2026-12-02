@@ -566,6 +566,17 @@ Revision log:
   Survey of the turn, so a saved morning stays the morning. `VANGUARD_ROUNDS` sets the
   most rounds a turn may take, and the arena passes it as `--rounds`. One round is the
   turn as it was before.
+- R41. Section 5, the Survey. The Survey now writes the worth of one creature of every
+  kind the game knows into the Start (`heads`), so the simulator keeps one whole
+  creature on a hero that leaves its troops in a town (r24 of the simulator note). A
+  saved morning written before this entry has no such line and keeps the token.
+- R42. Section 5, the Survey. The Survey now writes the speed of every kind (`speeds`)
+  and, for each hero and for the tavern hero, the day's land move points at each speed
+  (`strides`), so the simulator moves a hero at the pace of its slowest troop (r25 of the
+  simulator note). It reads the game's movement table and the hero's land movement
+  bonuses, and shifts the table by the speed bonus the hero gives its first troop. A
+  saved morning written before this entry has neither and keeps each hero's measured
+  points.
 
 Lookups resolved:
 

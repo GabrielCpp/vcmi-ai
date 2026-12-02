@@ -75,6 +75,7 @@ struct HeroSpec
 	int64_t experience = 0;
 	int points = 0;
 	int daily = 0;
+	std::vector<int> strides;
 
 	friend bool operator==(const HeroSpec &, const HeroSpec &) = default;
 };
@@ -123,6 +124,9 @@ struct Rules
 	double hireGain = 0.0;
 	int hireDaily = 1500;
 	int64_t hireToken = 0;
+	std::vector<int64_t> heads;
+	std::vector<int64_t> speeds;
+	std::vector<int> hireStrides;
 	std::vector<Army> tavern;
 	int heroCap = 8;
 	int guardGrowth = 0;

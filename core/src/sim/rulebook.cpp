@@ -292,20 +292,73 @@ int64_t Rulebook::token() const
 	return std::max<int64_t>(1, atlas_.start().rules.hireToken);
 }
 
+int64_t Rulebook::speedOf(const Troop & troop) const
+{
+	const std::vector<int64_t> & speeds = atlas_.start().rules.speeds;
+	return troop.kind >= 0 && troop.kind < static_cast<int>(speeds.size()) ? speeds[troop.kind] : 0;
+}
+
+Troop Rulebook::keeps(const Army & army) const
+{
+	const std::vector<int64_t> & heads = atlas_.start().rules.heads;
+	const auto head = [&](const Troop & troop)
+	{
+		const bool known = troop.kind >= 0 && troop.kind < static_cast<int>(heads.size()) && heads[troop.kind] > 0;
+		return known ? heads[troop.kind] : token();
+	};
+	Troop stays = army.weakest();
+	int64_t fastest = 0;
+	for(const Troop & troop : army.troops)
+	{
+		if(troop.strength <= 0)
+			continue;
+		const int64_t speed = speedOf(troop);
+		if(speed <= 0)
+			return Troop{army.weakest().kind, std::min(army.weakest().strength, head(army.weakest()))};
+		if(speed > fastest || (speed == fastest && head(troop) < head(stays)))
+		{
+			stays = troop;
+			fastest = speed;
+		}
+	}
+	stays.strength = std::min(stays.strength, head(stays));
+	return stays;
+}
+
+int Rulebook::pace(const Position & position, int captain) const
+{
+	const Start & start = atlas_.start();
+	const Captain & hero = position.captains[captain];
+	const std::vector<int> & strides = captain < static_cast<int>(start.heroes.size()) ? start.heroes[captain].strides : start.rules.hireStrides;
+	int64_t slowest = 0;
+	for(const Troop & troop : hero.army.troops)
+	{
+		if(troop.strength <= 0)
+			continue;
+		const int64_t speed = speedOf(troop);
+		if(speed <= 0)
+			return hero.daily;
+		slowest = slowest == 0 ? speed : std::min(slowest, speed);
+	}
+	if(strides.empty() || slowest == 0)
+		return hero.daily;
+	return strides[std::min<size_t>(slowest, strides.size() - 1)];
+}
+
 bool Rulebook::leave(Position & position, int captain) const
 {
 	int seat = seatUnder(position, captain);
 	if(seat < 0)
 		return false;
 	Army & army = position.captains[captain].army;
-	if(army.total() <= token())
+	const Troop stays = keeps(army);
+	if(army.total() <= stays.strength)
 		return false;
 	const Army before = army;
-	const Troop weakest = army.weakest();
 	Army & garrison = position.seats[seat].garrison;
 	pass(army, garrison);
 	if(army.empty())
-		army.troops[0] = garrison.take(weakest.kind, std::min(weakest.strength, token()));
+		army.troops[0] = garrison.take(stays.kind, stays.strength);
 	if(army == before)
 		return false;
 	collect(position, seat);
@@ -619,9 +672,14 @@ void Rulebook::dawn(Position & position) const
 	const Start & start = atlas_.start();
 	++position.day;
 	position.purse += position.income;
-	for(Captain & hero : position.captains)
-		if(hero.alive)
-			hero.points = hero.daily;
+	for(size_t captain = 0; captain < position.captains.size(); ++captain)
+	{
+		Captain & hero = position.captains[captain];
+		if(!hero.alive)
+			continue;
+		hero.daily = pace(position, static_cast<int>(captain));
+		hero.points = hero.daily;
+	}
 	for(Seat & seat : position.seats)
 		seat.builtToday = false;
 	if((position.day - 1) % 7 != 0)

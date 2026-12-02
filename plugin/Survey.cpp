@@ -12,6 +12,8 @@
 #include "lib/IGameSettings.h"
 #include "lib/RoadHandler.h"
 #include "lib/TerrainHandler.h"
+#include "lib/bonuses/BonusCustomTypes.h"
+#include "lib/bonuses/BonusSelector.h"
 #include "lib/callback/CCallback.h"
 #include "lib/constants/NumericConstants.h"
 #include "lib/entities/artifact/CArtifact.h"
@@ -215,6 +217,26 @@ sim::TownSpec townSpecOf(CCallback & cb, const CGTownInstance & town)
 	return out;
 }
 
+std::vector<int> stridesOf(const CGHeroInstance & hero)
+{
+	static const CSelector land = Selector::typeSubtype(BonusType::MOVEMENT, BonusCustomSubtype::heroMovementLand);
+	const auto & table = hero.cb->getSettings().getValue(EGameSettings::HEROES_MOVEMENT_POINTS_LAND).Vector();
+	const auto bonuses = hero.getBonuses(land);
+	int shift = 0;
+	if(!hero.Slots().empty())
+	{
+		const auto & first = hero.Slots().begin()->second;
+		shift = first->getInitiative() - first->getCreature()->getBaseSpeed();
+	}
+	std::vector<int> out;
+	for(int speed = 0; speed < static_cast<int>(table.size()); ++speed)
+	{
+		const int row = std::clamp(speed + shift, 0, static_cast<int>(table.size()) - 1);
+		out.push_back(bonuses->valOfBonuses(Selector::days(0), static_cast<int>(table[row].Integer())));
+	}
+	return out;
+}
+
 sim::HeroSpec heroSpecOf(const CGHeroInstance & hero)
 {
 	sim::HeroSpec out;
@@ -228,6 +250,7 @@ sim::HeroSpec heroSpecOf(const CGHeroInstance & hero)
 	out.experience = static_cast<int64_t>(hero.exp);
 	out.points = static_cast<int>(hero.movementPointsRemaining());
 	out.daily = hero.movementPointsLimit(true);
+	out.strides = stridesOf(hero);
 	return out;
 }
 
@@ -464,6 +487,16 @@ sim::Start survey(CCallback & cb, PlayerColor player, const Foes & foes, bool pa
 	start.rules.heroCap = cb.getSettings().getInteger(EGameSettings::HEROES_PER_PLAYER_ON_MAP_CAP);
 	start.rules.guardGrowth = static_cast<int>(cb.getSettings().getInteger(EGameSettings::CREATURES_WEEKLY_GROWTH_PERCENT));
 	start.rules.sale = game.salePrices();
+	for(const auto & creature : LIBRARY->creh->objects)
+	{
+		if(!creature)
+			continue;
+		const size_t kind = static_cast<size_t>(creature->getId().getNum());
+		start.rules.heads.resize(std::max(start.rules.heads.size(), kind + 1), 0);
+		start.rules.heads[kind] = creature->getAIValue();
+		start.rules.speeds.resize(start.rules.heads.size(), 0);
+		start.rules.speeds[kind] = creature->getBaseSpeed();
+	}
 	if(!towns.empty())
 	{
 		for(const CGHeroInstance * hire : cb.getAvailableHeroes(towns.front()))
@@ -478,6 +511,7 @@ sim::Start survey(CCallback & cb, PlayerColor player, const Foes & foes, bool pa
 			start.rules.hireMight = mightPerArmy(*hire);
 			start.rules.hireGain = levelGainOf(*hire);
 			start.rules.hireDaily = hire->movementPointsLimit(true);
+			start.rules.hireStrides = stridesOf(*hire);
 		}
 	}
 

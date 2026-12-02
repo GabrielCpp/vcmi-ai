@@ -39,7 +39,7 @@ int64_t handover(const Context & context, const Position & position, int captain
 	if(lead >= 0 && captain != lead)
 	{
 		pass(held, garrison);
-		return army.total() - held.total() - (held.empty() ? context.rulebook.token() : 0);
+		return army.total() - held.total() - (held.empty() ? context.rulebook.keeps(army).strength : 0);
 	}
 	pass(garrison, held);
 	return held.total() - army.total();

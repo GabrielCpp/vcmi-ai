@@ -1096,6 +1096,108 @@ TEST(Kinds, ACaptainThatLeavesItsTroopsKeepsATokenOfItsWeakestKind)
 	EXPECT_EQ(world.position.seats[0].garrison.total(), 560);
 }
 
+TEST(Kinds, ACaptainThatLeavesItsTroopsKeepsOneCreatureOfItsWeakestKind)
+{
+	Start start = townStart();
+	start.heroes[0].army = kinds(3);
+	addHero(start, 11, 11);
+	start.rules.hireToken = 40;
+	start.rules.heads.assign(11, 0);
+	start.rules.heads[10] = 25;
+	World world(start);
+	world.position.lead = 1;
+	world.travel(0, world.atlas.seatNode(0));
+	EXPECT_EQ(world.position.captains[0].army.troops[0], (Troop{10, 25}));
+	EXPECT_EQ(world.position.captains[0].army.total(), 25);
+	EXPECT_EQ(world.position.seats[0].garrison.total(), 575);
+}
+
+TEST(Kinds, ACaptainWithOneCreatureLeavesNothingInTheSeat)
+{
+	Start start = townStart();
+	start.heroes[0].army = Army();
+	start.heroes[0].army.troops[0] = Troop{46, 357};
+	addHero(start, 11, 11);
+	start.rules.hireToken = 59;
+	start.rules.heads.assign(47, 0);
+	start.rules.heads[46] = 357;
+	World world(start);
+	world.position.lead = 1;
+	world.travel(0, world.atlas.seatNode(0));
+	EXPECT_EQ(world.position.captains[0].army.troops[0], (Troop{46, 357}));
+	EXPECT_EQ(world.position.seats[0].garrison.total(), 0);
+}
+
+Start paced()
+{
+	Start start = townStart();
+	start.heroes[0].army = Army();
+	start.heroes[0].army.troops[0] = Troop{4, 800};
+	start.heroes[0].army.troops[1] = Troop{9, 300};
+	start.heroes[0].strides = {1500, 1500, 1500, 1500, 1560, 1630, 1700, 1760, 1830, 1900};
+	start.rules.speeds.assign(10, 0);
+	start.rules.speeds[4] = 4;
+	start.rules.speeds[9] = 9;
+	start.rules.heads.assign(10, 0);
+	start.rules.heads[4] = 10;
+	start.rules.heads[9] = 30;
+	return start;
+}
+
+TEST(Kinds, ACaptainWalksADayAtThePaceOfItsSlowestTroop)
+{
+	World world(paced());
+	world.rules.dawn(world.position);
+	EXPECT_EQ(world.position.captains[0].points, 1560);
+	EXPECT_EQ(world.position.captains[0].daily, 1560);
+}
+
+TEST(Kinds, ACaptainThatLeftItsTroopsKeepsItsFastestAndWalksAtItsPace)
+{
+	Start start = paced();
+	addHero(start, 11, 11);
+	World world(start);
+	world.position.lead = 1;
+	world.travel(0, world.atlas.seatNode(0));
+	EXPECT_EQ(world.position.captains[0].army.troops[0], (Troop{9, 30}));
+	EXPECT_EQ(world.position.seats[0].garrison.total(), 1070);
+	world.rules.dawn(world.position);
+	EXPECT_EQ(world.position.captains[0].points, 1900);
+}
+
+TEST(Kinds, ACaptainThatTakesTheTroopsOfItsSeatWalksAtTheirPace)
+{
+	Start start = paced();
+	start.towns[0].garrison = start.heroes[0].army;
+	start.heroes[0].army = Army();
+	start.heroes[0].army.troops[0] = Troop{9, 30};
+	World world(start);
+	world.travel(0, world.atlas.seatNode(0));
+	world.rules.dawn(world.position);
+	EXPECT_EQ(world.position.captains[0].points, 1560);
+}
+
+TEST(Kinds, ACaptainWithATroopOfUnknownSpeedKeepsItsMeasuredPace)
+{
+	Start start = paced();
+	start.heroes[0].army.troops[2] = Troop{7, 100};
+	World world(start);
+	world.rules.dawn(world.position);
+	EXPECT_EQ(world.position.captains[0].points, 1500);
+}
+
+TEST(Kinds, AHiredCaptainWalksAtThePaceOfItsTroops)
+{
+	Start start = paced();
+	start.heroes[0].tile = start.towns[0].tile;
+	start.rules.tavern = {start.heroes[0].army};
+	start.rules.hireStrides = {1400, 1400, 1400, 1400, 1460, 1530, 1600, 1660, 1730, 1800};
+	World world(start);
+	ASSERT_TRUE(world.rules.hire(world.position, 0));
+	world.rules.dawn(world.position);
+	EXPECT_EQ(world.position.captains[1].points, 1460);
+}
+
 TEST(Kinds, AFullSeatLeavesAWeakerKindWithItsCaptain)
 {
 	Start start = townStart();

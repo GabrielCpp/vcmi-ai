@@ -586,6 +586,26 @@ TEST(Play, ACaptainThatIsNotTheGeneralBringsItsTroopsHome)
 	EXPECT_EQ(end.captains[1].army.total(), 1960);
 }
 
+TEST(Play, ACaptainWithOneCreatureIsNotSentHome)
+{
+	Start start = townStart();
+	start.heroes[0].army = Army();
+	start.heroes[0].army.troops[0] = Troop{46, 357};
+	addHero(start, 6, 6);
+	start.purse[Res::Gold] = 0;
+	start.rules.hireToken = 59;
+	start.rules.heads.assign(47, 0);
+	start.rules.heads[46] = 357;
+	World world(start);
+	Plan plan;
+	plan.lead = 1;
+	for(const Order & order : today(world.rules, world.position, plan, 3))
+	{
+		const Leg * leg = std::get_if<Leg>(&order);
+		EXPECT_FALSE(leg && leg->captain == 0 && leg->to == world.atlas.seatNode(0));
+	}
+}
+
 TEST(Play, AGeneralComesHomeForTheTroopsThatWait)
 {
 	Start start = townStart();
