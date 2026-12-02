@@ -530,6 +530,8 @@ std::unique_ptr<Worth> worthNamed(const std::string & name)
 		return std::make_unique<ArmyWorth>();
 	if(name == "lead")
 		return std::make_unique<LeadWorth>();
+	if(name == "prospect")
+		return std::make_unique<ProspectWorth>(Drill{}.ahead);
 	throw std::runtime_error("unknown worth " + name);
 }
 

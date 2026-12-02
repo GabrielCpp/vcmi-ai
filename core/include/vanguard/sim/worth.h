@@ -26,6 +26,16 @@ public:
 	double of(const Position & position) const override;
 };
 
+class ProspectWorth : public Worth
+{
+public:
+	explicit ProspectWorth(int days);
+	double of(const Position & position) const override;
+
+private:
+	int days;
+};
+
 class Reckoning
 {
 public:

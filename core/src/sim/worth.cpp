@@ -1,5 +1,7 @@
 #include "vanguard/sim/worth.h"
 
+#include "vanguard/sim/campaign.h"
+
 #include <algorithm>
 #include <numeric>
 
@@ -24,6 +26,16 @@ double LeadWorth::of(const Position & position) const
 		if(hero.alive)
 			best = std::max(best, static_cast<double>(hero.army.total()) * hero.might);
 	return best;
+}
+
+ProspectWorth::ProspectWorth(int days)
+	: days(days)
+{
+}
+
+double ProspectWorth::of(const Position & position) const
+{
+	return LeadWorth().of(position) + static_cast<double>(position.income[Res::Gold] * days) / Habits{}.armyGold;
 }
 
 double LastEvening::of(const std::vector<double> & evenings) const

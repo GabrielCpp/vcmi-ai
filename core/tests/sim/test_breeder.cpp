@@ -34,6 +34,17 @@ TEST(Breeding, ASeasonScoresTheMeanOfItsMonths)
 	EXPECT_EQ(bench.season.score(lairFirst), 1500.0);
 }
 
+TEST(Worth, AProspectAddsWhatItsDaysOfIncomeBuy)
+{
+	Position position;
+	position.captains.resize(1);
+	position.captains[0].army = Army(1000);
+	position.income[Res::Gold] = 700;
+	EXPECT_DOUBLE_EQ(LeadWorth().of(position), 1000.0);
+	EXPECT_DOUBLE_EQ(ProspectWorth(14).of(position), 15000.0);
+	EXPECT_DOUBLE_EQ(ProspectWorth(0).of(position), 1000.0);
+}
+
 TEST(Reckoning, TheLastEveningIsTheWorthOfTheMonth)
 {
 	EXPECT_EQ(LastEvening().of({1.0, 5.0, 9.0}), 9.0);

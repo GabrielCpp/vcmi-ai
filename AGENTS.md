@@ -45,7 +45,7 @@ Each bred turn writes two lines to `client.out`. `holds` is the seat's morning a
 `build-core-release/vanguard_sim roll <start>` replays a saved start in the simulator and plans again every `--every` days, as a bred seat does in a match.
 `build-core-release/vanguard_sim mornings <starts...> --leads` plans each saved morning with yesterday's plan carried and prints the general it names.
 `--beyond bare|likeness|truth` picks the land past the fog a bred seat judges its plans in. `truth` reads past the fog, so use it to measure only.
-`--worth army|lead` picks what a bred seat judges a plan by: the sum of its hero armies, or its strongest hero.
+`--worth army|lead|prospect` picks what a bred seat judges a plan by: the sum of its hero armies, its strongest hero, or its strongest hero plus what two weeks of its income buy.
 A bred seat's horizon ends on `--days`. `--rolling` gives it the two-week rolling horizon instead.
 `--build <dir>` runs the plugin from another build tree, such as a copy of `build/` made while a series uses the first.
 

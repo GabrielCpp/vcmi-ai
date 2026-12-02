@@ -156,6 +156,7 @@ Two makers produce it: the live game, and a file saved from a live game.
 | Worth | The role: a Position in, a number out | The plan |
 | Army worth | One variant: the troops of every captain and seat at the horizon, the number the arena writes (revised, r2) | Other variants |
 | Lead worth | One variant: the fighting strength of the strongest captain at the horizon (r12) | Other variants |
+| Prospect worth | One variant: the Lead worth plus the troops the seat's gold income buys over the days it is given, at the default gold price of army (r20) | Other variants |
 | Reckoning | The role: the worth of each evening of a played month in, the worth of the month out (r18) | The Worth that priced the evenings |
 | Last evening | One variant: the month is worth its last evening. For a planner told the day it is judged on (r18) | Other variants |
 | Every evening | One variant: the month is worth the mean of its evenings. For a planner with no judged day (r18) | Other variants |
@@ -471,6 +472,16 @@ Revision log:
   - Mapping. `Rules::sale` is new in `core/include/vanguard/sim/start.h`, written as one `sale` line. A file with no such line sells nothing. `Rulebook::sell` and `Tally::soldGold` are new. `Sell` joins the `Order` variant in `core/include/vanguard/sim/campaign.h`. The plugin's Survey fills the rates from the game's own offer (R36 of the adventure note). The Kingdom planner already sold by the same keep rule (`Outlay::sales`).
   - Built. The core runs 358 tests. The tool takes `--sale N`, which prices wood and ore at N and the four rare resources at twice N on a saved morning with no sale line. Its daily table gains a `sold` column.
   - Checked on saved mornings. `breed --days 14 --worth lead --reckon every --daily --sale 25` on morning 28 of `runs/sides-a`. The seat sells 2,775 of gold on day 28 and 8,175 by day 41. It spends 61.6k on troops by day 41, where it spent 54.8k with no sale.
+
+- r20. Section 2, Appraisal. A plan paid on every evening is also paid for its income.
+  - Who feels it. A seat scored by Lead worth on every evening stays poor. A Capitol raised on day 10 of a two-week month pays four evenings of troops, so the plan buys troops in its place. Replayed from the first morning of `runs/sides-a` (`roll --days 28 --ahead 14 --worth lead`), the seat ends day 28 with 2500 gold a day and 78k of army by every evening, against 4500 a day and 102k by the last evening.
+  - Done. A plan with no judged day raises its income buildings as early as a plan judged on the last day, and still holds its army in the general's hands early.
+  - Forces. What a Position is worth varies with what its owner will still gain from it after the last day played (F3). Income is the part of a Position that pays after the month ends.
+  - Decided. Prospect worth is a variant of Worth. It adds to the Lead worth the army the seat's gold income buys over a number of days, at the default gold price of army (`Habits{}.armyGold`). The assembly gives it the days the Drill looks ahead, so the income counts for one more month of the same length.
+  - Rejected. Rising weights on the later evenings inside Every evening. They trade the early fetch back for the late building, and no weight fits both. A longer month. It costs playing time each morning and still ends before a Capitol pays.
+  - Mapping. `ProspectWorth` is new in `core/include/vanguard/sim/worth.h`. The tool takes `--worth prospect`, the arena takes `--worth prospect`, and the plugin reads `VANGUARD_WORTH=prospect`.
+  - Built. The core runs 360 tests.
+  - Checked offline. The same replay with `--worth prospect --reckon every` ends day 28 with 5500 gold a day, 122k of army and a general's force of 118k, against 88k by Lead worth on the last evening. On ten saved mornings of `runs/sides-a` (days 12 to 30) the general heads for its town on six mornings, against one by Lead worth on the last evening and nine by Lead worth on every evening.
 
 **Lookups resolved.**
 
