@@ -811,6 +811,23 @@ void orders(const Rulebook & rules, const Season & season, const Plan & plan)
 		spot(atlas, evening.captains[i].aim);
 		std::printf(" host %lld\n", static_cast<long long>(evening.captains[i].army.total()));
 	}
+	for(size_t seat = 0; seat < start.towns.size(); ++seat)
+	{
+		const TownSpec & town = start.towns[seat];
+		std::printf("  town %d reserve %lld goals:", town.id, static_cast<long long>(plan.habits.reserve));
+		for(size_t i = 0; seat < plan.builds.size() && i < plan.builds[seat].size(); ++i)
+			if(const int goal = plan.builds[seat][i]; goal >= 0 && goal < static_cast<int>(town.buildings.size()) && !position.seats[seat].built[goal])
+				std::printf(" %d", town.buildings[goal].id);
+		std::printf(" | raises:");
+		for(const Order & order : given)
+			if(const Raise * raise = std::get_if<Raise>(&order); raise && raise->seat == static_cast<int>(seat))
+				std::printf(" %d", town.buildings[raise->building].id);
+		std::printf(" | levies:");
+		for(const Order & order : given)
+			if(const Levy * levy = std::get_if<Levy>(&order); levy && levy->seat == static_cast<int>(seat))
+				std::printf(" %d*%d", levy->level, levy->count);
+		std::printf(" | gold %lld to %lld\n", static_cast<long long>(position.purse[Res::Gold]), static_cast<long long>(evening.purse[Res::Gold]));
+	}
 	std::printf("  ahead:");
 	std::vector<uint8_t> marks = position.marks;
 	const Position end = vanguard::sim::play(rules, position, plan, season.lastDay, [&](const Position & at)
