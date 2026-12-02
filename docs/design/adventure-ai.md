@@ -526,6 +526,15 @@ Revision log:
   tile from the game's own rule, `checkForVisitableDir`, one question per neighbour. A
   mine, a dwelling and most places close their three upper sides. The plan now prices a
   place by the way the game allows.
+- R35. Section 2, Regroup, and the mapping. A hero with seven kinds walked to a dwelling
+  that sells an eighth, and the game sold nothing. The month simulator buys there by
+  Regroup and drops the weakest stack, so the plan sent the general back every day. In
+  `runs/sides-a` it returned to two dwellings from day 42 to day 56, and the whole match
+  logged two dwelling sales. The game lets no stack be dismissed while the dwelling's
+  window is open (`server/queries/MapQueries.cpp:162`). The adapter now asks Regroup
+  before the last step onto a dwelling, and dismisses the stack Regroup gives up
+  (`VcmiGame::makeRoomAt`). It makes room for one new kind a visit. A dwelling that
+  sells two new kinds sells the second on the next visit.
 
 Lookups resolved:
 

@@ -75,6 +75,7 @@ private:
 	const CGTownInstance * ourTown(vanguard::ObjectId id) const;
 	const CGTownInstance * marketTown() const;
 	bool monsterAt(const int3 & at) const;
+	void makeRoomAt(const CGHeroInstance & buyer, const int3 & at);
 	bool atGate(const CGHeroInstance & walker, const CGTownInstance & town) const;
 	bool pass(vanguard::ObjectId from, vanguard::ObjectId to, vanguard::ObjectId town);
 	vanguard::MoveResult walk(vanguard::ObjectId hero, vanguard::Tile to, bool askFriends);

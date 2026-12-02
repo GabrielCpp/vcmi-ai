@@ -614,6 +614,18 @@ bool VcmiGame::monsterAt(const int3 & at) const
 	return false;
 }
 
+void VcmiGame::makeRoomAt(const CGHeroInstance & buyer, const int3 & at)
+{
+	for(const CGObjectInstance * object : cb.getVisitableObjs(at, false))
+	{
+		const auto * dwelling = dynamic_cast<const CGDwelling *>(object);
+		if(!dwelling || object->ID == Obj::TOWN)
+			continue;
+		for(const vanguard::Recruit & recruit : purchasesAt(*dwelling, cb.getResourceAmount()))
+			makeRoom(cb, buyer, dwelling->creatures[recruit.level].second.back(), recruit.count, [this]() { settle(); });
+	}
+}
+
 bool VcmiGame::atGate(const CGHeroInstance & walker, const CGTownInstance & town) const
 {
 	const int3 gate = town.visitablePos();
@@ -888,6 +900,10 @@ vanguard::MoveResult VcmiGame::walk(vanguard::ObjectId heroId, vanguard::Tile to
 	if(hero->visitablePos() == target)
 	{
 		seen.reset();
+		makeRoomAt(*hero, target);
+		hero = ourHero(heroId);
+		if(!hero)
+			return vanguard::MoveResult::HeroLost;
 		cb.moveHero(hero, hero->convertFromVisitablePos(target), false);
 		settle();
 		return ourHero(heroId) ? vanguard::MoveResult::Arrived : vanguard::MoveResult::HeroLost;
@@ -924,6 +940,13 @@ vanguard::MoveResult VcmiGame::walk(vanguard::ObjectId heroId, vanguard::Tile to
 		if(next.coord == before)
 			continue;
 
+		if(i == 1)
+		{
+			makeRoomAt(*hero, target);
+			hero = ourHero(heroId);
+			if(!hero)
+				return vanguard::MoveResult::HeroLost;
+		}
 		cb.moveHero(hero, hero->convertFromVisitablePos(next.coord), false);
 		settle();
 
