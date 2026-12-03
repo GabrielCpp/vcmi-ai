@@ -207,7 +207,7 @@ TEST(Start, ANameWithASpaceIsWrittenAsOneWord)
 TEST(Start, RefusesAnotherVersion)
 {
 	std::string text = written(sample());
-	replace(text, "vanguard-start 4", "vanguard-start 5");
+	replace(text, "vanguard-start 5", "vanguard-start 6");
 	std::istringstream in(text);
 	EXPECT_THROW(read(in), BadStart);
 }
@@ -277,7 +277,7 @@ TEST(Start, ATextWithNoUsedLineLeavesEveryPlaceFresh)
 TEST(Start, ATextWithNoSideLineLeavesEveryTileOpen)
 {
 	std::string text = written(sample());
-	replace(text, "vanguard-start 4", "vanguard-start 2");
+	replace(text, "vanguard-start 5", "vanguard-start 2");
 	replace(text, "side 2 1 0 253\n", "");
 	std::istringstream in(text);
 	const Start start = read(in);
@@ -393,7 +393,7 @@ TEST(Start, KindsComeBackTheSameFromTheirText)
 TEST(Start, AStartOfVersionOneReadsEveryArmyAsOneKind)
 {
 	std::string text = written(sample());
-	replace(text, "vanguard-start 4", "vanguard-start 1");
+	replace(text, "vanguard-start 5", "vanguard-start 1");
 	replaceAll(text, " kind -1", "");
 	replaceAll(text, " lone 0", "");
 	replaceAll(text, "-1:", "");

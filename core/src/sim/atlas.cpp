@@ -164,7 +164,12 @@ Node Atlas::placeNode(int index) const
 
 Node Atlas::seatNode(int town) const
 {
-	return static_cast<Node>(start_.places.size()) + town;
+	return seatNodes_[town];
+}
+
+int Atlas::seatAt(Node node) const
+{
+	return node >= 0 && node < static_cast<Node>(seatAt_.size()) ? seatAt_[node] : -1;
 }
 
 Node Atlas::campNode(int hero) const
@@ -283,7 +288,19 @@ void Atlas::makeNodes(Scratch & scratch)
 	}
 	for(size_t i = 0; i < start_.towns.size(); ++i)
 	{
-		add(NodeKind::Seat, start_.towns[i].tile, static_cast<int>(i));
+		const TownSpec & town = start_.towns[i];
+		if(town.held)
+		{
+			seatNodes_.push_back(add(NodeKind::Seat, town.tile, static_cast<int>(i)));
+			continue;
+		}
+		const auto place = std::find_if(start_.places.begin(), start_.places.end(), [&](const PlaceSpec & spec)
+		{
+			return spec.id == town.id;
+		});
+		if(place == start_.places.end())
+			throw BadStart("town " + std::to_string(town.id) + " is not held and has no place");
+		seatNodes_.push_back(static_cast<Node>(place - start_.places.begin()));
 	}
 	for(size_t i = 0; i < start_.heroes.size(); ++i)
 	{
@@ -293,6 +310,9 @@ void Atlas::makeNodes(Scratch & scratch)
 			there = add(NodeKind::Camp, tile, static_cast<int>(i));
 		camps_.push_back(there);
 	}
+	seatAt_.assign(nodes_.size(), -1);
+	for(size_t i = 0; i < seatNodes_.size(); ++i)
+		seatAt_[seatNodes_[i]] = static_cast<int>(i);
 
 	scratch.zoneStart.assign(scratch.tiles + 1, 0);
 	for(const PlaceSpec & place : start_.places)

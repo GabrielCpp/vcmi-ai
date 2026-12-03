@@ -1,0 +1,216 @@
+#include "world.h"
+
+#include "vanguard/sim/campaign.h"
+
+#include <sstream>
+
+using namespace vanguard;
+using namespace vanguard::sim;
+using namespace vanguard::sim::fixture;
+
+namespace
+{
+
+constexpr int TownId = 77;
+
+Start frontier(int heroX = 0)
+{
+	Start start = grass(13, 3);
+	start.purse[Res::Gold] = 5000;
+	addHero(start, heroX, 1);
+	int town = addTown(start, 6, 1);
+	TownSpec & spec = start.towns[town];
+	spec.id = TownId;
+	spec.held = false;
+	spec.garrison = Army(900);
+	BuildingSpec hall = building(1, 0);
+	hall.built = true;
+	hall.daily[Res::Gold] = 500;
+	BuildingSpec lair = building(2, 0);
+	lair.built = true;
+	lair.level = 0;
+	lair.growth = 10;
+	lair.unitStrength = 50;
+	lair.unitCost[Res::Gold] = 60;
+	BuildingSpec nest = building(3, 1000);
+	nest.level = 1;
+	nest.growth = 6;
+	nest.unitStrength = 200;
+	nest.unitCost[Res::Gold] = 250;
+	spec.buildings = {hall, lair, nest};
+	spec.waiting = {8, 0};
+	int place = addPlace(start, 6, 1);
+	start.places[place].id = TownId;
+	start.places[place].kind = "town";
+	start.places[place].renewal = Renewal::Owned;
+	start.places[place].gift.daily[Res::Gold] = 500;
+	return start;
+}
+
+const Leg * firstLeg(const std::vector<Order> & orders)
+{
+	for(const Order & order : orders)
+		if(const Leg * leg = std::get_if<Leg>(&order))
+			return leg;
+	return nullptr;
+}
+
+}
+
+TEST(Capture, ATownNotHeldIsAPlaceAndNoSeat)
+{
+	World world(frontier());
+	const Node town = world.atlas.seatNode(0);
+	EXPECT_EQ(town, world.place(0));
+	EXPECT_EQ(world.atlas.node(town).kind, NodeKind::Place);
+	EXPECT_EQ(world.atlas.seatAt(town), 0);
+	EXPECT_EQ(world.atlas.seatAt(world.atlas.campNode(0)), -1);
+}
+
+TEST(Capture, ATownNotHeldGivesNothingBeforeAHeroTakesIt)
+{
+	World world(frontier(6));
+	EXPECT_FALSE(world.rules.holds(world.position, 0));
+	EXPECT_EQ(world.position.income[Res::Gold], 0);
+	EXPECT_EQ(world.position.seats[0].garrison.total(), 0);
+	EXPECT_FALSE(world.rules.canBuild(world.position, 0, 2));
+	EXPECT_FALSE(world.rules.build(world.position, 0, 2));
+	EXPECT_EQ(world.rules.recruit(world.position, 0, 0), 0);
+	EXPECT_EQ(world.rules.enlist(world.position, 0, 0, 4), 0);
+	EXPECT_FALSE(world.rules.hire(world.position, 0));
+	EXPECT_EQ(world.rules.seatUnder(world.position, 0), -1);
+	EXPECT_EQ(world.position.seats[0].waiting[0], 8);
+	EXPECT_EQ(world.position.purse[Res::Gold], 5000);
+}
+
+TEST(Capture, ACaptainThatTakesTheTownHoldsItAsASeat)
+{
+	World world(frontier());
+	world.travel(0, world.atlas.seatNode(0));
+	EXPECT_TRUE(world.rules.holds(world.position, 0));
+	EXPECT_EQ(world.position.income[Res::Gold], 500);
+	EXPECT_EQ(world.rules.seatUnder(world.position, 0), 0);
+	EXPECT_EQ(world.rules.recruit(world.position, 0, 0), 400);
+	EXPECT_EQ(world.position.seats[0].waiting[0], 0);
+	EXPECT_EQ(world.position.captains[0].army.total(), 1400);
+	EXPECT_EQ(world.position.purse[Res::Gold], 5000 - 8 * 60);
+	EXPECT_TRUE(world.rules.canBuild(world.position, 0, 2));
+	EXPECT_TRUE(world.rules.build(world.position, 0, 2));
+	EXPECT_EQ(world.position.purse[Res::Gold], 4000 - 8 * 60);
+}
+
+TEST(Capture, ATownNotHeldFillsAtHalfRateAndAtFullRateOnceHeld)
+{
+	World world(frontier());
+	for(int i = 0; i < 7; ++i)
+		world.rules.dawn(world.position);
+	EXPECT_EQ(world.position.day, 8);
+	EXPECT_EQ(world.position.seats[0].waiting[0], 8 + 5);
+	EXPECT_EQ(world.position.seats[0].waiting[1], 0);
+	world.travel(0, world.atlas.seatNode(0));
+	for(int i = 0; i < 7; ++i)
+		world.rules.dawn(world.position);
+	EXPECT_EQ(world.position.seats[0].waiting[0], 8 + 5 + 10);
+}
+
+TEST(Capture, ATownSellsWhatWaitsAndWhatTheWeeksBring)
+{
+	World world(frontier());
+	EXPECT_EQ(world.rules.sells(world.position, 0, 0), 8 * 50);
+	EXPECT_EQ(world.rules.sells(world.position, 0, 2), (8 + 2 * 5) * 50);
+	world.travel(0, world.atlas.seatNode(0));
+	EXPECT_EQ(world.rules.sells(world.position, 0, 2), (8 + 2 * 10) * 50);
+}
+
+TEST(Capture, ATownNotHeldWithNoPlaceIsRefused)
+{
+	Start start = frontier();
+	start.places[0].id = TownId + 1;
+	EXPECT_THROW(Atlas(start, quiet()), BadStart);
+}
+
+TEST(Capture, AHeldTownKeepsItsSeatNodeBesideAPlaceOfItsId)
+{
+	Start start = frontier();
+	start.towns[0].held = true;
+	World world(start);
+	EXPECT_EQ(world.atlas.node(world.atlas.seatNode(0)).kind, NodeKind::Seat);
+	EXPECT_NE(world.atlas.seatNode(0), world.place(0));
+	EXPECT_EQ(world.position.seats[0].garrison.total(), 900);
+	EXPECT_EQ(world.position.income[Res::Gold], 500);
+}
+
+TEST(Capture, ThePlanWalksToATownForTheTroopsItSells)
+{
+	Start start = frontier(6);
+	start.heroes[0].tile = {3, 1, 0};
+	start.places[0].gift.daily[Res::Gold] = 0;
+	start.towns[0].buildings[0].daily[Res::Gold] = 0;
+	start.towns[0].waiting = {60, 0};
+	int pile = addPlace(start, 0, 1);
+	start.places[pile].gift.once[Res::Gold] = 400;
+	World world(start);
+	Plan plan;
+	const std::vector<Order> orders = today(world.rules, world.position, plan, 9);
+	const Leg * leg = firstLeg(orders);
+	ASSERT_NE(leg, nullptr);
+	EXPECT_EQ(leg->to, world.atlas.seatNode(0));
+}
+
+TEST(Capture, ATownWithNothingToSellLosesToThePile)
+{
+	Start start = frontier(6);
+	start.heroes[0].tile = {3, 1, 0};
+	start.places[0].gift.daily[Res::Gold] = 0;
+	start.towns[0].buildings[0].daily[Res::Gold] = 0;
+	start.towns[0].buildings[1].built = false;
+	start.towns[0].waiting = {0, 0};
+	int pile = addPlace(start, 0, 1);
+	start.places[pile].gift.once[Res::Gold] = 400;
+	World world(start);
+	Plan plan;
+	const std::vector<Order> orders = today(world.rules, world.position, plan, 9);
+	const Leg * leg = firstLeg(orders);
+	ASSERT_NE(leg, nullptr);
+	EXPECT_EQ(leg->to, world.place(pile));
+}
+
+TEST(Capture, AForecastTakesTheTownBuildsInItAndBuysItsTroops)
+{
+	World world(frontier());
+	Plan plan;
+	plan.builds = {{2}};
+	const Position end = play(world.rules, world.position, plan, 9);
+	EXPECT_TRUE(end.marks[world.atlas.seatNode(0)] & Ours);
+	EXPECT_TRUE(end.seats[0].built[2]);
+	EXPECT_EQ(end.income[Res::Gold], 500);
+	EXPECT_GT(end.captains[0].army.total() + end.seats[0].garrison.total(), 1000 + 8 * 50);
+}
+
+TEST(Capture, AStartKeepsATownNotHeldThroughItsText)
+{
+	const Start start = frontier();
+	std::stringstream stream;
+	write(start, stream);
+	EXPECT_NE(stream.str().find(" held 0\n"), std::string::npos);
+	const Start back = read(stream);
+	EXPECT_EQ(back, start);
+	EXPECT_FALSE(back.towns[0].held);
+}
+
+TEST(Capture, AnOlderTextWithNoHeldWordReadsTheTownAsHeld)
+{
+	Start start = frontier();
+	start.towns[0].held = true;
+	std::ostringstream out;
+	write(start, out);
+	std::string text = out.str();
+	const size_t at = text.find(" held 1\n");
+	ASSERT_NE(at, std::string::npos);
+	text.erase(at, 7);
+	const size_t version = text.find("vanguard-start 5");
+	ASSERT_NE(version, std::string::npos);
+	text.replace(version, 16, "vanguard-start 4");
+	std::istringstream in(text);
+	EXPECT_TRUE(read(in).towns[0].held);
+}

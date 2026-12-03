@@ -75,6 +75,7 @@ public:
 	const PlaceSpec * place(Node node) const;
 	Node placeNode(int index) const;
 	Node seatNode(int town) const;
+	int seatAt(Node node) const;
 	Node campNode(int hero) const;
 	std::span<const Node> rivals() const;
 	std::span<const Way> ways(Node from) const;
@@ -96,6 +97,8 @@ private:
 	Start start_;
 	AtlasOptions options_;
 	std::vector<NodeInfo> nodes_;
+	std::vector<Node> seatNodes_;
+	std::vector<int> seatAt_;
 	std::vector<Node> camps_;
 	std::vector<Node> rivals_;
 	std::vector<int> wayStart_;

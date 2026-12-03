@@ -274,6 +274,8 @@ private:
 		stale = false;
 		for(const TownSpec & town : start.towns)
 		{
+			if(!town.held)
+				continue;
 			for(const Hero & hero : game.heroes())
 				if(hero.id != chief)
 					game.leaveGarrison(hero.id, town.id);

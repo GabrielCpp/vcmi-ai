@@ -12,7 +12,7 @@
 namespace vanguard::sim
 {
 
-inline constexpr int StartVersion = 4;
+inline constexpr int StartVersion = 5;
 
 enum class Renewal
 {
@@ -109,6 +109,7 @@ struct TownSpec
 	Tile tile;
 	Army garrison;
 	bool builtToday = false;
+	bool held = true;
 	std::vector<BuildingSpec> buildings;
 	std::vector<int> waiting;
 

@@ -69,13 +69,14 @@ Position first(const Atlas & atlas, uint64_t seed)
 	for(const TownSpec & town : start.towns)
 	{
 		Seat seat;
-		seat.garrison = town.garrison;
-		seat.builtToday = town.builtToday;
+		if(town.held)
+			seat.garrison = town.garrison;
+		seat.builtToday = town.held && town.builtToday;
 		seat.waiting = town.waiting;
 		for(const BuildingSpec & building : town.buildings)
 		{
 			seat.built.push_back(building.built ? 1 : 0);
-			if(building.built && !replaced(town, building.id))
+			if(town.held && building.built && !replaced(town, building.id))
 				position.income += building.daily;
 		}
 		position.seats.push_back(std::move(seat));

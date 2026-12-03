@@ -321,6 +321,11 @@ bool Rulebook::visit(Position & position, int captain) const
 	case NodeKind::Place:
 		break;
 	}
+	if(const int seat = atlas_.seatAt(node); seat >= 0 && holds(position, seat))
+	{
+		handOver(position, captain);
+		return true;
+	}
 
 	const PlaceSpec & place = *atlas_.place(node);
 	if(place.guard > 0 && !(position.marks[node] & Fallen))
@@ -367,10 +372,55 @@ int Rulebook::seatUnder(const Position & position, int captain) const
 	if(captain < 0 || captain >= static_cast<int>(position.captains.size()))
 		return -1;
 	const Captain & hero = position.captains[captain];
-	const NodeInfo & info = atlas_.node(hero.at);
-	if(!hero.alive || hero.gone > 0 || info.kind != NodeKind::Seat)
+	const int seat = atlas_.seatAt(hero.at);
+	if(!hero.alive || hero.gone > 0 || seat < 0 || !holds(position, seat))
 		return -1;
-	return info.spec;
+	return seat;
+}
+
+bool Rulebook::holds(const Position & position, int seat) const
+{
+	return atlas_.start().towns[seat].held || (position.marks[atlas_.seatNode(seat)] & Ours) != 0;
+}
+
+int Rulebook::grows(const Position & position, int seat, int level) const
+{
+	const TownSpec & town = atlas_.start().towns[seat];
+	const Seat & state = position.seats[seat];
+	int fort = 0;
+	int growth = -1;
+	int horde = 0;
+	for(size_t i = 0; i < town.buildings.size(); ++i)
+	{
+		if(!state.built[i])
+			continue;
+		const BuildingSpec & spec = town.buildings[i];
+		fort = std::max(fort, spec.fort);
+		if(spec.level == level)
+			growth = std::max(growth, spec.growth);
+		if(spec.hordeLevel == level)
+			horde += spec.hordeGrowth;
+	}
+	if(growth < 0)
+		return 0;
+	const int whole = growth * (100 + fort) / 100 + horde;
+	return holds(position, seat) ? whole : whole / 2;
+}
+
+int64_t Rulebook::sells(const Position & position, int seat, int weeks) const
+{
+	const TownSpec & town = atlas_.start().towns[seat];
+	const Seat & state = position.seats[seat];
+	int64_t strength = 0;
+	for(size_t level = 0; level < state.waiting.size(); ++level)
+	{
+		const int dwelling = dwellingOf(position, seat, static_cast<int>(level));
+		if(dwelling < 0)
+			continue;
+		const int64_t units = state.waiting[level] + static_cast<int64_t>(grows(position, seat, static_cast<int>(level))) * weeks;
+		strength += units * town.buildings[dwelling].unitStrength;
+	}
+	return strength;
 }
 
 bool Rulebook::muster(Position & position, int captain) const
@@ -629,7 +679,7 @@ bool Rulebook::heldElsewhere(const Position & position, int seat, int building) 
 		return false;
 	for(int other = 0; other < static_cast<int>(position.seats.size()); ++other)
 	{
-		const int index = other == seat ? -1 : atlas_.buildingIndex(other, spec.id);
+		const int index = other == seat || !holds(position, other) ? -1 : atlas_.buildingIndex(other, spec.id);
 		if(index >= 0 && position.seats[other].built[index])
 			return true;
 	}
@@ -638,7 +688,7 @@ bool Rulebook::heldElsewhere(const Position & position, int seat, int building) 
 
 bool Rulebook::canBuild(const Position & position, int seat, int building) const
 {
-	if(!needsMet(position, seat, building) || heldElsewhere(position, seat, building))
+	if(!holds(position, seat) || !needsMet(position, seat, building) || heldElsewhere(position, seat, building))
 		return false;
 	const Seat & state = position.seats[seat];
 	if(state.built[building] || state.builtToday)
@@ -711,6 +761,8 @@ Resources Rulebook::kept(const Position & position) const
 	{
 		const TownSpec & town = start.towns[seat];
 		const Seat & state = position.seats[seat];
+		if(!holds(position, static_cast<int>(seat)))
+			continue;
 		for(size_t i = 0; i < town.buildings.size(); ++i)
 			if(!state.built[i])
 				kept += town.buildings[i].cost;
@@ -762,6 +814,8 @@ void Rulebook::collect(Position & position, int seat) const
 
 int64_t Rulebook::recruit(Position & position, int seat, int64_t keep) const
 {
+	if(!holds(position, seat))
+		return 0;
 	const TownSpec & town = atlas_.start().towns[seat];
 	const Seat & state = position.seats[seat];
 	std::vector<Offer> offers;
@@ -790,7 +844,7 @@ int64_t Rulebook::recruit(Position & position, int seat, int64_t keep) const
 
 int64_t Rulebook::enlist(Position & position, int seat, int level, int64_t count, int64_t keep) const
 {
-	if(seat < 0 || seat >= static_cast<int>(position.seats.size()) || level < 0 || level >= static_cast<int>(position.seats[seat].waiting.size()) || count <= 0)
+	if(seat < 0 || seat >= static_cast<int>(position.seats.size()) || level < 0 || level >= static_cast<int>(position.seats[seat].waiting.size()) || count <= 0 || !holds(position, seat))
 		return 0;
 	int dwelling = dwellingOf(position, seat, level);
 	if(dwelling < 0)
@@ -807,7 +861,7 @@ bool Rulebook::hire(Position & position, int seat) const
 	int living = 0;
 	for(const Captain & hero : position.captains)
 		living += hero.alive ? 1 : 0;
-	if(living >= rules.heroCap || position.captains.size() >= 8 || !position.purse.covers(rules.hireCost))
+	if(living >= rules.heroCap || position.captains.size() >= 8 || !position.purse.covers(rules.hireCost) || !holds(position, seat))
 		return false;
 	position.purse -= rules.hireCost;
 	position.tally.hireGold += rules.hireCost[Res::Gold];
@@ -859,31 +913,8 @@ void Rulebook::dawn(Position & position) const
 	position.tavern.assign(TavernSlots, Army(start.rules.hireArmy));
 
 	for(size_t s = 0; s < position.seats.size(); ++s)
-	{
-		const TownSpec & town = start.towns[s];
-		Seat & seat = position.seats[s];
-		int fort = 0;
-		for(size_t i = 0; i < town.buildings.size(); ++i)
-			if(seat.built[i])
-				fort = std::max(fort, town.buildings[i].fort);
-		for(size_t level = 0; level < seat.waiting.size(); ++level)
-		{
-			int growth = -1;
-			int horde = 0;
-			for(size_t i = 0; i < town.buildings.size(); ++i)
-			{
-				if(!seat.built[i])
-					continue;
-				const BuildingSpec & spec = town.buildings[i];
-				if(spec.level == static_cast<int>(level))
-					growth = std::max(growth, spec.growth);
-				if(spec.hordeLevel == static_cast<int>(level))
-					horde += spec.hordeGrowth;
-			}
-			if(growth >= 0)
-				seat.waiting[level] += growth * (100 + fort) / 100 + horde;
-		}
-	}
+		for(size_t level = 0; level < position.seats[s].waiting.size(); ++level)
+			position.seats[s].waiting[level] += grows(position, static_cast<int>(s), static_cast<int>(level));
 	for(Node n = 0; n < static_cast<Node>(start.places.size()); ++n)
 	{
 		const PlaceSpec & place = start.places[n];

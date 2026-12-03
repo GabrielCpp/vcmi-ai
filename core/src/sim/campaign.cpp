@@ -13,6 +13,7 @@ namespace
 {
 
 constexpr int OrdersPerDay = 16;
+constexpr double BoughtShare = 0.5;
 
 struct Reading
 {
@@ -43,6 +44,12 @@ int64_t handover(const Context & context, const Position & position, int captain
 	}
 	pass(garrison, held);
 	return held.total() - army.total();
+}
+
+int heldSeat(const Context & context, const Position & position, Node node)
+{
+	const int seat = context.atlas.seatAt(node);
+	return seat >= 0 && context.rulebook.holds(position, seat) ? seat : -1;
 }
 
 int64_t buyable(const Context & context, const Position & position, Node node, size_t slot)
@@ -82,6 +89,8 @@ bool spent(const Context & context, const Position & position, int captain, Node
 	case NodeKind::Place:
 		break;
 	}
+	if(const int seat = context.atlas.seatAt(node); seat >= 0)
+		return context.rulebook.holds(position, seat) && handover(context, position, captain, seat) <= 0;
 	if(barren(context, position, node))
 		return true;
 	switch(context.atlas.place(node)->renewal)
@@ -107,7 +116,7 @@ bool aimedByOther(const Position & position, int captain, Node node)
 
 bool claimed(const Context & context, const Position & position, int captain, Node node)
 {
-	if(general(position) >= 0 && context.atlas.node(node).kind == NodeKind::Seat)
+	if(general(position) >= 0 && heldSeat(context, position, node) >= 0)
 		return false;
 	return aimedByOther(position, captain, node);
 }
@@ -154,6 +163,12 @@ Reading read(const Context & context, const Position & position, int captain, No
 		break;
 	case NodeKind::Place:
 	{
+		const int seat = context.atlas.seatAt(node);
+		if(seat >= 0 && context.rulebook.holds(position, seat))
+		{
+			gain = static_cast<double>(handover(context, position, captain, seat)) * habits.armyGold;
+			break;
+		}
 		const PlaceSpec & place = *context.atlas.place(node);
 		if(place.guard > 0 && !(position.marks[node] & Fallen) && !fightable(context, position, ours, node, reading.lossShare, experience))
 			return reading;
@@ -174,7 +189,13 @@ Reading read(const Context & context, const Position & position, int captain, No
 		gain += static_cast<double>(gift.army.total()) * habits.armyGold;
 		gain += (gift.might - 1.0) * static_cast<double>(hero.army.total()) * habits.armyGold;
 		for(size_t i = 0; i < gift.units.size(); ++i)
-			gain += 0.5 * static_cast<double>(buyable(context, position, node, i) * gift.units[i].unitStrength) * habits.armyGold;
+			gain += BoughtShare * static_cast<double>(buyable(context, position, node, i) * gift.units[i].unitStrength) * habits.armyGold;
+		if(seat >= 0)
+		{
+			const int arrive = position.day + static_cast<int>(std::ceil(days));
+			const int weeks = std::max(0, (context.lastDay - 1) / 7 - (arrive - 1) / 7);
+			gain += BoughtShare * static_cast<double>(context.rulebook.sells(position, seat, weeks)) * habits.armyGold;
+		}
 		break;
 	}
 	}
@@ -268,7 +289,7 @@ Errand errand(const Context & context, const Position & position, int captain)
 	const int under = rulebook.seatUnder(position, captain);
 	for(int seat = -1; seat < static_cast<int>(position.seats.size()); ++seat)
 	{
-		if(seat == under && seat >= 0)
+		if(seat >= 0 && (seat == under || !rulebook.holds(position, seat)))
 			continue;
 		const Node home = seat < 0 ? NoNode : context.atlas.seatNode(seat);
 		const int from = seat < 0 ? under : seat;
@@ -302,7 +323,7 @@ Errand fetch(const Context & context, const Position & position, int captain)
 	{
 		const Node home = context.atlas.seatNode(seat);
 		const int walk = context.atlas.far(hero.at, home);
-		if(walk <= 0 || !(position.marks[home] & Known) || claimed(context, position, captain, home))
+		if(walk <= 0 || !context.rulebook.holds(position, seat) || !(position.marks[home] & Known) || claimed(context, position, captain, home))
 			continue;
 		const double gain = static_cast<double>(handover(context, position, captain, seat)) * context.plan.habits.armyGold;
 		const double score = gain / (static_cast<double>(walk) / std::max(1, hero.daily));
@@ -581,7 +602,8 @@ void day(const Context & context, Position & position)
 	std::vector<int64_t> keep(seats, habits.reserve);
 	trade(context, position);
 	for(int s = 0; s < seats; ++s)
-		keep[s] = std::max(keep[s], works(context, position, s));
+		if(context.rulebook.holds(position, s))
+			keep[s] = std::max(keep[s], works(context, position, s));
 	for(int s = 0; s < seats; ++s)
 		if(living(position) < habits.heroes && position.purse[Res::Gold] - habits.reserve >= rules.hireCost[Res::Gold] && context.rulebook.hire(position, s) && context.orders)
 			context.orders->push_back(Call{s});

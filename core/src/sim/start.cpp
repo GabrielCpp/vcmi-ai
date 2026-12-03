@@ -435,7 +435,8 @@ void write(const Start & start, std::ostream & out)
 	{
 		out << "town " << town.id << ' ' << town.tile.x << ' ' << town.tile.y << ' ' << town.tile.z
 			<< " garrison " << text(town.garrison)
-			<< " built-today " << (town.builtToday ? 1 : 0) << '\n';
+			<< " built-today " << (town.builtToday ? 1 : 0)
+			<< " held " << (town.held ? 1 : 0) << '\n';
 		for(const BuildingSpec & building : town.buildings)
 		{
 			out << "building " << town.id << ' ' << building.id << ' ' << word(building.name)
@@ -671,6 +672,7 @@ Start read(std::istream & in)
 			town.garrison = line.army();
 			line.expect("built-today");
 			town.builtToday = line.flag();
+			town.held = line.after("held", 1) != 0;
 			start.towns.push_back(std::move(town));
 		}
 		else if(key == "building")
