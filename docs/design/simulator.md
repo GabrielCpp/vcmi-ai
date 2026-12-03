@@ -615,6 +615,13 @@ Revision log:
   - Mapping. The role `Worth::of(rulebook, position)` and `OutputWorth` (`core/include/vanguard/sim/worth.h`, `core/src/sim/worth.cpp`). `MusterWorth::mustered` holds the sum both scores share. `toil`, `enlist` and `seatsAlone` split the town work out of `day` (`core/src/sim/campaign.cpp`). `Season::played` hands the score the rulebook the plan was played on (`core/src/sim/breeder.cpp`). `--worth output` in `core/tools/vanguard_sim.cpp`.
   - Built. The core runs 462 tests, 8 of them new in `core/tests/sim/test_output.cpp`.
   - Checked on saved mornings. Under the muster score the 49 mornings of `runs/series16-m1-red` give the same orders and scores as before the split of `day`. A breed of 3000 months on day 36 takes 9.4 s against 5.1 s. The default plan scores 1% to 4% above muster on days 8 to 56. On day 29, a plan told to take the crystal mine's guard and the mine first gains 30.5k over the default plan under output and 21.7k under muster, with the same walk. Bred goals of days 29 to 34 are dwellings on every morning under output, the top dwelling's branch among them, against one dwelling in six under muster.
+- r37. Section 2, towns. An upgrade of a dwelling adds no troops on the day it is built.
+  - Who feels it. A player who faces Vanguard sees it pay for an upgraded dwelling and then buy nothing from it. In `runs/series16` the game refused 4, 8 and 3 recruit orders outright, each for a level whose upgrade was built the same morning or that had nothing waiting.
+  - The cause. `Rulebook::build` added a week of growth for every dwelling building. The game adds it for the first dwelling of a level alone (`processBeforeBuiltStructure` in the game's `server/CGameHandler.cpp`). So the forecast counted a free week of the upgraded kind for each upgrade and ordered troops that did not exist.
+  - The rule. `Rulebook::build` adds the growth when no dwelling of that level stood before.
+  - Mapping. `Rulebook::build` (`core/src/sim/rulebook.cpp`).
+  - Built. The core runs 463 tests, one of them new in `core/tests/sim/test_rulebook.cpp`.
+  - Checked on saved mornings. On day 19 of `runs/series16-m1-red`, a plan told to raise the level-5 upgrade bought 3 creatures of that level with none waiting. With the rule it buys none of that level and 16 of the level that has 19 waiting.
 
 **Lookups resolved.**
 

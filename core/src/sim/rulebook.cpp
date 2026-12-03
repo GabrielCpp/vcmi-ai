@@ -713,6 +713,7 @@ bool Rulebook::build(Position & position, int seat, int building) const
 	const TownSpec & town = atlas_.start().towns[seat];
 	const BuildingSpec & spec = town.buildings[building];
 	Seat & state = position.seats[seat];
+	const bool firstOfLevel = spec.level >= 0 && dwellingOf(position, seat, spec.level) < 0;
 	position.purse -= spec.cost;
 	position.tally.buildGold += spec.cost[Res::Gold];
 	state.built[building] = 1;
@@ -721,7 +722,7 @@ bool Rulebook::build(Position & position, int seat, int building) const
 	int replaced = atlas_.buildingIndex(seat, spec.replaces);
 	if(replaced >= 0 && state.built[replaced])
 		position.income -= town.buildings[replaced].daily;
-	if(spec.level >= 0)
+	if(firstOfLevel)
 	{
 		if(static_cast<int>(state.waiting.size()) <= spec.level)
 			state.waiting.resize(spec.level + 1, 0);

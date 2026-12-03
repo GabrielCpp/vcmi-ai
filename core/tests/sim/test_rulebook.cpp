@@ -498,6 +498,20 @@ TEST(Rulebook, ADwellingAddsItsGrowthAtOnce)
 	EXPECT_EQ(world.position.seats[0].waiting[0], 14);
 }
 
+TEST(Rulebook, AnUpgradeOfADwellingAddsNoGrowth)
+{
+	Start start = townStart();
+	BuildingSpec base = dwelling(1, 0, 14, 100, 60, 50);
+	base.built = true;
+	BuildingSpec upgraded = dwelling(2, 0, 14, 150, 90, 50);
+	upgraded.replaces = 1;
+	start.towns[0].buildings = {base, upgraded};
+	start.towns[0].waiting = {3};
+	World world(start);
+	ASSERT_TRUE(world.rules.build(world.position, 0, 1));
+	EXPECT_EQ(world.position.seats[0].waiting[0], 3);
+}
+
 TEST(Rulebook, RecruitsGoToTheGarrisonWhenNoCaptainStandsThere)
 {
 	Start start = townStart();
