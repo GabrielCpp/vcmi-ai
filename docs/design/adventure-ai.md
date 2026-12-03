@@ -636,6 +636,12 @@ Revision log:
   town's tile, through the port's `upgrade`, and reports each as gold spent. Before, the
   port could upgrade and nothing asked it to. The Herald runs orders in sequence, so an
   upgrade ordered after a walk home reaches the hero once it stands in the town.
+- R51. Section 2, strategist. The plugin offers a fifth score for the bred planner,
+  `VANGUARD_WORTH=output` (`OutputWorth`, r36 of the simulator note): every hero and
+  garrison after the towns build and buy alone for the fourteen days past the horizon.
+  The arena passes it with `--worth output`. The default score is unchanged. The breed
+  is bound by its count of months, so this score lengthens a bred turn to about twice
+  its time and searches no less.
 
 Lookups resolved:
 

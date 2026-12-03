@@ -1,0 +1,109 @@
+#include "world.h"
+
+#include "vanguard/sim/campaign.h"
+#include "vanguard/sim/worth.h"
+
+using namespace vanguard;
+using namespace vanguard::sim;
+using namespace vanguard::sim::fixture;
+
+namespace
+{
+
+constexpr int Fortnight = 14;
+
+BuildingSpec lair(bool built)
+{
+	BuildingSpec spec = building(2, 1000);
+	spec.built = built;
+	spec.level = 0;
+	spec.growth = 10;
+	spec.kind = 3;
+	spec.unitStrength = 50;
+	spec.unitCost[Res::Gold] = 60;
+	return spec;
+}
+
+Start village(bool lairBuilt)
+{
+	Start start = townStart();
+	start.towns[0].buildings = {lair(lairBuilt)};
+	start.towns[0].waiting = {0};
+	return start;
+}
+
+double gained(const World & world, int days = Fortnight)
+{
+	return OutputWorth(days).of(world.rules, world.position) - OutputWorth(0).of(world.rules, world.position);
+}
+
+}
+
+TEST(Output, NoDaysAheadCountsEveryHeroAndEveryGarrison)
+{
+	Start start = village(true);
+	start.towns[0].garrison = Army(300);
+	World world(start);
+	EXPECT_DOUBLE_EQ(OutputWorth(0).of(world.rules, world.position), MusterWorth(0).of(world.position));
+}
+
+TEST(Output, TheTroopsThatGrowInTheDaysAheadCountOnceBought)
+{
+	World world(village(true));
+	EXPECT_DOUBLE_EQ(gained(world, 6), 0.0);
+	EXPECT_DOUBLE_EQ(gained(world, 7), 500.0);
+	EXPECT_DOUBLE_EQ(gained(world, Fortnight), 1000.0);
+}
+
+TEST(Output, GoldTheSeatsCannotSpendAddsNothing)
+{
+	Start rich = village(true);
+	rich.purse[Res::Gold] = 1000000;
+	World wealthy(rich);
+	World modest(village(true));
+	wealthy.position.income[Res::Gold] = 50000;
+	EXPECT_DOUBLE_EQ(gained(wealthy), gained(modest));
+}
+
+TEST(Output, TroopsTheGoldCannotCoverAddNothing)
+{
+	Start start = village(true);
+	start.purse[Res::Gold] = 300;
+	World world(start);
+	EXPECT_DOUBLE_EQ(gained(world, 7), 250.0);
+}
+
+TEST(Output, ADwellingTheSeatCanAffordAddsItsTroops)
+{
+	World world(village(false));
+	EXPECT_DOUBLE_EQ(gained(world, 1), 500.0);
+	EXPECT_DOUBLE_EQ(gained(world, Fortnight), 1500.0);
+}
+
+TEST(Output, ADwellingShortOfAResourceAddsNothing)
+{
+	Start start = village(false);
+	start.towns[0].buildings[0].cost[Res::Crystal] = 2;
+	World world(start);
+	EXPECT_DOUBLE_EQ(gained(world), 0.0);
+}
+
+TEST(Output, AnIncomeThatBringsTheMissingResourceAddsTheDwelling)
+{
+	Start start = village(false);
+	start.towns[0].buildings[0].cost[Res::Crystal] = 2;
+	World world(start);
+	world.position.income[Res::Crystal] = 1;
+	EXPECT_DOUBLE_EQ(gained(world, 1), 0.0);
+	EXPECT_DOUBLE_EQ(gained(world, 2), 500.0);
+}
+
+TEST(Output, TheHeroesStandStill)
+{
+	World world(village(true));
+	const Position later = seatsAlone(world.rules, world.position, Fortnight);
+	EXPECT_EQ(later.day, world.position.day + Fortnight);
+	ASSERT_EQ(later.captains.size(), world.position.captains.size());
+	EXPECT_EQ(later.captains[0].at, world.position.captains[0].at);
+	EXPECT_EQ(later.captains[0].army.total(), world.position.captains[0].army.total());
+}

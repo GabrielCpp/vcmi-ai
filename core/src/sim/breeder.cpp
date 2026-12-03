@@ -84,7 +84,7 @@ void reshape(std::vector<Gene> & genes, Dice & dice, const Gene * fresh)
 
 void nudgeHabits(Habits & habits, const Rules & rules, Dice & dice)
 {
-	switch(dice.below(7))
+	switch(dice.below(8))
 	{
 	case 0:
 		habits.caution = std::clamp(habits.caution + dice.between(-0.2, 0.2), 0.5, 0.999);
@@ -103,6 +103,9 @@ void nudgeHabits(Habits & habits, const Rules & rules, Dice & dice)
 		break;
 	case 5:
 		habits.heroes = std::clamp(habits.heroes + (dice.coin() ? 1 : -1), 1, std::clamp(rules.heroCap, 1, MostCaptains));
+		break;
+	case 6:
+		habits.dwell = !habits.dwell;
 		break;
 	default:
 		habits.learn = !habits.learn;
@@ -240,10 +243,11 @@ Month Season::played(const Plan & plan, uint64_t seed) const
 	Position position = land ? land->first : first;
 	position.random = seed;
 	std::vector<double> evenings;
-	const Evening note = [&](const Position & evening) { evenings.push_back(worth.of(evening)); };
-	Position end = land ? play(land->rulebook, std::move(position), land->named(plan), lastDay, note) : play(rulebook, std::move(position), plan, lastDay, note);
+	const Rulebook & rules = land ? land->rulebook : rulebook;
+	const Evening note = [&](const Position & evening) { evenings.push_back(worth.of(rules, evening)); };
+	Position end = play(rules, std::move(position), land ? land->named(plan) : plan, lastDay, note);
 	if(evenings.empty())
-		evenings.push_back(worth.of(end));
+		evenings.push_back(worth.of(rules, end));
 	const double reckoned = reckoning.of(evenings);
 	return {std::move(end), reckoned};
 }

@@ -8,6 +8,11 @@
 namespace vanguard::sim
 {
 
+double ArmyWorth::of(const Rulebook &, const Position & position) const
+{
+	return of(position);
+}
+
 double ArmyWorth::of(const Position & position) const
 {
 	double total = 0.0;
@@ -17,6 +22,11 @@ double ArmyWorth::of(const Position & position) const
 	for(const Seat & seat : position.seats)
 		total += static_cast<double>(seat.garrison.total());
 	return total;
+}
+
+double LeadWorth::of(const Rulebook &, const Position & position) const
+{
+	return of(position);
 }
 
 double LeadWorth::of(const Position & position) const
@@ -33,6 +43,11 @@ ProspectWorth::ProspectWorth(int days)
 {
 }
 
+double ProspectWorth::of(const Rulebook &, const Position & position) const
+{
+	return of(position);
+}
+
 double ProspectWorth::of(const Position & position) const
 {
 	return LeadWorth().of(position) + static_cast<double>(position.income[Res::Gold] * days) / Habits{}.armyGold;
@@ -43,15 +58,35 @@ MusterWorth::MusterWorth(int days)
 {
 }
 
+double MusterWorth::of(const Rulebook &, const Position & position) const
+{
+	return of(position);
+}
+
 double MusterWorth::of(const Position & position) const
 {
-	double total = static_cast<double>(position.income[Res::Gold] * days) / Habits{}.armyGold;
+	return static_cast<double>(position.income[Res::Gold] * days) / Habits{}.armyGold + mustered(position);
+}
+
+double MusterWorth::mustered(const Position & position)
+{
+	double total = 0.0;
 	for(const Captain & hero : position.captains)
 		if(hero.alive)
 			total += static_cast<double>(hero.army.total()) * hero.might;
 	for(const Seat & seat : position.seats)
 		total += static_cast<double>(seat.garrison.total());
 	return total;
+}
+
+OutputWorth::OutputWorth(int days)
+	: days(days)
+{
+}
+
+double OutputWorth::of(const Rulebook & rulebook, const Position & position) const
+{
+	return MusterWorth::mustered(seatsAlone(rulebook, position, days));
 }
 
 double LastEvening::of(const std::vector<double> & evenings) const

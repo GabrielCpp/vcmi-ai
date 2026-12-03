@@ -26,6 +26,7 @@ struct Habits
 	int64_t reserve = 0;
 	int heroes = 2;
 	bool learn = false;
+	bool dwell = true;
 
 	friend bool operator==(const Habits &, const Habits &) = default;
 };
@@ -66,6 +67,8 @@ Position play(const Rulebook & rulebook, Position position, const Plan & plan, i
 Position play(const Rulebook & rulebook, Position position, const Plan & plan, int lastDay, const Evening & evening);
 
 Position oneDay(const Rulebook & rulebook, Position position, const Plan & plan, int lastDay);
+
+Position seatsAlone(const Rulebook & rulebook, Position position, int days);
 
 struct Sell
 {

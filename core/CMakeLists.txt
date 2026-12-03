@@ -59,6 +59,8 @@ if(VANGUARD_TOP_LEVEL)
 		tests/sim/test_campaign.cpp
 		tests/sim/test_capture.cpp
 		tests/sim/test_refit.cpp
+		tests/sim/test_works.cpp
+		tests/sim/test_output.cpp
 		tests/sim/test_breeder.cpp
 		tests/sim/test_trial.cpp
 		tests/sim/test_campaigner.cpp

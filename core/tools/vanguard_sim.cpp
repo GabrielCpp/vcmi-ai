@@ -535,6 +535,8 @@ std::unique_ptr<Worth> worthNamed(const std::string & name, int days = Drill{}.a
 		return std::make_unique<ProspectWorth>(days);
 	if(name == "muster")
 		return std::make_unique<MusterWorth>(days);
+	if(name == "output")
+		return std::make_unique<OutputWorth>(days);
 	throw std::runtime_error("unknown worth " + name);
 }
 
@@ -798,7 +800,7 @@ int roll(const Args & args)
 	std::printf("forecast by day:");
 	for(double forecast : forecasts)
 		std::printf(" %.0f", forecast);
-	std::printf("\nrolled worth %.0f\n", worth.of(position));
+	std::printf("\nrolled worth %.0f\n", worth.of(rules, position));
 	return 0;
 }
 
@@ -891,7 +893,7 @@ void orders(const Rulebook & rules, const Season & season, const Plan & plan, bo
 	const std::vector<Order> given = today(rules, position, plan, season.lastDay);
 	const Position evening = oneDay(rules, position, plan, season.lastDay);
 	const Habits & habits = plan.habits;
-	std::printf("  habits caution %.2f explore %.1f army %.2f experience %.2f heroes %d learn %d\n", habits.caution, habits.explore, habits.armyGold, habits.experienceGold, habits.heroes, habits.learn ? 1 : 0);
+	std::printf("  habits caution %.2f explore %.1f army %.2f experience %.2f heroes %d learn %d dwell %d\n", habits.caution, habits.explore, habits.armyGold, habits.experienceGold, habits.heroes, habits.learn ? 1 : 0, habits.dwell ? 1 : 0);
 	heroLines("", atlas, plan, given, evening);
 	for(size_t seat = 0; seat < start.towns.size(); ++seat)
 	{
@@ -928,6 +930,20 @@ void orders(const Rulebook & rules, const Season & season, const Plan & plan, bo
 Plan forced(const Args & args, const Atlas & atlas, Plan plan)
 {
 	const Start & start = atlas.start();
+	std::vector<int> goals;
+	std::istringstream raised(args.text("raise", ""));
+	for(std::string word; std::getline(raised, word, ',');)
+		for(size_t i = 0; !start.towns.empty() && i < start.towns.front().buildings.size(); ++i)
+			if(start.towns.front().buildings[i].id == std::stoi(word))
+				goals.push_back(static_cast<int>(i));
+	if(!goals.empty())
+	{
+		if(plan.builds.empty())
+			plan.builds.resize(1);
+		plan.builds.front().insert(plan.builds.front().begin(), goals.begin(), goals.end());
+	}
+	if(!args.has("force"))
+		return plan;
 	int captain = plan.lead;
 	for(size_t i = 0; captain < 0 && i < start.heroes.size(); ++i)
 		if(start.heroes[i].id == args.number("hero", start.heroes.front().id))
@@ -985,7 +1001,7 @@ int mornings(const Args & args)
 			leads(season, bred.plan, start);
 		if(args.has("orders"))
 			orders(rules, season, bred.plan, args.has("trace"));
-		if(args.has("force"))
+		if(args.has("force") || args.has("raise"))
 		{
 			const Plan told = forced(args, atlas, bred.plan);
 			std::printf("  forced %.0f against bred %.0f\n", season.score(told), season.score(bred.plan));

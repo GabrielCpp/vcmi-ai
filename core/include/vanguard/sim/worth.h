@@ -7,30 +7,35 @@
 namespace vanguard::sim
 {
 
+class Rulebook;
+
 class Worth
 {
 public:
 	virtual ~Worth() = default;
-	virtual double of(const Position & position) const = 0;
+	virtual double of(const Rulebook & rulebook, const Position & position) const = 0;
 };
 
 class ArmyWorth : public Worth
 {
 public:
-	double of(const Position & position) const override;
+	double of(const Rulebook & rulebook, const Position & position) const override;
+	double of(const Position & position) const;
 };
 
 class LeadWorth : public Worth
 {
 public:
-	double of(const Position & position) const override;
+	double of(const Rulebook & rulebook, const Position & position) const override;
+	double of(const Position & position) const;
 };
 
 class ProspectWorth : public Worth
 {
 public:
 	explicit ProspectWorth(int days);
-	double of(const Position & position) const override;
+	double of(const Rulebook & rulebook, const Position & position) const override;
+	double of(const Position & position) const;
 
 private:
 	int days;
@@ -40,7 +45,19 @@ class MusterWorth : public Worth
 {
 public:
 	explicit MusterWorth(int days);
-	double of(const Position & position) const override;
+	double of(const Rulebook & rulebook, const Position & position) const override;
+	double of(const Position & position) const;
+	static double mustered(const Position & position);
+
+private:
+	int days;
+};
+
+class OutputWorth : public Worth
+{
+public:
+	explicit OutputWorth(int days);
+	double of(const Rulebook & rulebook, const Position & position) const override;
 
 private:
 	int days;

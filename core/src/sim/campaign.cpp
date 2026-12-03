@@ -400,6 +400,7 @@ int defaultBuilding(const Context & context, const Position & position, int seat
 	const TownSpec & town = context.atlas.start().towns[seat];
 	const Seat & state = position.seats[seat];
 	const Rulebook & rulebook = context.rulebook;
+	const bool dwell = context.plan.habits.dwell;
 	int count = static_cast<int>(town.buildings.size());
 
 	int bestIncome = -1;
@@ -411,7 +412,7 @@ int defaultBuilding(const Context & context, const Position & position, int seat
 		const BuildingSpec & spec = town.buildings[i];
 		if(spec.daily[Res::Gold] > 0 && (bestIncome < 0 || spec.daily[Res::Gold] > town.buildings[bestIncome].daily[Res::Gold]))
 			bestIncome = i;
-		if(spec.level >= 0 && (bestDwelling < 0 || goldValue(spec.cost) < goldValue(town.buildings[bestDwelling].cost)))
+		if(dwell && spec.level >= 0 && (bestDwelling < 0 || goldValue(spec.cost) < goldValue(town.buildings[bestDwelling].cost)))
 			bestDwelling = i;
 	}
 	if(bestIncome >= 0)
@@ -422,7 +423,7 @@ int defaultBuilding(const Context & context, const Position & position, int seat
 	std::vector<uint8_t> wanted(count, 0);
 	std::vector<int> pending;
 	for(int i = 0; i < count; ++i)
-		if(!state.built[i] && (town.buildings[i].level >= 0 || town.buildings[i].daily[Res::Gold] > 0))
+		if(!state.built[i] && ((dwell && town.buildings[i].level >= 0) || town.buildings[i].daily[Res::Gold] > 0))
 			pending.push_back(i);
 	while(!pending.empty())
 	{
@@ -632,24 +633,37 @@ void trade(const Context & context, Position & position)
 			context.orders->push_back(Sell{static_cast<Res>(i), sold.amount[i]});
 }
 
-void day(Context & context, Position & position)
+std::vector<int64_t> toil(const Context & context, Position & position)
 {
-	const Habits & habits = context.plan.habits;
-	const Rules & rules = context.atlas.start().rules;
-	int seats = static_cast<int>(position.seats.size());
-	std::vector<int64_t> keep(seats, habits.reserve);
+	const int seats = static_cast<int>(position.seats.size());
+	std::vector<int64_t> keep(seats, context.plan.habits.reserve);
 	trade(context, position);
 	for(int s = 0; s < seats; ++s)
 		if(context.rulebook.holds(position, s))
 			keep[s] = std::max(keep[s], works(context, position, s));
+	return keep;
+}
+
+void enlist(const Context & context, Position & position)
+{
+	const int seats = static_cast<int>(position.seats.size());
+	for(int s = 0; s < seats; ++s)
+		levy(context, position, s, kept(context, s));
+	for(int s = 0; s < seats; ++s)
+		refit(context, position, s, kept(context, s));
+}
+
+void day(Context & context, Position & position)
+{
+	const Habits & habits = context.plan.habits;
+	const Rules & rules = context.atlas.start().rules;
+	const int seats = static_cast<int>(position.seats.size());
+	std::vector<int64_t> keep = toil(context, position);
 	for(int s = 0; s < seats; ++s)
 		if(living(position) < habits.heroes && position.purse[Res::Gold] - habits.reserve >= rules.hireCost[Res::Gold] && context.rulebook.hire(position, s) && context.orders)
 			context.orders->push_back(Call{s});
-	context.keep = keep;
-	for(int s = 0; s < seats; ++s)
-		levy(context, position, s, keep[s]);
-	for(int s = 0; s < seats; ++s)
-		refit(context, position, s, keep[s]);
+	context.keep = std::move(keep);
+	enlist(context, position);
 	context.rulebook.rally(position);
 	act(context, position);
 }
@@ -702,6 +716,19 @@ Position play(const Rulebook & rulebook, Position position, const Plan & plan, i
 		if(position.day >= lastDay)
 			break;
 		rulebook.dawn(position);
+	}
+	return position;
+}
+
+Position seatsAlone(const Rulebook & rulebook, Position position, int days)
+{
+	const Plan plan;
+	Context context{rulebook, rulebook.atlas(), plan, position.day + days, nullptr, {}};
+	for(int i = 0; i < days; ++i)
+	{
+		rulebook.dawn(position);
+		context.keep = toil(context, position);
+		enlist(context, position);
 	}
 	return position;
 }
