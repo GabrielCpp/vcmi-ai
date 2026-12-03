@@ -676,6 +676,30 @@ TEST(Play, TheGeneralItselfCarriesNothing)
 	}
 }
 
+TEST(Play, ACaptainFarFromHomeComesBackForTheTroopsThatWait)
+{
+	Start start = grass(46, 3);
+	addTown(start, 0, 1);
+	addHero(start, 45, 1);
+	addPlace(start, 22, 1);
+	int pile = addPlace(start, 45, 2);
+	start.places[pile].gift.once[Res::Gold] = 10;
+	World world(start);
+	world.position.seats[0].garrison = Army(5000);
+	Plan plan;
+	ASSERT_EQ(world.atlas.way(world.position.captains[0].at, world.atlas.seatNode(0)), nullptr);
+	std::vector<Order> orders = today(world.rules, world.position, plan, 9);
+	const Leg * first = nullptr;
+	for(const Order & order : orders)
+		if(!first)
+			first = std::get_if<Leg>(&order);
+	ASSERT_NE(first, nullptr);
+	EXPECT_NE(first->to, world.place(pile));
+	Position end = play(world.rules, world.position, plan, 9);
+	EXPECT_EQ(end.seats[0].garrison.total(), 0);
+	EXPECT_EQ(end.captains[0].army.total(), 6000);
+}
+
 TEST(Play, AGeneralComesHomeForTheTroopsThatWait)
 {
 	Start start = townStart();

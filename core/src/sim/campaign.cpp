@@ -291,6 +291,27 @@ Errand errand(const Context & context, const Position & position, int captain)
 	return best;
 }
 
+Errand fetch(const Context & context, const Position & position, int captain)
+{
+	Errand best;
+	const int lead = general(position);
+	if(lead >= 0 && lead != captain)
+		return best;
+	const Captain & hero = position.captains[captain];
+	for(int seat = 0; seat < static_cast<int>(position.seats.size()); ++seat)
+	{
+		const Node home = context.atlas.seatNode(seat);
+		const int walk = context.atlas.far(hero.at, home);
+		if(walk <= 0 || !(position.marks[home] & Known) || claimed(context, position, captain, home))
+			continue;
+		const double gain = static_cast<double>(handover(context, position, captain, seat)) * context.plan.habits.armyGold;
+		const double score = gain / (static_cast<double>(walk) / std::max(1, hero.daily));
+		if(score > best.score)
+			best = Errand{home, score};
+	}
+	return best;
+}
+
 bool orderFromDefault(const Context & context, Position & position, int captain)
 {
 	const Captain & hero = position.captains[captain];
@@ -311,6 +332,13 @@ bool orderFromDefault(const Context & context, Position & position, int captain)
 			bestScore = score;
 			best = way.to;
 		}
+	}
+	const Errand home = fetch(context, position, captain);
+	if(home.score > bestScore && context.rulebook.go(position, captain, home.via, context.plan.habits.learn))
+	{
+		if(dares(context, position, captain))
+			return false;
+		halt(position.captains[captain]);
 	}
 	const Errand toChief = errand(context, position, captain);
 	if(toChief.score > bestScore)
