@@ -202,6 +202,14 @@ std::span<const Node> Atlas::sighted(const Way & way) const
 	return {sights_.data() + way.firstSight, static_cast<size_t>(way.sightCount)};
 }
 
+std::optional<Tile> Atlas::edge(const Way & way) const
+{
+	if(way.edge < 0)
+		return std::nullopt;
+	const Tile & size = start_.ground.size;
+	return Tile{way.edge % size.x, (way.edge / size.x) % size.y, way.edge / (size.x * size.y)};
+}
+
 std::span<const Node> Atlas::around(Node at) const
 {
 	return {around_.data() + aroundStart_[at], around_.data() + aroundStart_[at + 1]};
@@ -476,6 +484,15 @@ void Atlas::search(Node from, Scratch & scratch)
 			scratch.collect(nodes_, sight, {scratch.x(last), scratch.y(last), scratch.z(last)}, sights_);
 		}
 		way.sightCount = static_cast<int>(sights_.size()) - way.firstSight;
+
+		size_t lit = 0;
+		while(lit < path.size() && ground.seen[path[lit]] != 0)
+			++lit;
+		if(lit < path.size())
+		{
+			way.edge = path[lit == 0 ? 0 : lit - 1];
+			way.edgeAt = scratch.real[way.edge];
+		}
 		ways_.push_back(way);
 	}
 

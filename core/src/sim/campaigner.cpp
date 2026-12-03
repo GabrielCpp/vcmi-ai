@@ -182,11 +182,31 @@ private:
 		stale = true;
 	}
 
-	void give(const Leg & leg)
+	bool marches(int captain)
 	{
 		answer(false);
 		muster();
-		if(leg.captain >= static_cast<int>(heroes.size()) || heroes[leg.captain] == NoObject || halted.count(leg.captain))
+		return captain < static_cast<int>(heroes.size()) && heroes[captain] != NoObject && !halted.count(captain);
+	}
+
+	void give(const Venture & venture)
+	{
+		if(!marches(venture.captain))
+			return;
+		Step step;
+		step.aim.kind = AimKind::Explore;
+		step.aim.hero = heroes[venture.captain];
+		step.aim.tile = venture.to;
+		step.result = game.moveToward(step.aim.hero, step.aim.tile);
+		halted.insert(venture.captain);
+		if(step.result == MoveResult::Arrived && looksAgain)
+			looked.insert(step.aim.hero);
+		report.events.push_back(step);
+	}
+
+	void give(const Leg & leg)
+	{
+		if(!marches(leg.captain))
 			return;
 		Step step;
 		step.aim = aimAt(atlas, leg.to, heroes[leg.captain]);
@@ -397,13 +417,16 @@ bool Campaigner::playRound(Game & game, int round, TurnReport & report)
 	last = breeder->breed(season, settle(carried, atlas), budget, static_cast<uint64_t>(day) + (static_cast<uint64_t>(round) << 32));
 	carried = lift(last.plan, atlas);
 
-	Position position = season.first;
+	const Land * land = season.seeds.empty() ? nullptr : season.landOf(season.seeds.front());
+	const Rulebook & played = land ? land->rulebook : rulebook;
+	const Plan plan = land ? land->named(last.plan) : last.plan;
+	Position position = land ? land->first : season.first;
 	if(!season.seeds.empty())
 		position.random = season.seeds.front();
 	if(round == 0)
-		view = Outlook{dayRow(position), dayRow(oneDay(rulebook, position, last.plan, lastDay))};
-	Herald herald(atlas, game, last.plan.lead, round + 1 < rounds);
-	TurnReport done = herald.carryOut(today(rulebook, std::move(position), last.plan, lastDay));
+		view = Outlook{dayRow(position), dayRow(oneDay(played, position, plan, lastDay))};
+	Herald herald(played.atlas(), game, plan.lead, round + 1 < rounds);
+	TurnReport done = herald.carryOut(today(played, std::move(position), plan, lastDay));
 	report.events.insert(report.events.end(), done.events.begin(), done.events.end());
 	report.rounds += done.rounds;
 	return herald.sawMore();

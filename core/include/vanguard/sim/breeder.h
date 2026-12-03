@@ -28,6 +28,7 @@ struct Season
 	std::vector<uint64_t> seeds;
 	std::vector<const Land *> lands;
 
+	const Land * landOf(uint64_t seed) const;
 	Month played(const Plan & plan, uint64_t seed) const;
 	Position end(const Plan & plan, uint64_t seed) const;
 	std::vector<uint8_t> marks(const Position & end, uint64_t seed) const;

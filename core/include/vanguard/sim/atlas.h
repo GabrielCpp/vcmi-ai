@@ -4,6 +4,7 @@
 
 #include <functional>
 #include <map>
+#include <optional>
 #include <span>
 #include <unordered_map>
 #include <vector>
@@ -51,6 +52,8 @@ struct Way
 	int stopCount = 0;
 	int firstSight = 0;
 	int sightCount = 0;
+	int edge = -1;
+	int edgeAt = 0;
 };
 
 struct AtlasOptions
@@ -77,6 +80,7 @@ public:
 	const Way * way(Node from, Node to) const;
 	std::span<const Stop> stops(const Way & way) const;
 	std::span<const Node> sighted(const Way & way) const;
+	std::optional<Tile> edge(const Way & way) const;
 	std::span<const Node> around(Node at) const;
 	Node next(Node from, Node to) const;
 	Node nearest(Node from, const std::function<bool(Node)> & wanted) const;

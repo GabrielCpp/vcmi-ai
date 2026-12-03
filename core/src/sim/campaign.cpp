@@ -409,10 +409,14 @@ void route(const Context & context, const Position & position, int captain)
 	const Way * way = context.atlas.way(hero.at, hero.to);
 	if(!way)
 		return;
+	const std::optional<Tile> edge = context.atlas.edge(*way);
 	for(const Stop & stop : context.atlas.stops(*way))
-		if(stop.guard != hero.to && !(position.marks[stop.guard] & Fallen))
+		if(stop.guard != hero.to && !(position.marks[stop.guard] & Fallen) && (!edge || stop.at <= way->edgeAt))
 			context.orders->push_back(Leg{captain, stop.guard, hero.learn});
-	context.orders->push_back(Leg{captain, hero.to, hero.learn});
+	if(!edge)
+		context.orders->push_back(Leg{captain, hero.to, hero.learn});
+	else if(way->edgeAt > 0)
+		context.orders->push_back(Venture{captain, *edge});
 }
 
 void act(const Context & context, Position & position)

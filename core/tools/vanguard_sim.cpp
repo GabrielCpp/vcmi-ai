@@ -826,6 +826,42 @@ void spot(const Atlas & atlas, Node node)
 	std::printf(" %s@%d,%d", kind, info.tile.x, info.tile.y);
 }
 
+void heroLines(const char * label, const Atlas & atlas, const Plan & plan, const std::vector<Order> & given, const Position & evening)
+{
+	const Start & start = atlas.start();
+	for(size_t i = 0; i < start.heroes.size(); ++i)
+	{
+		std::printf("  %shero %d at %d,%d targets %zu legs:", label, start.heroes[i].id, start.heroes[i].tile.x, start.heroes[i].tile.y, i < plan.targets.size() ? plan.targets[i].size() : size_t{0});
+		for(const Order & order : given)
+		{
+			if(const Leg * leg = std::get_if<Leg>(&order); leg && leg->captain == static_cast<int>(i))
+				spot(atlas, leg->to);
+			if(const Venture * venture = std::get_if<Venture>(&order); venture && venture->captain == static_cast<int>(i))
+				std::printf(" edge@%d,%d", venture->to.x, venture->to.y);
+		}
+		std::printf(" | evening at");
+		spot(atlas, evening.captains[i].at);
+		std::printf(" aim");
+		spot(atlas, evening.captains[i].aim);
+		std::printf(" host %lld\n", static_cast<long long>(evening.captains[i].army.total()));
+	}
+}
+
+void aheadLine(const char * label, const Rulebook & rules, const Position & position, const Plan & plan, int lastDay)
+{
+	const Start & start = rules.atlas().start();
+	std::printf("  %sahead:", label);
+	std::vector<uint8_t> marks = position.marks;
+	const Position end = vanguard::sim::play(rules, position, plan, lastDay, [&](const Position & at)
+	{
+		for(size_t i = 0; i < at.marks.size() && i < start.places.size(); ++i)
+			if((at.marks[i] & Fallen) && !(marks[i] & Fallen))
+				std::printf(" d%d:%s@%d,%d", at.day, start.places[i].kind.c_str(), start.places[i].tile.x, start.places[i].tile.y);
+		marks = at.marks;
+	});
+	std::printf(" | day %d won %d lost %d lead %.0f\n", end.day, end.won, end.lost, LeadWorth().of(end));
+}
+
 void orders(const Rulebook & rules, const Season & season, const Plan & plan)
 {
 	const Atlas & atlas = rules.atlas();
@@ -834,18 +870,9 @@ void orders(const Rulebook & rules, const Season & season, const Plan & plan)
 	position.random = season.seeds.front();
 	const std::vector<Order> given = today(rules, position, plan, season.lastDay);
 	const Position evening = oneDay(rules, position, plan, season.lastDay);
-	for(size_t i = 0; i < start.heroes.size(); ++i)
-	{
-		std::printf("  hero %d at %d,%d legs:", start.heroes[i].id, start.heroes[i].tile.x, start.heroes[i].tile.y);
-		for(const Order & order : given)
-			if(const Leg * leg = std::get_if<Leg>(&order); leg && leg->captain == static_cast<int>(i))
-				spot(atlas, leg->to);
-		std::printf(" | evening at");
-		spot(atlas, evening.captains[i].at);
-		std::printf(" aim");
-		spot(atlas, evening.captains[i].aim);
-		std::printf(" host %lld\n", static_cast<long long>(evening.captains[i].army.total()));
-	}
+	const Habits & habits = plan.habits;
+	std::printf("  habits caution %.2f explore %.1f army %.2f experience %.2f heroes %d learn %d\n", habits.caution, habits.explore, habits.armyGold, habits.experienceGold, habits.heroes, habits.learn ? 1 : 0);
+	heroLines("", atlas, plan, given, evening);
 	for(size_t seat = 0; seat < start.towns.size(); ++seat)
 	{
 		const TownSpec & town = start.towns[seat];
@@ -863,16 +890,15 @@ void orders(const Rulebook & rules, const Season & season, const Plan & plan)
 				std::printf(" %d*%d", levy->level, levy->count);
 		std::printf(" | gold %lld to %lld\n", static_cast<long long>(position.purse[Res::Gold]), static_cast<long long>(evening.purse[Res::Gold]));
 	}
-	std::printf("  ahead:");
-	std::vector<uint8_t> marks = position.marks;
-	const Position end = vanguard::sim::play(rules, position, plan, season.lastDay, [&](const Position & at)
-	{
-		for(size_t i = 0; i < at.marks.size() && i < start.places.size(); ++i)
-			if((at.marks[i] & Fallen) && !(marks[i] & Fallen))
-				std::printf(" d%d:%s@%d,%d", at.day, start.places[i].kind.c_str(), start.places[i].tile.x, start.places[i].tile.y);
-		marks = at.marks;
-	});
-	std::printf(" | day %d won %d lost %d lead %.0f\n", end.day, end.won, end.lost, LeadWorth().of(end));
+	aheadLine("", rules, position, plan, season.lastDay);
+	if(season.lands.empty())
+		return;
+	const Land & land = *season.lands.front();
+	Position there = land.first;
+	there.random = season.seeds.front();
+	const Plan named = land.named(plan);
+	heroLines("in the land ", land.atlas, named, today(land.rulebook, there, named, season.lastDay), oneDay(land.rulebook, there, named, season.lastDay));
+	aheadLine("in the land ", land.rulebook, there, named, season.lastDay);
 }
 
 Plan forced(const Args & args, const Atlas & atlas, Plan plan)
@@ -919,6 +945,12 @@ int mornings(const Args & args)
 		const std::vector<std::unique_ptr<Land>> lands = landsOf(args, atlas, odds);
 		for(const std::unique_ptr<Land> & land : lands)
 			season.lands.push_back(land.get());
+		std::unique_ptr<Land> whole;
+		if(args.text("beyond", "bare") == "truth")
+		{
+			whole = std::make_unique<Land>(joined(start, load(args.text("whole", ""))), atlas, odds);
+			season.lands = {whole.get()};
+		}
 		Plan before = settle(args.has("fresh") ? Brief{} : carried, atlas);
 		Bred bred = breeder->breed(season, before, months, static_cast<uint64_t>(day));
 		int was = carried.lead;

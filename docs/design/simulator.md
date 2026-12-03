@@ -91,7 +91,7 @@ Two makers produce it: the live game, and a file saved from a live game.
 | Place | One spot a hero can go to, and the fixed facts of what stands there | Whether it is spent |
 | Gift | What a visit gives, stated as data: resources, income, army, experience, a skill point | The place kinds that carry it |
 | Renewal | When a place can give again: never, once per hero, each week, or while owned | The gift |
-| Way | The cost between two places and the guards whose ground it crosses. It takes no step the game forbids (r17) | The traveller's pace |
+| Way | The cost between two places and the guards whose ground it crosses. It takes no step the game forbids (r17). It names the last tile of its path the seat has seen (r26) | The traveller's pace |
 | Lookout | A place with nothing on it, from which unseen land comes into sight | Gifts |
 | Sightline | Which places come into sight from a place | The Position |
 
@@ -146,8 +146,8 @@ Two makers produce it: the live game, and a file saved from a live game.
 | Niches | One variant of the breeder: keep the best plan of each kind and breed from all of them (r5) | Other variants |
 | Budget | How long one search may run: a count of months, and a clock when the game sets one (r6) | What is searched |
 | Brief | A plan in the game's own names, object ids and tiles, so it outlives one day's Atlas (r6) | Node numbers |
-| Campaigner | One variant of the planner in the game: breed from yesterday's Brief on today's Start, then give today's orders to the Herald (r6). It looks and breeds again in the same day when a hero with movement left has seen new land (r23) | How an order is carried out |
-| Herald | Carrying today's orders out in the game, in order, with a report of each (r6). A hero that arrives where unseen land was in sight gets no further order in that round (r23) | Why an order was chosen |
+| Campaigner | One variant of the planner in the game: breed from yesterday's Brief on today's Start, then give today's orders to the Herald (r6). It looks and breeds again in the same day when a hero with movement left has seen new land (r23). The orders come from the Land the plan was scored in (r26) | How an order is carried out |
+| Herald | Carrying today's orders out in the game, in order, with a report of each (r6). A hero that arrives where unseen land was in sight gets no further order in that round (r23), and neither does one sent to the edge of the fog (r26) | Why an order was chosen |
 
 **Appraisal**
 
@@ -518,6 +518,14 @@ Revision log:
   - Rejected. A rule that holds the general for some days: TRIED lists it as refused, and it would leave the forecast of the walk wrong. A cost on a change of general: a weight set by hand.
   - Mapping. `Rules::speeds`, `Rules::hireStrides` and `HeroSpec::strides` are new in `core/include/vanguard/sim/start.h`, with a `speeds` line and a `strides` tail on the hero and hire lines of the Start file. `Rulebook::pace` is new, `dawn` calls it, and `keeps` picks the fastest kind. The Survey fills the three from the game's movement table and each hero's land movement bonuses.
   - Built. A captain that takes the troops of its seat walks the next day at their pace, and one that left them walks at the pace of the creature it kept. The core runs 381 tests.
+- r26. Section 2, Way, Campaigner and Herald. Today's orders come from the land the plan was scored in, and a walk into the fog ends on the last seen tile.
+  - Who feels it. The seat stays in its home pocket for two weeks while the stock seats take a second town in the first. In `runs/pace-truth` the seat held 13,800 of army and 2,500 of income on day 14 and took its second town that day. The first morning rolled offline on the true land goes east on day 4 and holds 23,384 of army and 4,500 of income on day 14.
+  - Cause. The Season scores a plan in a Land, where the ground under the fog can be walked. The Campaigner then drew the day's orders from the Start as seen, where that ground is closed. A target the seat sees through its ally has a way in the Land and none in the seen Start. The orders skipped it and fell back to the nearest pile at home. The plan was scored for moves the game never got.
+  - Checked on five saved mornings. Days 2 to 6 of `runs/pace-truth`, bred with the true land. On each the Land's first leg is the pile at 140,159 beyond the pocket's exit, and the orders from the seen Start stay in the pocket.
+  - Decided. A Way names the last tile of its path the seat has seen, with the cost to reach it. When the path leaves the seen land, the Campaign orders a Venture to that tile in place of the leg and drops the stops past it. The Campaigner draws the orders and the outlook from the Land of the first seed, with the plan renamed into it. The Herald walks a Venture and ends that hero's orders for the round, and the turn looks again (r23).
+  - Rejected. Scoring plans on the seen Start alone: that is the bare Beyond, and it scores no move past the fog (r7). A rule that sends a hero to the exit: a rule by hand, and the plan already holds the move.
+  - Mapping. `Way::edge` and `Way::edgeAt` are new, filled in `Atlas::search` and read through `Atlas::edge`. `Venture` joins `Order` in `campaign.h`, and `route` in `campaign.cpp` writes it. `Season::landOf` names the Land of a seed. `Campaigner::playRound` and the Herald read that Land. A playout is unchanged, because only the orders read the edge.
+  - Built. On the five saved mornings the Land's orders now walk to 136,162 or 136,161, the last seen tile before the exit. The core runs 386 tests.
 
 **Lookups resolved.**
 

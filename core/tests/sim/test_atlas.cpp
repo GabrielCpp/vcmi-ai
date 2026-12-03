@@ -119,6 +119,32 @@ TEST(Atlas, AZoneCrossedIsAStopWithTheRightOffsetAndNotInTheCost)
 	EXPECT_EQ(stops[0].at, 400);
 }
 
+TEST(Atlas, AWayThroughFogNamesItsLastSeenTile)
+{
+	Start start = grass(10, 1);
+	addHero(start, 0, 0);
+	int far = addPlace(start, 8, 0);
+	for(int x = 4; x < 7; ++x)
+		start.ground.seen[start.ground.index({x, 0, 0})] = 0;
+	Atlas atlas(start, quiet());
+	const Way * way = atlas.way(atlas.campNode(0), atlas.placeNode(far));
+	ASSERT_NE(way, nullptr);
+	ASSERT_TRUE(atlas.edge(*way).has_value());
+	EXPECT_EQ(*atlas.edge(*way), (Tile{3, 0, 0}));
+	EXPECT_EQ(way->edgeAt, 300);
+}
+
+TEST(Atlas, AWayOverSeenGroundHasNoFogEdge)
+{
+	Start start = grass(10, 1);
+	addHero(start, 0, 0);
+	int far = addPlace(start, 8, 0);
+	Atlas atlas(start, quiet());
+	const Way * way = atlas.way(atlas.campNode(0), atlas.placeNode(far));
+	ASSERT_NE(way, nullptr);
+	EXPECT_FALSE(atlas.edge(*way).has_value());
+}
+
 TEST(Atlas, AWayEndingOnTheMonsterListsNoStopForIt)
 {
 	Start start = corridor();

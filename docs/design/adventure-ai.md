@@ -577,6 +577,10 @@ Revision log:
   bonuses, and shifts the table by the speed bonus the hero gives its first troop. A
   saved morning written before this entry has neither and keeps each hero's measured
   points.
+- R43. Section 5, the plugin's turn. The bred planner's orders now come from the land
+  its plan was scored in, and a hero bound through the fog walks to the last tile the
+  seat has seen (r26 of the simulator note). The plugin is unchanged: the order reaches
+  it as a walk to a seen tile, and the next round of the turn looks again (R40).
 
 Lookups resolved:
 

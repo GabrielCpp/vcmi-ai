@@ -229,9 +229,14 @@ Plan cross(Plan child, const Plan & other, Dice & dice)
 
 }
 
+const Land * Season::landOf(uint64_t seed) const
+{
+	return lands.empty() ? nullptr : lands[seed % lands.size()];
+}
+
 Month Season::played(const Plan & plan, uint64_t seed) const
 {
-	const Land * land = lands.empty() ? nullptr : lands[seed % lands.size()];
+	const Land * land = landOf(seed);
 	Position position = land ? land->first : first;
 	position.random = seed;
 	std::vector<double> evenings;
@@ -250,7 +255,8 @@ Position Season::end(const Plan & plan, uint64_t seed) const
 
 std::vector<uint8_t> Season::marks(const Position & end, uint64_t seed) const
 {
-	return lands.empty() ? end.marks : lands[seed % lands.size()]->marks(end, first);
+	const Land * land = landOf(seed);
+	return land ? land->marks(end, first) : end.marks;
 }
 
 double Season::month(const Plan & plan, uint64_t seed) const

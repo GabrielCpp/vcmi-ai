@@ -135,6 +135,14 @@ Start guarded()
 	return start;
 }
 
+Start guardedInFog(int from, int to)
+{
+	Start start = guarded();
+	for(int x = from; x <= to; ++x)
+		start.ground.seen[start.ground.index({x, 1, 0})] = 0;
+	return start;
+}
+
 Start twoOfEach()
 {
 	Start start = townStart();
@@ -300,6 +308,27 @@ TEST(Orders, ALegStopsAtEachGuardOnTheWay)
 	ASSERT_GE(orders.size(), 2u);
 	EXPECT_EQ(orders[0], Order{(Leg{0, world.place(1), false})});
 	EXPECT_EQ(orders[1], Order{(Leg{0, world.place(0), false})});
+}
+
+TEST(Orders, ALegIntoTheFogEndsAtTheLastSeenTile)
+{
+	World world(guardedInFog(7, 8));
+	Plan plan;
+	plan.targets = {{Target{world.place(0), false}}};
+	std::vector<Order> orders = today(world.rules, world.position, plan, 3);
+	ASSERT_GE(orders.size(), 2u);
+	EXPECT_EQ(orders[0], Order{(Leg{0, world.place(1), false})});
+	EXPECT_EQ(orders[1], Order{(Venture{0, Tile{6, 1, 0}})});
+}
+
+TEST(Orders, AGuardPastTheFogEdgeIsNoStopToday)
+{
+	World world(guardedInFog(2, 3));
+	Plan plan;
+	plan.targets = {{Target{world.place(0), false}}};
+	std::vector<Order> orders = today(world.rules, world.position, plan, 3);
+	ASSERT_GE(orders.size(), 1u);
+	EXPECT_EQ(orders[0], Order{(Venture{0, Tile{1, 1, 0}})});
 }
 
 TEST(Orders, TodayLeavesThePositionAlone)
@@ -612,6 +641,47 @@ TEST(Campaigning, APlanIsJudgedInTheLandsBeyond)
 	Campaigner([start] { return start; }, told, odds, drill, std::make_shared<Twins>()).takeTurn(game);
 
 	EXPECT_EQ(lands, (std::vector<size_t>{0, 2}));
+}
+
+class Lifted : public Beyond
+{
+public:
+	std::vector<Start> lands(const Start & seen, int) const override
+	{
+		Start land = seen;
+		for(auto & step : land.ground.step)
+			if(step == 0)
+				step = 100;
+		return {land};
+	}
+};
+
+Start veiled()
+{
+	Start start = grass(21, 3);
+	for(int x = 9; x < 14; ++x)
+		for(int y = 0; y < 3; ++y)
+		{
+			start.ground.seen[start.ground.index({x, y, 0})] = 0;
+			start.ground.step[start.ground.index({x, y, 0})] = 0;
+		}
+	int pile = addPlace(start, 16, 1);
+	start.places[pile].gift.once[Res::Gold] = 100;
+	addHero(start, 5, 1);
+	return start;
+}
+
+TEST(Campaigning, AHeroBoundThroughTheFogWalksToItsEdge)
+{
+	Start start = veiled();
+	Recorder game(start);
+	auto told = std::make_shared<Told>();
+	told->plan.targets = {{Target{0, false}}};
+	Drill drill{200, 2, 3, 0, {}, 3, {}};
+	drill.lands = 1;
+	Campaigner([start] { return start; }, told, std::make_shared<FixedOdds>(1.0), drill, std::make_shared<Lifted>()).takeTurn(game);
+
+	EXPECT_EQ(walks(game), (std::vector<std::string>{"move 0 8 1"}));
 }
 
 TEST(Campaigning, ATurnLooksAgainAfterAHeroSeesNewLand)
