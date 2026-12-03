@@ -620,6 +620,15 @@ Revision log:
   garrison of the town the hero stands in, walks to the main hero's tile and passes
   every stack but its fastest in the exchange the game opens. Two heroes in one town
   regroup with no walk. The hero keeps one stack, so it can walk on.
+- R49. Section 2, Survey. The survey lists each foreign town in sight as a town the seat
+  does not hold, after the seat's own towns, with its buildings and the creatures that
+  wait in it. Before, the simulator knew such a town as a place that pays gold a day and
+  nothing else, so no plan paid its guard. The simulator's rule is r33 of the simulator
+  note. The survey leaves the garrison of such a town to the guard of its place. It does
+  not ask the game whether a building can be built there, because the game answers only
+  for a town the player holds (A25 of the simulator note). An order for a town not yet
+  taken fails at the game with no effect, and the next morning's survey lists a taken
+  town among the seat's own.
 
 Lookups resolved:
 

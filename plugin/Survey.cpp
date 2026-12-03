@@ -188,13 +188,17 @@ bool neverBuilt(EBuildingState state)
 	return state == EBuildingState::NO_WATER || state == EBuildingState::FORBIDDEN || state == EBuildingState::BUILDING_ERROR;
 }
 
-sim::TownSpec townSpecOf(CCallback & cb, const CGTownInstance & town)
+sim::TownSpec townSpecOf(CCallback & cb, const CGTownInstance & town, bool held)
 {
 	sim::TownSpec out;
 	out.id = town.id.getNum();
 	out.tile = tileOf(town.visitablePos());
-	out.garrison = armyOf(town);
-	out.builtToday = town.built > 0;
+	out.held = held;
+	if(held)
+	{
+		out.garrison = armyOf(town);
+		out.builtToday = town.built > 0;
+	}
 
 	for(const auto & [id, building] : town.getTown()->buildings)
 	{
@@ -203,7 +207,7 @@ sim::TownSpec townSpecOf(CCallback & cb, const CGTownInstance & town)
 		const bool built = town.hasBuilt(id);
 		if(!built && (building->mode == CBuilding::BUILD_SPECIAL || building->mode == CBuilding::BUILD_GRAIL))
 			continue;
-		if(!built && neverBuilt(cb.canBuildStructure(&town, id)))
+		if(!built && held && neverBuilt(cb.canBuildStructure(&town, id)))
 			continue;
 		out.buildings.push_back(buildingOf(town, *building));
 		out.buildings.back().lone = id == BuildingID::CAPITOL;
@@ -563,6 +567,7 @@ sim::Start survey(CCallback & cb, PlayerColor player, const Foes & foes, bool pa
 
 	const Reader reader{cb, player, foes, game, heroes};
 	std::vector<sim::PlaceSpec> rivals;
+	std::vector<sim::TownSpec> outposts;
 	for(const auto & instance : map.objects)
 	{
 		const CGObjectInstance * object = instance.get();
@@ -586,12 +591,15 @@ sim::Start survey(CCallback & cb, PlayerColor player, const Foes & foes, bool pa
 		if(!seen && !pastFog)
 			continue;
 		start.places.push_back(reader.place(*object, seen));
+		if(seen && object->ID == Obj::TOWN)
+			outposts.push_back(townSpecOf(cb, dynamic_cast<const CGTownInstance &>(*object), false));
 	}
 	start.places.insert(start.places.end(), rivals.begin(), rivals.end());
 
 	for(const CGHeroInstance * hero : heroes)
 		start.heroes.push_back(heroSpecOf(*hero));
 	for(const CGTownInstance * town : towns)
-		start.towns.push_back(townSpecOf(cb, *town));
+		start.towns.push_back(townSpecOf(cb, *town, true));
+	start.towns.insert(start.towns.end(), outposts.begin(), outposts.end());
 	return start;
 }
