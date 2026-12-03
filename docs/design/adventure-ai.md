@@ -600,6 +600,16 @@ Revision log:
   garrison, a retreat and an attack with one rule. This is the first part of Threat and
   it begins S6. Left for S6: an enemy that moves during the forecast, a town the enemy
   takes, and the walls of a defended town.
+- R47. Section 2, Threat. The plugin reads a hero in a town's garrison or at its gate the
+  way it reads a rival: its army times its might. Before, the town's guard counted that
+  army with no skill. In `runs/halt-a` the seat attacked the town at 123,125 twice and
+  lost both armies: 18,700 of force against a guard read as 10,608, then 27,386 against
+  12,929. The mornings show that town's own stacks empty, so the army was a hero's. The
+  same hero attacked three days later with a might of 1.26. With that might the first
+  attack reads a chance of 0.88 and the plan refuses it. The second still reads 0.96, and
+  it lost 86% of its army. So a hero behind walls is worth more than its might. Two fights
+  show it and no factor is fitted. Of eighteen logged attacks on towns across all runs,
+  these two are the only losses. A fort with no hero inside showed no extra cost.
 
 Lookups resolved:
 

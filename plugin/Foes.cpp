@@ -1,8 +1,10 @@
 #include "StdInc.h"
 #include "Foes.h"
+#include "Mechanics.h"
 
 #include "lib/CCreatureHandler.h"
 #include "lib/GameLibrary.h"
+#include "lib/mapObjects/CGHeroInstance.h"
 #include "lib/mapObjects/army/CCreatureSet.h"
 #include "lib/mapObjects/army/CStackInstance.h"
 
@@ -50,6 +52,11 @@ int64_t Foes::strength(const CCreatureSet & army) const
 	const std::vector<vanguard::Troop> held = troops(army);
 	std::lock_guard lock(mx);
 	return bestiary.worth(held);
+}
+
+int64_t Foes::force(const CGHeroInstance & hero) const
+{
+	return static_cast<int64_t>(static_cast<double>(strength(hero)) * mightPerArmy(hero));
 }
 
 double Foes::defeat(int64_t ours, const std::vector<vanguard::Troop> & theirs)

@@ -58,14 +58,6 @@ int64_t experienceOf(const CCreatureSet & army)
 	return total;
 }
 
-double mightPerArmy(const CGHeroInstance & hero)
-{
-	const int64_t army = static_cast<int64_t>(hero.getArmyStrength());
-	if(army <= 0)
-		return 1.0;
-	return static_cast<double>(strengthOf(hero)) / static_cast<double>(army);
-}
-
 bool roams(const CGHeroInstance & hero)
 {
 	return !hero.getVisitedTown() && !hero.isGarrisoned() && !hero.inBoat();
@@ -373,7 +365,7 @@ struct Reader
 		{
 			const auto & rival = dynamic_cast<const CGHeroInstance &>(object);
 			out.kind = "rival";
-			out.guard = static_cast<int64_t>(static_cast<double>(foes.strength(rival)) * mightPerArmy(rival));
+			out.guard = foes.force(rival);
 			out.guardExperience = experienceOf(rival);
 			out.reach = rival.movementPointsLimit(true);
 			return out;

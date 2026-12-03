@@ -433,9 +433,10 @@ std::optional<vanguard::Prize> VcmiGame::prizeOf(const CGObjectInstance * object
 
 		prize.kind = vanguard::PrizeKind::Town;
 		prize.daily[vanguard::Res::Gold] = TownDailyGold;
-		prize.ownGuard = foes.strength(*town->getUpperArmy());
+		const CGHeroInstance * inside = town->getGarrisonHero();
+		prize.ownGuard = inside ? foes.force(*inside) : foes.strength(*town->getUpperArmy());
 		if(town->getVisitingHero())
-			prize.ownGuard += static_cast<int64_t>(town->getVisitingHero()->getTotalStrength());
+			prize.ownGuard += foes.force(*town->getVisitingHero());
 		return prize;
 	}
 

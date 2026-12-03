@@ -98,6 +98,14 @@ int64_t strengthOf(const CGHeroInstance & hero)
 	return static_cast<int64_t>(static_cast<double>(hero.getTotalStrength()) * mightOf(fightingOf(hero), shooterShare(hero)));
 }
 
+double mightPerArmy(const CGHeroInstance & hero)
+{
+	const int64_t army = static_cast<int64_t>(hero.getArmyStrength());
+	if(army <= 0)
+		return 1.0;
+	return static_cast<double>(strengthOf(hero)) / static_cast<double>(army);
+}
+
 double levelGainOf(const CGHeroInstance & hero)
 {
 	const CHeroClass & kind = *hero.getHeroClass();
