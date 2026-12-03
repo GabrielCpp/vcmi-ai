@@ -99,6 +99,14 @@ struct Levy
 	friend bool operator==(const Levy &, const Levy &) = default;
 };
 
+struct Refit
+{
+	int seat = 0;
+	int kind = NoKind;
+
+	friend bool operator==(const Refit &, const Refit &) = default;
+};
+
 struct Leg
 {
 	int captain = 0;
@@ -123,7 +131,7 @@ struct Carry
 	friend bool operator==(const Carry &, const Carry &) = default;
 };
 
-using Order = std::variant<Sell, Raise, Call, Levy, Leg, Venture, Carry>;
+using Order = std::variant<Sell, Raise, Call, Levy, Refit, Leg, Venture, Carry>;
 
 std::vector<Order> today(const Rulebook & rulebook, Position position, const Plan & plan, int lastDay);
 

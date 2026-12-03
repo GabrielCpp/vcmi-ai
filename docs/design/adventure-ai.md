@@ -629,6 +629,13 @@ Revision log:
   for a town the player holds (A25 of the simulator note). An order for a town not yet
   taken fails at the game with no effect, and the next morning's survey lists a taken
   town among the seat's own.
+- R50. Section 2, Herald and game port. The plan may order a troop upgrade (`Refit`, r34
+  of the simulator note). Each upgrade option the survey lists now names the kind of the
+  stack it upgrades (`UpgradeOption::kind`). The Herald answers a `Refit` by upgrading
+  every stack of that kind in the town's garrison and on each hero that stands on the
+  town's tile, through the port's `upgrade`, and reports each as gold spent. Before, the
+  port could upgrade and nothing asked it to. The Herald runs orders in sequence, so an
+  upgrade ordered after a walk home reaches the hero once it stands in the town.
 
 Lookups resolved:
 

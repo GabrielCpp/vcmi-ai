@@ -908,6 +908,10 @@ void orders(const Rulebook & rules, const Season & season, const Plan & plan, bo
 		for(const Order & order : given)
 			if(const Levy * levy = std::get_if<Levy>(&order); levy && levy->seat == static_cast<int>(seat))
 				std::printf(" %d*%d", levy->level, levy->count);
+		std::printf(" | refits:");
+		for(const Order & order : given)
+			if(const Refit * refit = std::get_if<Refit>(&order); refit && refit->seat == static_cast<int>(seat))
+				std::printf(" %d", refit->kind);
 		std::printf(" | gold %lld to %lld\n", static_cast<long long>(position.purse[Res::Gold]), static_cast<long long>(evening.purse[Res::Gold]));
 	}
 	aheadLine("", rules, position, plan, season.lastDay, trace);

@@ -26,6 +26,8 @@ public:
 	bool build(Position & position, int seat, int building) const;
 	int64_t recruit(Position & position, int seat, int64_t keep) const;
 	int64_t enlist(Position & position, int seat, int level, int64_t count, int64_t keep = 0) const;
+	std::vector<int> refit(Position & position, int seat, int64_t keep) const;
+	int64_t refits(const Position & position, int seat, const Army & army, int64_t keep) const;
 	bool hire(Position & position, int seat) const;
 	Resources sell(Position & position) const;
 	bool muster(Position & position, int captain) const;
@@ -63,6 +65,8 @@ private:
 	void earn(Position & position, int captain, int64_t experience) const;
 	int dwellingOf(const Position & position, int seat, int level) const;
 	int64_t buy(Position & position, int seat, int dwelling, int64_t count, int64_t keep) const;
+	int tierOf(int seat, int kind) const;
+	int64_t promote(const Position & position, int seat, const std::vector<Army *> & armies, Resources & purse, int64_t keep, std::vector<int> * done) const;
 	void collect(Position & position, int seat) const;
 	Resources kept(const Position & position) const;
 	void handOver(Position & position, int captain) const;

@@ -119,6 +119,7 @@ void addUpgrades(const CGTownInstance & town, const CCreatureSet & army, vanguar
 		option.holder = holder;
 		option.slot = slot.first.getNum();
 		option.count = slot.second->getCount();
+		option.kind = current->getId().getNum();
 		for(const CCreature * next : upgradePath(town, current))
 		{
 			ResourceSet step = next->getFullRecruitCost() - current->getFullRecruitCost();

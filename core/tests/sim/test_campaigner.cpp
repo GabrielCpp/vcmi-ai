@@ -16,6 +16,7 @@ class Recorder : public Game
 public:
 	std::vector<std::string> said;
 	std::vector<Hero> band;
+	std::vector<Town> estates;
 	MoveResult moves = MoveResult::Arrived;
 	ObjectId nextHire = 42;
 	bool occupied = false;
@@ -32,7 +33,7 @@ public:
 	Resources purse() const override { return {}; }
 	Resources salePrices() const override { return {}; }
 	std::vector<Hero> heroes() const override { return band; }
-	std::vector<Town> towns() const override { return {}; }
+	std::vector<Town> towns() const override { return estates; }
 	std::vector<Prize> prizes() const override { return {}; }
 	std::vector<Guard> guards() const override { return {}; }
 	std::vector<Dwelling> dwellings() const override { return {}; }
@@ -57,7 +58,11 @@ public:
 		return count;
 	}
 
-	int upgrade(ObjectId, ObjectId, int) override { return 0; }
+	int upgrade(ObjectId town, ObjectId holder, int slot) override
+	{
+		say("upgrade", {town, holder, slot});
+		return 4;
+	}
 
 	bool hire(ObjectId town) override
 	{
@@ -771,4 +776,53 @@ TEST(Campaigning, ARealBreederFindsTheBuildAndTheGameGetsIt)
 	planner.takeTurn(game);
 	EXPECT_EQ(planner.bred().worth, 1500.0);
 	EXPECT_NE(std::find(game.said.begin(), game.said.end(), "build 7 2"), game.said.end());
+}
+
+TEST(Campaigning, ATurnUpgradesEachStackOfTheKindThePlanRefits)
+{
+	auto told = std::make_shared<Told>();
+	Start start = choice();
+	start.purse[Res::Gold] = 5000;
+	TownSpec & spec = start.towns[0];
+	for(BuildingSpec & each : spec.buildings)
+		each.built = true;
+	spec.buildings[1].kind = 3;
+	BuildingSpec den = building(3, 800);
+	den.built = true;
+	den.level = 0;
+	den.growth = 10;
+	den.unitStrength = 80;
+	den.unitCost[Res::Gold] = 75;
+	den.kind = 4;
+	den.replaces = 2;
+	spec.buildings.push_back(den);
+	spec.garrison.troops[0] = Troop{3, 500};
+	Recorder game(start);
+	Town estate;
+	estate.id = 7;
+	UpgradeOption kept;
+	kept.slot = 2;
+	kept.kind = 3;
+	UpgradeOption carried;
+	carried.holder = 0;
+	carried.slot = 1;
+	carried.kind = 3;
+	UpgradeOption other;
+	other.slot = 4;
+	other.kind = 9;
+	UpgradeOption away;
+	away.holder = 5;
+	away.slot = 6;
+	away.kind = 3;
+	estate.upgrades = {kept, carried, other, away};
+	game.estates = {estate};
+	Campaigner planner = campaigner(start, told);
+	TurnReport report = planner.takeTurn(game);
+
+	EXPECT_TRUE(spoke(game, "upgrade 7 -1 2"));
+	EXPECT_TRUE(spoke(game, "upgrade 7 0 1"));
+	EXPECT_FALSE(spoke(game, "upgrade 7 -1 4"));
+	EXPECT_FALSE(spoke(game, "upgrade 7 5 6"));
+	const Event spent{(Spent{Upgrade{7, NoObject, 2}, 4})};
+	EXPECT_NE(std::find(report.events.begin(), report.events.end(), spent), report.events.end());
 }

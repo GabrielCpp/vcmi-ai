@@ -182,6 +182,20 @@ private:
 		stale = true;
 	}
 
+	void give(const Refit & refit)
+	{
+		const ObjectId town = start.towns[refit.seat].id;
+		const std::vector<Hero> band = game.heroes();
+		const auto stands = [&](ObjectId holder, Tile at)
+		{
+			return holder == NoObject || std::any_of(band.begin(), band.end(), [&](const Hero & hero) { return hero.id == holder && hero.tile == at; });
+		};
+		for(const Town & estate : game.towns())
+			for(const UpgradeOption & option : estate.upgrades)
+				if(estate.id == town && option.kind == refit.kind && stands(option.holder, estate.tile))
+					report.events.push_back(Spent{Upgrade{town, option.holder, option.slot}, game.upgrade(town, option.holder, option.slot)});
+	}
+
 	bool marches(int captain)
 	{
 		answer(false);

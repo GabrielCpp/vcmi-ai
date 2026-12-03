@@ -71,6 +71,16 @@ struct Offer
 	int kind = NoKind;
 };
 
+struct Promotion
+{
+	int kind = NoKind;
+	int into = NoKind;
+	int64_t from = 0;
+	int64_t to = 0;
+	Resources step;
+	double ratio = 0.0;
+};
+
 void rank(std::vector<Offer> & offers)
 {
 	std::stable_sort(offers.begin(), offers.end(), [](const Offer & a, const Offer & b)
@@ -840,6 +850,89 @@ int64_t Rulebook::recruit(Position & position, int seat, int64_t keep) const
 	if(bought > 0)
 		collect(position, seat);
 	return bought;
+}
+
+int Rulebook::tierOf(int seat, int kind) const
+{
+	const std::vector<BuildingSpec> & buildings = atlas_.start().towns[seat].buildings;
+	for(size_t i = 0; i < buildings.size(); ++i)
+		if(buildings[i].kind == kind && buildings[i].level >= 0 && buildings[i].unitStrength > 0)
+			return static_cast<int>(i);
+	return -1;
+}
+
+int64_t Rulebook::promote(const Position & position, int seat, const std::vector<Army *> & armies, Resources & purse, int64_t keep, std::vector<int> * done) const
+{
+	const std::vector<BuildingSpec> & buildings = atlas_.start().towns[seat].buildings;
+	std::vector<Promotion> promotions;
+	for(const Army * army : armies)
+		for(const Troop & troop : army->troops)
+		{
+			if(troop.kind == NoKind || troop.strength <= 0)
+				continue;
+			if(std::any_of(promotions.begin(), promotions.end(), [&](const Promotion & known) { return known.kind == troop.kind; }))
+				continue;
+			const int from = tierOf(seat, troop.kind);
+			if(from < 0)
+				continue;
+			const int top = dwellingOf(position, seat, buildings[from].level);
+			if(top < 0 || buildings[top].kind == troop.kind || buildings[top].unitStrength <= buildings[from].unitStrength)
+				continue;
+			Promotion promotion;
+			promotion.kind = troop.kind;
+			promotion.into = buildings[top].kind;
+			promotion.from = buildings[from].unitStrength;
+			promotion.to = buildings[top].unitStrength;
+			for(int i = 0; i < ResCount; ++i)
+				promotion.step.amount[i] = std::max<int64_t>(0, buildings[top].unitCost.amount[i] - buildings[from].unitCost.amount[i]);
+			promotion.ratio = perGold(promotion.to - promotion.from, promotion.step);
+			promotions.push_back(promotion);
+		}
+	std::stable_sort(promotions.begin(), promotions.end(), [](const Promotion & a, const Promotion & b) { return a.ratio > b.ratio; });
+	int64_t paid = 0;
+	for(const Promotion & promotion : promotions)
+		for(Army * army : armies)
+			for(int slot = 0; slot < ArmySlots; ++slot)
+			{
+				const Troop troop = army->troops[slot];
+				if(troop.kind != promotion.kind || troop.strength <= 0)
+					continue;
+				const int64_t count = std::max<int64_t>(1, (troop.strength + promotion.from / 2) / promotion.from);
+				const Resources price = scaled(promotion.step, count);
+				if(affordable(purse, keep, price) < 1)
+					continue;
+				army->troops[slot] = Troop{};
+				join(*army, Troop{promotion.into, troop.strength * promotion.to / promotion.from});
+				purse -= price;
+				paid += price[Res::Gold];
+				if(done && (done->empty() || done->back() != promotion.kind))
+					done->push_back(promotion.kind);
+				slot = -1;
+			}
+	return paid;
+}
+
+std::vector<int> Rulebook::refit(Position & position, int seat, int64_t keep) const
+{
+	std::vector<int> done;
+	if(!holds(position, seat))
+		return done;
+	std::vector<Army *> armies{&position.seats[seat].garrison};
+	for(size_t c = 0; c < position.captains.size(); ++c)
+		if(seatUnder(position, static_cast<int>(c)) == seat)
+			armies.push_back(&position.captains[c].army);
+	position.tally.troopGold += promote(position, seat, armies, position.purse, keep, &done);
+	return done;
+}
+
+int64_t Rulebook::refits(const Position & position, int seat, const Army & army, int64_t keep) const
+{
+	if(!holds(position, seat))
+		return 0;
+	Army held = army;
+	Resources purse = position.purse;
+	promote(position, seat, {&held}, purse, keep, nullptr);
+	return held.total() - army.total();
 }
 
 int64_t Rulebook::enlist(Position & position, int seat, int level, int64_t count, int64_t keep) const

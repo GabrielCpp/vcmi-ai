@@ -162,6 +162,7 @@ struct UpgradeOption
 	int count = 0;
 	Resources cost;
 	int64_t gain = 0;
+	int kind = -1;
 
 	friend bool operator==(const UpgradeOption &, const UpgradeOption &) = default;
 };

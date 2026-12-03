@@ -29,7 +29,13 @@ struct Context
 	const Plan & plan;
 	int lastDay;
 	std::vector<Order> * orders = nullptr;
+	std::vector<int64_t> keep;
 };
+
+int64_t kept(const Context & context, int seat)
+{
+	return seat < static_cast<int>(context.keep.size()) ? context.keep[seat] : context.plan.habits.reserve;
+}
 
 int64_t handover(const Context & context, const Position & position, int captain, int seat)
 {
@@ -44,6 +50,11 @@ int64_t handover(const Context & context, const Position & position, int captain
 	}
 	pass(garrison, held);
 	return held.total() - army.total();
+}
+
+int64_t homecoming(const Context & context, const Position & position, int captain, int seat)
+{
+	return handover(context, position, captain, seat) + context.rulebook.refits(position, seat, position.captains[captain].army, kept(context, seat));
 }
 
 int heldSeat(const Context & context, const Position & position, Node node)
@@ -85,12 +96,12 @@ bool spent(const Context & context, const Position & position, int captain, Node
 	case NodeKind::Camp:
 		return true;
 	case NodeKind::Seat:
-		return handover(context, position, captain, info.spec) <= 0;
+		return homecoming(context, position, captain, info.spec) <= 0;
 	case NodeKind::Place:
 		break;
 	}
 	if(const int seat = context.atlas.seatAt(node); seat >= 0)
-		return context.rulebook.holds(position, seat) && handover(context, position, captain, seat) <= 0;
+		return context.rulebook.holds(position, seat) && homecoming(context, position, captain, seat) <= 0;
 	if(barren(context, position, node))
 		return true;
 	switch(context.atlas.place(node)->renewal)
@@ -159,14 +170,14 @@ Reading read(const Context & context, const Position & position, int captain, No
 	case NodeKind::Camp:
 		break;
 	case NodeKind::Seat:
-		gain = static_cast<double>(handover(context, position, captain, info.spec)) * habits.armyGold;
+		gain = static_cast<double>(homecoming(context, position, captain, info.spec)) * habits.armyGold;
 		break;
 	case NodeKind::Place:
 	{
 		const int seat = context.atlas.seatAt(node);
 		if(seat >= 0 && context.rulebook.holds(position, seat))
 		{
-			gain = static_cast<double>(handover(context, position, captain, seat)) * habits.armyGold;
+			gain = static_cast<double>(homecoming(context, position, captain, seat)) * habits.armyGold;
 			break;
 		}
 		const PlaceSpec & place = *context.atlas.place(node);
@@ -325,7 +336,7 @@ Errand fetch(const Context & context, const Position & position, int captain)
 		const int walk = context.atlas.far(hero.at, home);
 		if(walk <= 0 || !context.rulebook.holds(position, seat) || !(position.marks[home] & Known) || claimed(context, position, captain, home))
 			continue;
-		const double gain = static_cast<double>(handover(context, position, captain, seat)) * context.plan.habits.armyGold;
+		const double gain = static_cast<double>(homecoming(context, position, captain, seat)) * context.plan.habits.armyGold;
 		const double score = gain / (static_cast<double>(walk) / std::max(1, hero.daily));
 		if(score > best.score)
 			best = Errand{home, score};
@@ -469,6 +480,22 @@ bool raise(const Context & context, Position & position, int seat, int building)
 	return true;
 }
 
+int64_t awaited(const Position & position, const Resources & cost)
+{
+	int64_t days = 0;
+	for(int i = 0; i < ResCount; ++i)
+	{
+		const int64_t missing = cost.amount[i] - position.purse.amount[i];
+		if(i == static_cast<int>(Res::Gold) || missing <= 0)
+			continue;
+		const int64_t daily = position.income.amount[i];
+		if(daily <= 0)
+			return 0;
+		days = std::max(days, (missing + daily - 1) / daily);
+	}
+	return std::max<int64_t>(0, cost[Res::Gold] - position.income[Res::Gold] * days);
+}
+
 int64_t works(const Context & context, Position & position, int seat)
 {
 	const TownSpec & town = context.atlas.start().towns[seat];
@@ -484,7 +511,7 @@ int64_t works(const Context & context, Position & position, int seat)
 				continue;
 			if(raise(context, position, seat, index))
 				return 0;
-			return town.buildings[index].cost[Res::Gold];
+			return awaited(position, town.buildings[index].cost);
 		}
 	int index = defaultBuilding(context, position, seat);
 	if(index >= 0)
@@ -529,6 +556,13 @@ void route(const Context & context, const Position & position, int captain)
 		context.orders->push_back(Leg{captain, hero.to, hero.learn});
 	else if(way->edgeAt > 0)
 		context.orders->push_back(Venture{captain, *edge});
+}
+
+void refit(const Context & context, Position & position, int seat, int64_t keep)
+{
+	for(int kind : context.rulebook.refit(position, seat, keep))
+		if(context.orders)
+			context.orders->push_back(Refit{seat, kind});
 }
 
 void act(const Context & context, Position & position)
@@ -576,10 +610,14 @@ void act(const Context & context, Position & position)
 				context.orders->push_back(Carry{i});
 			else if(context.orders && hero.gone == 0)
 				route(context, position, i);
-			if(context.rulebook.march(position, i))
-				moved = true;
-			else
+			if(!context.rulebook.march(position, i))
+			{
 				done[i] = 1;
+				continue;
+			}
+			moved = true;
+			if(const int seat = context.rulebook.seatUnder(position, i); seat >= 0)
+				refit(context, position, seat, kept(context, seat));
 		}
 	}
 }
@@ -594,7 +632,7 @@ void trade(const Context & context, Position & position)
 			context.orders->push_back(Sell{static_cast<Res>(i), sold.amount[i]});
 }
 
-void day(const Context & context, Position & position)
+void day(Context & context, Position & position)
 {
 	const Habits & habits = context.plan.habits;
 	const Rules & rules = context.atlas.start().rules;
@@ -607,8 +645,11 @@ void day(const Context & context, Position & position)
 	for(int s = 0; s < seats; ++s)
 		if(living(position) < habits.heroes && position.purse[Res::Gold] - habits.reserve >= rules.hireCost[Res::Gold] && context.rulebook.hire(position, s) && context.orders)
 			context.orders->push_back(Call{s});
+	context.keep = keep;
 	for(int s = 0; s < seats; ++s)
 		levy(context, position, s, keep[s]);
+	for(int s = 0; s < seats; ++s)
+		refit(context, position, s, keep[s]);
 	context.rulebook.rally(position);
 	act(context, position);
 }
@@ -650,7 +691,7 @@ Position play(const Rulebook & rulebook, Position position, const Plan & plan, i
 
 Position play(const Rulebook & rulebook, Position position, const Plan & plan, int lastDay, const Evening & evening)
 {
-	Context context{rulebook, rulebook.atlas(), plan, lastDay};
+	Context context{rulebook, rulebook.atlas(), plan, lastDay, nullptr, {}};
 	position.lead = plan.lead;
 
 	while(position.day <= lastDay)
@@ -667,7 +708,7 @@ Position play(const Rulebook & rulebook, Position position, const Plan & plan, i
 
 Position oneDay(const Rulebook & rulebook, Position position, const Plan & plan, int lastDay)
 {
-	Context context{rulebook, rulebook.atlas(), plan, lastDay};
+	Context context{rulebook, rulebook.atlas(), plan, lastDay, nullptr, {}};
 	position.lead = plan.lead;
 	day(context, position);
 	return position;
@@ -676,7 +717,7 @@ Position oneDay(const Rulebook & rulebook, Position position, const Plan & plan,
 std::vector<Order> today(const Rulebook & rulebook, Position position, const Plan & plan, int lastDay)
 {
 	std::vector<Order> orders;
-	Context context{rulebook, rulebook.atlas(), plan, lastDay, &orders};
+	Context context{rulebook, rulebook.atlas(), plan, lastDay, &orders, {}};
 	position.lead = plan.lead;
 	day(context, position);
 	return orders;
