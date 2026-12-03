@@ -605,11 +605,14 @@ Revision log:
   army with no skill. In `runs/halt-a` the seat attacked the town at 123,125 twice and
   lost both armies: 18,700 of force against a guard read as 10,608, then 27,386 against
   12,929. The mornings show that town's own stacks empty, so the army was a hero's. The
-  same hero attacked three days later with a might of 1.26. With that might the first
+  same hero attacked a few days later with a might of 1.26. With that might the first
   attack reads a chance of 0.88 and the plan refuses it. The second still reads 0.96, and
-  it lost 86% of its army. So a hero behind walls is worth more than its might. Two fights
-  show it and no factor is fitted. Of eighteen logged attacks on towns across all runs,
-  these two are the only losses. A fort with no hero inside showed no extra cost.
+  it lost its whole army for a quarter of the defenders. So a hero behind walls is worth
+  more than its might. Two fights show it and no factor is fitted. Of eighteen logged
+  attacks on towns across all runs, these two are the only losses. A fort with no hero
+  inside showed no extra cost. Both attacks were the first act of the seat's turn, planned
+  that morning with the hero seen inside, so a second look on arrival would change
+  nothing.
 
 Lookups resolved:
 
