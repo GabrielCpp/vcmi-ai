@@ -2,6 +2,7 @@
 
 #include "vanguard/sim/start.h"
 
+#include <limits>
 #include <vector>
 
 namespace vanguard::sim
@@ -23,7 +24,9 @@ public:
 class Likeness : public Beyond
 {
 public:
-	explicit Likeness(int reach = 24);
+	static constexpr int WholeFog = std::numeric_limits<int>::max();
+
+	explicit Likeness(int reach = WholeFog);
 
 	std::vector<Start> lands(const Start & seen, int count) const override;
 

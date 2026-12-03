@@ -547,9 +547,16 @@ std::vector<std::unique_ptr<Land>> landsOf(const Args & args, const Atlas & atla
 	if(beyond != "likeness")
 		throw std::runtime_error("unknown beyond " + beyond);
 	const std::clock_t from = std::clock();
-	Likeness likeness(static_cast<int>(args.number("reach", 24)));
+	Likeness likeness(static_cast<int>(args.number("reach", Likeness::WholeFog)));
 	for(Start & land : likeness.lands(atlas.start(), static_cast<int>(args.number("lands", 3))))
+	{
+		if(args.has("save"))
+		{
+			std::ofstream out(args.text("save", "") + "-" + std::to_string(lands.size()) + ".txt");
+			write(land, out);
+		}
 		lands.push_back(std::make_unique<Land>(std::move(land), atlas, meeting));
+	}
 	const double spent = 1000.0 * static_cast<double>(std::clock() - from) / CLOCKS_PER_SEC;
 	for(const std::unique_ptr<Land> & land : lands)
 		std::printf("land: %zu places, %d nodes\n", land->atlas.start().places.size(), land->atlas.size());

@@ -4,7 +4,9 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <map>
 #include <optional>
+#include <utility>
 
 namespace vanguard::sim
 {
@@ -14,6 +16,7 @@ namespace
 
 constexpr int Edge = 2;
 constexpr uint16_t PlainStep = 100;
+constexpr uint64_t DoorSalt = 0x9E3779B97F4A7C15ULL;
 constexpr int Ring[8][2] = {{1, 0}, {1, 1}, {0, 1}, {-1, 1}, {-1, 0}, {-1, -1}, {0, -1}, {1, -1}};
 
 struct Sample
@@ -21,6 +24,26 @@ struct Sample
 	PlaceSpec prize;
 	std::optional<PlaceSpec> guard;
 };
+
+struct Fog
+{
+	std::vector<int> far;
+	std::vector<int> side;
+	std::vector<bool> wall;
+
+	bool open(int index) const
+	{
+		return side[index] >= 0 && !wall[index];
+	}
+};
+
+struct Gap
+{
+	int passage;
+	std::vector<int> posts;
+};
+
+using Gaps = std::map<std::pair<int, int>, std::vector<Gap>>;
 
 bool drawable(const PlaceSpec & place)
 {
@@ -55,9 +78,48 @@ std::vector<Sample> samplesOf(const Start & seen)
 	return samples;
 }
 
+std::vector<PlaceSpec> keepersOf(const std::vector<Sample> & samples)
+{
+	std::vector<PlaceSpec> keepers;
+	for(const Sample & sample : samples)
+		if(sample.prize.zone)
+			keepers.push_back(sample.prize);
+	if(!keepers.empty())
+		return keepers;
+	for(const Sample & sample : samples)
+		if(sample.guard)
+			keepers.push_back(*sample.guard);
+	return keepers;
+}
+
 Tile tileAt(const Ground & ground, int index)
 {
 	return {index % ground.size.x, (index / ground.size.x) % ground.size.y, index / (ground.size.x * ground.size.y)};
+}
+
+template<typename Visit>
+void around(const Ground & ground, int index, Visit visit)
+{
+	const Tile at = tileAt(ground, index);
+	for(const auto & turn : Ring)
+	{
+		const Tile next{at.x + turn[0], at.y + turn[1], at.z};
+		if(ground.holds(next))
+			visit(static_cast<int>(ground.index(next)), turn[0], turn[1]);
+	}
+}
+
+template<typename Enter>
+void spread(const Ground & ground, std::vector<int> & queue, size_t head, Enter enter)
+{
+	for(; head < queue.size(); ++head)
+	{
+		const int from = queue[head];
+		around(ground, from, [&](int to, int dx, int dy) {
+			if(enter(from, to, dx, dy))
+				queue.push_back(to);
+		});
+	}
 }
 
 std::vector<int> farFromSeen(const Ground & ground, int reach)
@@ -70,22 +132,89 @@ std::vector<int> farFromSeen(const Ground & ground, int reach)
 			far[i] = 0;
 			queue.push_back(static_cast<int>(i));
 		}
-	for(size_t head = 0; head < queue.size(); ++head)
-	{
-		const int index = queue[head];
-		if(far[index] >= reach)
-			continue;
-		const Tile at = tileAt(ground, index);
-		for(const auto & turn : Ring)
-		{
-			Tile next{at.x + turn[0], at.y + turn[1], at.z};
-			if(!ground.holds(next) || far[ground.index(next)] >= 0)
-				continue;
-			far[ground.index(next)] = far[index] + 1;
-			queue.push_back(static_cast<int>(ground.index(next)));
-		}
-	}
+	spread(ground, queue, 0, [&](int from, int to, int, int) {
+		if(far[from] >= reach || far[to] >= 0)
+			return false;
+		far[to] = far[from] + 1;
+		return true;
+	});
 	return far;
+}
+
+std::vector<int> sidesOf(const Ground & ground, const std::vector<int> & far)
+{
+	std::vector<int> side(far.size(), -1);
+	std::vector<int> queue;
+	auto walked = [&](int index) { return ground.seen[index] != 0 && ground.step[index] > 0; };
+	int count = 0;
+	for(int first = 0; first < static_cast<int>(far.size()); ++first)
+	{
+		if(side[first] >= 0 || !walked(first))
+			continue;
+		const size_t head = queue.size();
+		side[first] = count;
+		queue.push_back(first);
+		spread(ground, queue, head, [&](int from, int to, int dx, int dy) {
+			if(side[to] >= 0 || !walked(to) || !ground.joins(from, to, dx, dy))
+				return false;
+			side[to] = count;
+			return true;
+		});
+		++count;
+	}
+	auto claim = [&](int from, int to) {
+		if(far[to] <= 0 || side[to] >= 0)
+			return false;
+		side[to] = side[from];
+		return true;
+	};
+	spread(ground, queue, 0, [&](int from, int to, int dx, int dy) { return (dx == 0 || dy == 0) && claim(from, to); });
+	spread(ground, queue, 0, [&](int from, int to, int, int) { return claim(from, to); });
+	return side;
+}
+
+std::vector<bool> wallsOf(const Ground & ground, const std::vector<int> & far, const std::vector<int> & side)
+{
+	std::vector<bool> wall(far.size(), false);
+	for(int index = 0; index < static_cast<int>(far.size()); ++index)
+	{
+		if(far[index] <= 0 || side[index] < 0)
+			continue;
+		around(ground, index, [&](int to, int, int) {
+			if(side[to] >= 0 && side[to] != side[index] && (far[to] == 0 || side[to] > side[index]))
+				wall[index] = true;
+		});
+	}
+	return wall;
+}
+
+Gaps gapsOf(const Ground & ground, const Fog & fog)
+{
+	Gaps gaps;
+	for(int index = 0; index < static_cast<int>(fog.far.size()); ++index)
+	{
+		if(!fog.wall[index])
+			continue;
+		std::vector<int> open;
+		around(ground, index, [&](int to, int, int) {
+			if(fog.open(to))
+				open.push_back(to);
+		});
+		if(open.empty())
+			continue;
+		auto [low, high] = std::minmax_element(open.begin(), open.end(), [&](int a, int b) { return fog.side[a] < fog.side[b]; });
+		const std::pair<int, int> sides{fog.side[*low], fog.side[*high]};
+		auto shared = [&](int to) { return std::count_if(open.begin(), open.end(), [&](int other) { return fog.side[other] == fog.side[to]; }); };
+		if(sides.first == sides.second || shared(*low) + shared(*high) != static_cast<long>(open.size()))
+			continue;
+		Gap gap{index, {}};
+		for(int to : open)
+			if(fog.far[to] > 0 && shared(to) >= 2)
+				gap.posts.push_back(to);
+		if(!gap.posts.empty())
+			gaps[sides].push_back(std::move(gap));
+	}
+	return gaps;
 }
 
 uint16_t usualStep(const Ground & ground)
@@ -110,19 +239,40 @@ PlaceSpec imagined(const PlaceSpec & from, Tile at, int id)
 	return place;
 }
 
-Start drawn(const Start & seen, const std::vector<Sample> & samples, const std::vector<int> & far, uint16_t step, double chance, int land)
+void openDoors(Start & start, const Gaps & gaps, const std::vector<PlaceSpec> & keepers, std::vector<bool> & taken, uint16_t step, int land)
+{
+	Ground & ground = start.ground;
+	const int tiles = static_cast<int>(taken.size());
+	for(const auto & [sides, found] : gaps)
+	{
+		uint64_t state = (static_cast<uint64_t>(land) << 32) ^ (static_cast<uint64_t>(sides.first) << 16) ^ static_cast<uint64_t>(sides.second) ^ DoorSalt;
+		const Gap & gap = found[splitmix(state) % found.size()];
+		ground.step[gap.passage] = step;
+		taken[gap.passage] = true;
+		around(ground, gap.passage, [&](int to, int, int) { taken[to] = true; });
+		if(keepers.empty())
+			continue;
+		const int post = gap.posts[splitmix(state) % gap.posts.size()];
+		const PlaceSpec & keeper = keepers[splitmix(state) % keepers.size()];
+		start.places.push_back(imagined(keeper, tileAt(ground, post), -(2 * tiles + post + 1)));
+	}
+}
+
+Start drawn(const Start & seen, const std::vector<Sample> & samples, const Fog & fog, const Gaps & gaps, uint16_t step, double chance, int land)
 {
 	Start start = seen;
 	Ground & ground = start.ground;
+	const std::vector<int> & far = fog.far;
 	const int tiles = static_cast<int>(far.size());
 	for(int index = 0; index < tiles; ++index)
 		if(far[index] > 0)
 		{
-			ground.step[index] = step;
+			ground.step[index] = fog.wall[index] ? 0 : step;
 			ground.road[index] = 0;
 		}
 
-	std::vector<bool> taken(far.size(), false);
+	std::vector<bool> taken = fog.wall;
+	openDoors(start, gaps, keepersOf(samples), taken, step, land);
 	auto open = [&](int index) { return far[index] >= Edge && !taken[index]; };
 	for(int index = 0; index < tiles; ++index)
 	{
@@ -175,8 +325,11 @@ std::vector<Start> Likeness::lands(const Start & seen, int count) const
 		return lands;
 	const double chance = static_cast<double>(samples.size()) / static_cast<double>(seenTiles);
 	const uint16_t step = usualStep(seen.ground);
+	Fog fog{far, sidesOf(seen.ground, far), {}};
+	fog.wall = wallsOf(seen.ground, fog.far, fog.side);
+	const Gaps gaps = gapsOf(seen.ground, fog);
 	for(int land = 0; land < count; ++land)
-		lands.push_back(drawn(seen, samples, far, step, chance, land));
+		lands.push_back(drawn(seen, samples, fog, gaps, step, chance, land));
 	return lands;
 }
 
