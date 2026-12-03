@@ -149,6 +149,7 @@ void Kingdom::march(Game & game, TurnReport & report) const
 				excluded.insert(aim.hero);
 				break;
 			case MoveResult::Stuck:
+			case MoveResult::Halted:
 				banned.insert(Ban{aim.hero, aim.target, aim.tile});
 				break;
 			}

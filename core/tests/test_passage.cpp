@@ -274,3 +274,12 @@ TEST(Passage, AWalledTargetLeavesTheWalkerWhereItStands)
 	});
 	EXPECT_EQ(scene.wait(0), scene.walker);
 }
+
+TEST(Passage, AStepWakesOnlyAGuardTheWalkDidNotAimAt)
+{
+	const Tile target{5, 5, 0};
+
+	EXPECT_FALSE(wakes(std::nullopt, target));
+	EXPECT_FALSE(wakes(target, target));
+	EXPECT_TRUE(wakes(Tile{6, 6, 0}, target));
+}

@@ -2,6 +2,7 @@
 
 #include "types.h"
 
+#include <optional>
 #include <vector>
 
 namespace vanguard
@@ -39,6 +40,7 @@ struct Sidestep
 };
 
 std::vector<Sidestep> makeWay(const Floor & floor, const Crossing & crossing, const std::vector<Bystander> & friends, int choices);
+bool wakes(const std::optional<Tile> & watcher, Tile target);
 Tile waitBehind(const Floor & floor, const Crossing & crossing, const std::vector<Bystander> & friends, ObjectId hero);
 
 }

@@ -585,6 +585,13 @@ Revision log:
   planner, `VANGUARD_WORTH=muster`: every hero's force and every garrison beside the
   income (r27 of the simulator note). The arena passes it with `--worth muster`. The
   default score is unchanged.
+- R45. Section 5, the plugin's turn. Before each step of a walk the plugin asks the game
+  who watches the next tile. A watcher that is not the walk's own target ends the walk
+  with the result "halted by a guard", and the plugin logs `Vanguard halts`. The bred
+  planner then breeds the turn again with the guard known (r28 of the simulator note).
+  The fallback planner drops the aim for the day. In `runs/halt-a` the walk halted once
+  and no hero died exploring. The same match shows Threat (S6) is the largest gap left:
+  one enemy hero beat eight of the seat's heroes for 129,640 of army.
 
 Lookups resolved:
 

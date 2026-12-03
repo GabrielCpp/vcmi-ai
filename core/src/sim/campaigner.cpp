@@ -199,7 +199,7 @@ private:
 		step.aim.tile = venture.to;
 		step.result = game.moveToward(step.aim.hero, step.aim.tile);
 		halted.insert(venture.captain);
-		if(step.result == MoveResult::Arrived && looksAgain)
+		if((step.result == MoveResult::Arrived || step.result == MoveResult::Halted) && looksAgain)
 			looked.insert(step.aim.hero);
 		report.events.push_back(step);
 	}
@@ -215,6 +215,8 @@ private:
 			halted.insert(leg.captain);
 		else if(step.aim.kind == AimKind::Gather)
 			step.garrisonTaken = arrive(step.aim);
+		if(step.result == MoveResult::Halted && looksAgain)
+			looked.insert(step.aim.hero);
 		if(step.result == MoveResult::Arrived && looksAgain && start.ground.unseenWithin(step.aim.tile, start.rules.sight) > 0)
 		{
 			halted.insert(leg.captain);

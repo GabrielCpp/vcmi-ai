@@ -194,6 +194,7 @@ enum class MoveResult
 	Arrived,
 	OnTheWay,
 	Stuck,
+	Halted,
 	HeroLost
 };
 

@@ -956,6 +956,12 @@ vanguard::MoveResult VcmiGame::walk(vanguard::ObjectId heroId, vanguard::Tile to
 			if(!hero)
 				return vanguard::MoveResult::HeroLost;
 		}
+		const int3 watcher = cb.guardingCreaturePosition(next.coord);
+		if(vanguard::wakes(watcher.x < 0 ? std::nullopt : std::optional<vanguard::Tile>(tileOf(watcher)), to))
+		{
+			logAi->info("Vanguard halts: hero %d toward %s before the guard at %s", heroId, target.toString(), watcher.toString());
+			return vanguard::MoveResult::Halted;
+		}
 		cb.moveHero(hero, hero->convertFromVisitablePos(next.coord), false);
 		settle();
 

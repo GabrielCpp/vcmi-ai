@@ -189,4 +189,9 @@ Tile waitBehind(const Floor & floor, const Crossing & crossing, const std::vecto
 	return crossing.from;
 }
 
+bool wakes(const std::optional<Tile> & watcher, Tile target)
+{
+	return watcher && !(*watcher == target);
+}
+
 }

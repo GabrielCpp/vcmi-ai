@@ -96,6 +96,8 @@ const char * name(vanguard::MoveResult result)
 		return "on the way";
 	case vanguard::MoveResult::Stuck:
 		return "stuck";
+	case vanguard::MoveResult::Halted:
+		return "halted by a guard";
 	case vanguard::MoveResult::HeroLost:
 		return "hero lost";
 	}

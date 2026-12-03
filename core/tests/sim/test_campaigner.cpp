@@ -698,6 +698,18 @@ TEST(Campaigning, ATurnLooksAgainAfterAHeroSeesNewLand)
 	EXPECT_EQ(report.rounds, 2);
 }
 
+TEST(Campaigning, ATurnLooksAgainAfterAGuardHaltsAHero)
+{
+	Recorder game(fogged());
+	game.band[0].movePoints = 700;
+	game.moves = MoveResult::Halted;
+	Campaigner planner = twoLooks(outThenBack(), 2);
+	TurnReport report = planner.takeTurn(game);
+
+	EXPECT_EQ(walks(game).size(), 2u);
+	EXPECT_EQ(report.rounds, 2);
+}
+
 TEST(Campaigning, AHeroWithNoMovementLeftEndsTheTurn)
 {
 	Recorder game(fogged());
