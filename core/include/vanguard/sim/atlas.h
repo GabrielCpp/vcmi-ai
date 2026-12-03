@@ -84,6 +84,7 @@ public:
 	std::optional<Tile> edge(const Way & way) const;
 	std::span<const Node> around(Node at) const;
 	Node next(Node from, Node to) const;
+	int far(Node from, Node to) const;
 	Node nearest(Node from, const std::function<bool(Node)> & wanted) const;
 	int unitsBase(Node node) const;
 	int unitsTotal() const;
@@ -109,12 +110,13 @@ private:
 	int unitsTotal_ = 0;
 	std::vector<std::vector<int>> buildingIndex_;
 	mutable std::unordered_map<uint64_t, Node> hops_;
+	mutable std::unordered_map<uint64_t, int> spans_;
 
 	void makeNodes(Scratch & scratch);
 	void makeLookouts(Scratch & scratch);
 	void makeSight(Scratch & scratch);
 	void search(Node from, Scratch & scratch);
-	Node chain(Node from, Node goal, const std::function<bool(Node)> * wanted, Node & first) const;
+	Node chain(Node from, Node goal, const std::function<bool(Node)> * wanted, Node & first, int * walk = nullptr) const;
 };
 
 }

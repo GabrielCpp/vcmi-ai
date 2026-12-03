@@ -73,6 +73,7 @@ public:
 	bool sell(Res resource, int64_t amount) override;
 	bool takeGarrison(ObjectId hero, ObjectId town) override;
 	bool leaveGarrison(ObjectId hero, ObjectId town) override;
+	MoveResult carry(ObjectId hero, ObjectId to) override;
 
 	void endDay();
 	void refill(ObjectId dwelling, int level, int available);

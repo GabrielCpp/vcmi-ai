@@ -225,6 +225,21 @@ private:
 		report.events.push_back(step);
 	}
 
+	void give(const Carry & order)
+	{
+		const ObjectId chief = general();
+		if(chief == NoObject || !marches(order.captain))
+			return;
+		Step step;
+		step.aim.kind = AimKind::Carry;
+		step.aim.hero = heroes[order.captain];
+		step.aim.target = chief;
+		step.result = game.carry(step.aim.hero, chief);
+		if(step.result != MoveResult::Arrived)
+			halted.insert(order.captain);
+		report.events.push_back(step);
+	}
+
 	ObjectId general() const
 	{
 		return lead >= 0 && lead < static_cast<int>(heroes.size()) ? heroes[lead] : NoObject;

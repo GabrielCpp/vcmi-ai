@@ -516,6 +516,11 @@ bool ScriptedGame::leaveGarrison(ObjectId id, ObjectId townId)
 	return false;
 }
 
+MoveResult ScriptedGame::carry(ObjectId, ObjectId)
+{
+	return MoveResult::Stuck;
+}
+
 void ScriptedGame::endDay()
 {
 	for(Hero & h : heroList)

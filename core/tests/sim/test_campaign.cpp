@@ -606,6 +606,76 @@ TEST(Play, ACaptainWithOneCreatureIsNotSentHome)
 	}
 }
 
+TEST(Play, ACaptainBesideTheGeneralIsToldToCarryItsTroopsOver)
+{
+	Start start = grass(12, 12);
+	addHero(start, 0, 0);
+	addHero(start, 3, 0);
+	start.rules.hireToken = 40;
+	World world(start);
+	Plan plan;
+	plan.lead = 1;
+	std::vector<Order> orders = today(world.rules, world.position, plan, 3);
+	EXPECT_NE(std::find(orders.begin(), orders.end(), Order{(Carry{0})}), orders.end());
+	Position end = oneDay(world.rules, world.position, plan, 3);
+	EXPECT_EQ(end.captains[0].army.total(), 40);
+	EXPECT_EQ(end.captains[1].army.total(), 1960);
+}
+
+TEST(Play, ACaptainFarFromTheGeneralWalksItsTroopsOverInTwoDays)
+{
+	Start start = grass(30, 1);
+	addHero(start, 0, 0);
+	addHero(start, 20, 0);
+	start.rules.hireToken = 40;
+	World world(start);
+	Plan plan;
+	plan.lead = 1;
+	std::vector<Order> orders = today(world.rules, world.position, plan, 3);
+	EXPECT_NE(std::find(orders.begin(), orders.end(), Order{(Carry{0})}), orders.end());
+	Position evening = oneDay(world.rules, world.position, plan, 3);
+	EXPECT_EQ(evening.captains[0].army.total(), 1000);
+	Position end = play(world.rules, world.position, plan, 3);
+	EXPECT_EQ(end.captains[0].army.total(), 40);
+	EXPECT_EQ(end.captains[1].army.total(), 1960);
+}
+
+TEST(Play, ACaptainWithNothingToGiveFetchesTheGarrisonForTheGeneral)
+{
+	Start start = townStart();
+	start.heroes[0].tile = {5, 6, 0};
+	start.heroes[0].army = Army(40);
+	addHero(start, 11, 6);
+	int prize = addPlace(start, 11, 0);
+	start.places[prize].gift.once[Res::Gold] = 100;
+	start.purse[Res::Gold] = 0;
+	start.rules.hireToken = 40;
+	World world(start);
+	world.position.seats[0].garrison = Army(500);
+	Plan plan;
+	plan.lead = 1;
+	plan.targets = {{}, {Target{world.place(prize), false}}};
+	std::vector<Order> orders = today(world.rules, world.position, plan, 3);
+	EXPECT_NE(std::find(orders.begin(), orders.end(), Order{(Leg{0, world.atlas.seatNode(0), false})}), orders.end());
+	EXPECT_NE(std::find(orders.begin(), orders.end(), Order{(Carry{0})}), orders.end());
+}
+
+TEST(Play, TheGeneralItselfCarriesNothing)
+{
+	Start start = grass(12, 12);
+	addHero(start, 0, 0);
+	addHero(start, 3, 0);
+	start.rules.hireToken = 40;
+	World world(start);
+	Plan plan;
+	plan.lead = 1;
+	for(const Order & order : today(world.rules, world.position, plan, 3))
+	{
+		const Carry * carry = std::get_if<Carry>(&order);
+		EXPECT_FALSE(carry && carry->captain == 1);
+	}
+}
+
 TEST(Play, AGeneralComesHomeForTheTroopsThatWait)
 {
 	Start start = townStart();

@@ -960,6 +960,101 @@ TEST(Handover, RecruitsWaitInTheSeatForTheGeneral)
 	EXPECT_EQ(world.position.captains[0].army.total(), 1000);
 }
 
+TEST(Handover, ACaptainWalksToTheGeneralInTheFieldAndLeavesItsTroops)
+{
+	Start start = grass(12, 12);
+	addHero(start, 0, 0);
+	addHero(start, 3, 0);
+	start.rules.hireToken = 40;
+	World world(start);
+	world.position.lead = 1;
+	EXPECT_EQ(world.rules.apart(world.position, 0), 300);
+	ASSERT_TRUE(world.rules.deliver(world.position, 0));
+	EXPECT_EQ(world.position.captains[0].army.total(), 40);
+	EXPECT_EQ(world.position.captains[1].army.total(), 1960);
+	EXPECT_EQ(world.position.captains[0].at, world.position.captains[1].at);
+	EXPECT_EQ(world.position.captains[0].points, 1200);
+	EXPECT_FALSE(world.rules.deliver(world.position, 0));
+}
+
+TEST(Handover, ACaptainInASeatTakesItsGarrisonAlongToTheGeneral)
+{
+	Start start = townStart();
+	start.heroes[0].tile = {6, 6, 0};
+	addHero(start, 9, 6);
+	start.rules.hireToken = 40;
+	World world(start);
+	world.position.lead = 1;
+	world.position.seats[0].garrison = Army(500);
+	ASSERT_TRUE(world.rules.deliver(world.position, 0));
+	EXPECT_EQ(world.position.seats[0].garrison.total(), 0);
+	EXPECT_EQ(world.position.captains[0].army.total(), 40);
+	EXPECT_EQ(world.position.captains[1].army.total(), 2460);
+}
+
+TEST(Handover, ACaptainADayAwayFromTheGeneralHandsNothingOver)
+{
+	Start start = grass(30, 1);
+	addHero(start, 0, 0);
+	addHero(start, 20, 0);
+	start.rules.hireToken = 40;
+	World world(start);
+	world.position.lead = 1;
+	EXPECT_EQ(world.rules.apart(world.position, 0), 2000);
+	EXPECT_FALSE(world.rules.deliver(world.position, 0));
+	EXPECT_EQ(world.position.captains[0].army.total(), 1000);
+	EXPECT_EQ(world.position.captains[1].army.total(), 1000);
+}
+
+TEST(Handover, NobodyCarriesTroopsWithoutAGeneral)
+{
+	Start start = grass(12, 12);
+	addHero(start, 0, 0);
+	addHero(start, 3, 0);
+	World world(start);
+	EXPECT_EQ(world.rules.apart(world.position, 0), -1);
+	EXPECT_FALSE(world.rules.deliver(world.position, 0));
+	EXPECT_FALSE(world.rules.carry(world.position, 0));
+	world.position.lead = 1;
+	EXPECT_FALSE(world.rules.carry(world.position, 1));
+}
+
+TEST(Handover, ACarrierSetsOutWithTheGarrisonAndKeepsItThroughARally)
+{
+	Start start = townStart();
+	start.heroes[0].tile = {6, 6, 0};
+	addHero(start, 11, 11);
+	start.rules.hireToken = 40;
+	World world(start);
+	world.position.lead = 1;
+	world.position.seats[0].garrison = Army(500);
+	ASSERT_TRUE(world.rules.carry(world.position, 0));
+	EXPECT_TRUE(world.position.captains[0].carries);
+	EXPECT_EQ(world.position.captains[0].aim, world.position.captains[1].at);
+	EXPECT_EQ(world.position.captains[0].army.total(), 1500);
+	world.rules.rally(world.position);
+	EXPECT_EQ(world.position.captains[0].army.total(), 1500);
+	EXPECT_EQ(world.position.seats[0].garrison.total(), 0);
+}
+
+TEST(Handover, ACarrierThatArrivesCarriesNoLonger)
+{
+	Start start = grass(30, 1);
+	addHero(start, 0, 0);
+	addHero(start, 20, 0);
+	start.rules.hireToken = 40;
+	World world(start);
+	world.position.lead = 1;
+	ASSERT_TRUE(world.rules.carry(world.position, 0));
+	for(int i = 0; i < 4 && world.position.captains[0].to != NoNode; ++i)
+		if(!world.rules.march(world.position, 0))
+			world.rules.dawn(world.position);
+	EXPECT_EQ(world.position.captains[0].at, world.position.captains[1].at);
+	EXPECT_FALSE(world.position.captains[0].carries);
+	ASSERT_TRUE(world.rules.deliver(world.position, 0));
+	EXPECT_EQ(world.position.captains[1].army.total(), 1960);
+}
+
 TEST(Handover, ARallyMovesEveryTroopInASeatToTheGeneral)
 {
 	Start start = townStart();

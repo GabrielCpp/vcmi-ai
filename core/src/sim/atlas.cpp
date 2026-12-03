@@ -510,11 +510,12 @@ void Atlas::search(Node from, Scratch & scratch)
 	}
 }
 
-Node Atlas::chain(Node from, Node goal, const std::function<bool(Node)> * wanted, Node & first) const
+Node Atlas::chain(Node from, Node goal, const std::function<bool(Node)> * wanted, Node & first, int * walk) const
 {
 	using Entry = std::pair<int, Node>;
 	std::vector<int> best(nodes_.size(), INT_MAX);
 	std::vector<Node> origin(nodes_.size(), NoNode);
+	std::vector<int> walked(nodes_.size(), 0);
 	std::priority_queue<Entry, std::vector<Entry>, std::greater<Entry>> heap;
 	best[from] = 0;
 	heap.push({0, from});
@@ -527,6 +528,8 @@ Node Atlas::chain(Node from, Node goal, const std::function<bool(Node)> * wanted
 		if(here != from && (here == goal || (wanted && (*wanted)(here))))
 		{
 			first = origin[here];
+			if(walk)
+				*walk = walked[here];
 			return here;
 		}
 		const PlaceSpec * passed = here != from ? place(here) : nullptr;
@@ -538,6 +541,7 @@ Node Atlas::chain(Node from, Node goal, const std::function<bool(Node)> * wanted
 			{
 				best[way.to] = total;
 				origin[way.to] = here == from ? way.to : origin[here];
+				walked[way.to] = walked[here] + way.cost;
 				heap.push({total, way.to});
 			}
 		}
@@ -560,6 +564,22 @@ Node Atlas::next(Node from, Node to) const
 	chain(from, to, nullptr, first);
 	hops_.emplace(key, first);
 	return first;
+}
+
+int Atlas::far(Node from, Node to) const
+{
+	if(from < 0 || to < 0 || from >= size() || to >= size())
+		return -1;
+	if(from == to)
+		return 0;
+	const uint64_t key = (static_cast<uint64_t>(from) << 32) | static_cast<uint32_t>(to);
+	if(auto found = spans_.find(key); found != spans_.end())
+		return found->second;
+	Node first = NoNode;
+	int walk = 0;
+	const int span = chain(from, to, nullptr, first, &walk) == NoNode ? -1 : walk;
+	spans_.emplace(key, span);
+	return span;
 }
 
 Node Atlas::nearest(Node from, const std::function<bool(Node)> & wanted) const

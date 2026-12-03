@@ -86,6 +86,12 @@ public:
 		return true;
 	}
 
+	MoveResult carry(ObjectId hero, ObjectId to) override
+	{
+		say("carry", {hero, to});
+		return moves;
+	}
+
 private:
 	void enrol(ObjectId id)
 	{
@@ -523,6 +529,29 @@ TEST(Campaigning, TheOtherHeroesLeaveTheirTroopsBeforeTheGeneralTakesThem)
 	EXPECT_FALSE(spoke(game, "garrison 7 11"));
 	EXPECT_FALSE(spoke(game, "leave 9 11"));
 	EXPECT_EQ(planner.brief().lead, 9);
+}
+
+TEST(Campaigning, AHeroBesideTheGeneralIsSentToCarryItsTroopsOver)
+{
+	auto told = std::make_shared<Told>();
+	told->plan.lead = 1;
+	Start start = grass(12, 12);
+	addHero(start, 0, 0);
+	addHero(start, 3, 0);
+	start.heroes[0].id = 7;
+	start.heroes[1].id = 9;
+	start.rules.hireToken = 40;
+	Recorder game(start);
+	Campaigner planner = campaigner(start, told);
+	TurnReport report = planner.takeTurn(game);
+
+	EXPECT_TRUE(spoke(game, "carry 7 9"));
+	EXPECT_FALSE(spoke(game, "carry 9 7"));
+	bool stepped = false;
+	for(const Event & event : report.events)
+		if(const Step * step = std::get_if<Step>(&event))
+			stepped = stepped || (step->aim.kind == AimKind::Carry && step->aim.hero == 7 && step->aim.target == 9);
+	EXPECT_TRUE(stepped);
 }
 
 TEST(Campaigning, AHiredHeroLeavesItsTroopsForTheGeneral)

@@ -113,6 +113,7 @@ bool Rulebook::go(Position & position, int captain, Node to, bool learn) const
 	hero.to = hop;
 	hero.gone = 0;
 	hero.learn = learn;
+	hero.carries = false;
 	return true;
 }
 
@@ -157,6 +158,7 @@ void Rulebook::fall(Position & position, int captain) const
 	hero.army = Army();
 	hero.to = NoNode;
 	hero.aim = NoNode;
+	hero.carries = false;
 }
 
 bool Rulebook::reaches(const Position & position, Node from, Node to, int budget) const
@@ -461,7 +463,7 @@ bool Rulebook::leave(Position & position, int captain) const
 void Rulebook::handOver(Position & position, int captain) const
 {
 	int lead = general(position);
-	if(lead >= 0 && captain != lead)
+	if(lead >= 0 && captain != lead && !position.captains[captain].carries)
 		leave(position, captain);
 	else
 		muster(position, captain);
@@ -473,9 +475,78 @@ void Rulebook::rally(Position & position) const
 	if(lead < 0)
 		return;
 	for(int captain = 0; captain < static_cast<int>(position.captains.size()); ++captain)
-		if(captain != lead)
+		if(captain != lead && !position.captains[captain].carries)
 			leave(position, captain);
 	muster(position, lead);
+}
+
+int Rulebook::apart(const Position & position, int captain) const
+{
+	int lead = general(position);
+	if(lead < 0 || captain == lead || captain < 0 || captain >= static_cast<int>(position.captains.size()))
+		return -1;
+	const Captain & hero = position.captains[captain];
+	const Captain & chief = position.captains[lead];
+	if(!hero.alive || hero.to != NoNode)
+		return -1;
+	int span = atlas_.far(hero.at, chief.at);
+	return span < 0 ? -1 : span + chief.gone;
+}
+
+Delivery Rulebook::delivery(const Position & position, int captain, int seat) const
+{
+	Delivery handed;
+	int lead = general(position);
+	if(lead < 0 || captain == lead)
+		return handed;
+	handed.giver = position.captains[captain].army;
+	handed.taker = position.captains[lead].army;
+	if(seat >= 0)
+	{
+		handed.garrison = position.seats[seat].garrison;
+		pass(handed.garrison, handed.giver);
+	}
+	const Troop stays = keeps(handed.giver);
+	pass(handed.giver, handed.taker);
+	if(handed.giver.empty())
+		handed.giver.troops[0] = handed.taker.take(stays.kind, stays.strength);
+	handed.moved = handed.taker.total() - position.captains[lead].army.total();
+	return handed;
+}
+
+bool Rulebook::deliver(Position & position, int captain) const
+{
+	int distance = apart(position, captain);
+	if(distance < 0)
+		return false;
+	Captain & hero = position.captains[captain];
+	Captain & chief = position.captains[general(position)];
+	if(distance > hero.points || !reaches(position, hero.at, chief.at, hero.points))
+		return false;
+	int seat = seatUnder(position, captain);
+	Delivery handed = delivery(position, captain, seat);
+	if(handed.moved <= 0)
+		return false;
+	if(seat >= 0)
+		position.seats[seat].garrison = handed.garrison;
+	hero.army = handed.giver;
+	chief.army = handed.taker;
+	hero.points = std::max(0, hero.points - distance - chief.gone);
+	hero.at = chief.at;
+	hero.carries = false;
+	return true;
+}
+
+bool Rulebook::carry(Position & position, int captain) const
+{
+	int lead = general(position);
+	if(lead < 0 || captain == lead)
+		return false;
+	if(!go(position, captain, position.captains[lead].at, position.captains[captain].learn))
+		return false;
+	position.captains[captain].carries = true;
+	muster(position, captain);
+	return true;
 }
 
 bool Rulebook::march(Position & position, int index) const
@@ -488,6 +559,7 @@ bool Rulebook::march(Position & position, int index) const
 	{
 		hero.to = NoNode;
 		hero.aim = NoNode;
+		hero.carries = false;
 		return false;
 	}
 	int spend = std::max(0, std::min(hero.points, way->cost - hero.gone));
@@ -522,12 +594,16 @@ bool Rulebook::march(Position & position, int index) const
 	{
 		hero.to = atlas_.next(reached, hero.aim);
 		if(hero.to == NoNode)
+		{
 			hero.aim = NoNode;
+			hero.carries = false;
+		}
 	}
 	else
 	{
 		hero.to = NoNode;
 		hero.aim = NoNode;
+		hero.carries = false;
 	}
 	return true;
 }

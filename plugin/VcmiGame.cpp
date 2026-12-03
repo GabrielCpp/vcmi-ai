@@ -979,6 +979,55 @@ vanguard::MoveResult VcmiGame::walk(vanguard::ObjectId heroId, vanguard::Tile to
 	return vanguard::MoveResult::Arrived;
 }
 
+vanguard::MoveResult VcmiGame::carry(vanguard::ObjectId fromId, vanguard::ObjectId toId)
+{
+	const CGHeroInstance * from = ourHero(fromId);
+	const CGHeroInstance * to = ourHero(toId);
+	if(!from)
+		return vanguard::MoveResult::HeroLost;
+	if(!to || from == to)
+		return vanguard::MoveResult::Stuck;
+
+	const CGTownInstance * town = from->getVisitedTown();
+	if(town && !from->isGarrisoned())
+	{
+		takeGarrison(fromId, town->id.getNum());
+		from = ourHero(fromId);
+		to = ourHero(toId);
+		if(!from || !to)
+			return from ? vanguard::MoveResult::Stuck : vanguard::MoveResult::HeroLost;
+	}
+	if(!laden(*from))
+		return vanguard::MoveResult::Stuck;
+
+	const ui64 before = from->getArmyStrength();
+	const SlotID keep = keptSlot(*from);
+	vanguard::MoveResult moved = vanguard::MoveResult::Arrived;
+	if(town && to->getVisitedTown() == town)
+	{
+		seen.reset();
+		regroup(cb, *from, *to, keep, [this]()
+		{
+			settle();
+		});
+	}
+	else
+	{
+		handover.expect({from->id, to->id, keep});
+		moved = walk(fromId, tileOf(to->visitablePos()), false);
+		handover.forget();
+	}
+
+	from = ourHero(fromId);
+	if(!from)
+		return vanguard::MoveResult::HeroLost;
+	const ui64 after = from->getArmyStrength();
+	logAi->info("Vanguard carry: hero %d hands troops worth %d to hero %d", fromId, static_cast<int>(before - after), toId);
+	if(moved != vanguard::MoveResult::Arrived)
+		return moved;
+	return after < before ? vanguard::MoveResult::Arrived : vanguard::MoveResult::Stuck;
+}
+
 bool VcmiGame::build(vanguard::ObjectId townId, int building)
 {
 	const CGTownInstance * town = ourTown(townId);

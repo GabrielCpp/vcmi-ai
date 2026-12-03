@@ -613,6 +613,13 @@ Revision log:
   inside showed no extra cost. Both attacks were the first act of the seat's turn, planned
   that morning with the hero seen inside, so a second look on arrival would change
   nothing.
+- R48. Section 2, Handover. A hero walks its troops to the main hero in the field. Before,
+  troops changed hands in a town or at its gate only, so the troops of a hired hero and
+  of a second town stayed where they entered. The simulator gains the rule (r30 of the
+  simulator note) and the plan may order it. The plugin's `VcmiGame::carry` takes the
+  garrison of the town the hero stands in, walks to the main hero's tile and passes
+  every stack but its fastest in the exchange the game opens. Two heroes in one town
+  regroup with no walk. The hero keeps one stack, so it can walk on.
 
 Lookups resolved:
 

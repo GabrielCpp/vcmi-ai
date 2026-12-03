@@ -285,6 +285,24 @@ TEST(Atlas, NextPrefersAFreePlaceToAGuardedOneAsItsHop)
 	EXPECT_EQ(atlas.next(atlas.campNode(0), atlas.placeNode(far)), atlas.placeNode(open));
 }
 
+TEST(Atlas, FarAddsTheWalkOfEveryHopToAFarNode)
+{
+	Start start = grass(20, 1);
+	addHero(start, 0, 0);
+	int near = addPlace(start, 5, 0);
+	int far = addPlace(start, 15, 0);
+	AtlasOptions options;
+	options.lookoutGap = 5;
+	options.reach = 800;
+	Atlas atlas(start, options);
+	Node from = atlas.campNode(0);
+	ASSERT_EQ(atlas.way(from, atlas.placeNode(far)), nullptr);
+	EXPECT_EQ(atlas.far(from, from), 0);
+	EXPECT_EQ(atlas.far(from, atlas.placeNode(near)), atlas.way(from, atlas.placeNode(near))->cost);
+	EXPECT_EQ(atlas.far(from, atlas.placeNode(far)), 1500);
+	EXPECT_EQ(atlas.far(from, NoNode), -1);
+}
+
 TEST(Atlas, NextIsNoNodeWhenNothingChains)
 {
 	Start start = grass(20, 1);

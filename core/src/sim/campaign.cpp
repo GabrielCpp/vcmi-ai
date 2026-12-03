@@ -215,6 +215,7 @@ void halt(Captain & hero)
 	hero.to = NoNode;
 	hero.aim = NoNode;
 	hero.gone = 0;
+	hero.carries = false;
 }
 
 bool orderFromPlan(const Context & context, Position & position, int captain)
@@ -236,7 +237,61 @@ bool orderFromPlan(const Context & context, Position & position, int captain)
 	return false;
 }
 
-void orderFromDefault(const Context & context, Position & position, int captain)
+bool carried(const Context & context, Position & position, int captain)
+{
+	if(context.rulebook.deliver(position, captain))
+	{
+		if(context.orders)
+			context.orders->push_back(Carry{captain});
+		return true;
+	}
+	if(context.rulebook.carry(position, captain) && !dares(context, position, captain))
+		halt(position.captains[captain]);
+	return false;
+}
+
+struct Errand
+{
+	Node via = NoNode;
+	double score = 0.0;
+};
+
+Errand errand(const Context & context, const Position & position, int captain)
+{
+	Errand best;
+	const Rulebook & rulebook = context.rulebook;
+	const int direct = rulebook.apart(position, captain);
+	if(direct < 0)
+		return best;
+	const Captain & hero = position.captains[captain];
+	const Captain & chief = position.captains[general(position)];
+	const int under = rulebook.seatUnder(position, captain);
+	for(int seat = -1; seat < static_cast<int>(position.seats.size()); ++seat)
+	{
+		if(seat == under && seat >= 0)
+			continue;
+		const Node home = seat < 0 ? NoNode : context.atlas.seatNode(seat);
+		const int from = seat < 0 ? under : seat;
+		if(from >= 0 && chief.aim == context.atlas.seatNode(from))
+			continue;
+		int walk = direct;
+		if(seat >= 0)
+		{
+			const int there = context.atlas.far(hero.at, home);
+			const int onward = context.atlas.far(home, chief.at);
+			if(home == chief.at || there < 0 || onward < 0 || !(position.marks[home] & Known))
+				continue;
+			walk = there + onward + chief.gone;
+		}
+		const double gain = static_cast<double>(rulebook.delivery(position, captain, from).moved) * context.plan.habits.armyGold;
+		const double score = gain / (std::max(1.0, static_cast<double>(walk)) / std::max(1, hero.daily));
+		if(score > best.score)
+			best = Errand{home, score};
+	}
+	return best;
+}
+
+bool orderFromDefault(const Context & context, Position & position, int captain)
 {
 	const Captain & hero = position.captains[captain];
 	Node best = NoNode;
@@ -257,6 +312,13 @@ void orderFromDefault(const Context & context, Position & position, int captain)
 			best = way.to;
 		}
 	}
+	const Errand toChief = errand(context, position, captain);
+	if(toChief.score > bestScore)
+	{
+		if(toChief.via == NoNode)
+			return carried(context, position, captain);
+		best = toChief.via;
+	}
 	if(best == NoNode)
 	{
 		Position & view = position;
@@ -270,6 +332,7 @@ void orderFromDefault(const Context & context, Position & position, int captain)
 	}
 	if(best != NoNode && context.rulebook.go(position, captain, best, context.plan.habits.learn) && !dares(context, position, captain))
 		halt(position.captains[captain]);
+	return false;
 }
 
 int defaultBuilding(const Context & context, const Position & position, int seat)
@@ -444,8 +507,11 @@ void act(const Context & context, Position & position)
 					continue;
 				}
 				++orders[i];
-				if(!orderFromPlan(context, position, i))
-					orderFromDefault(context, position, i);
+				if(!orderFromPlan(context, position, i) && orderFromDefault(context, position, i))
+				{
+					moved = true;
+					continue;
+				}
 				if(hero.to == NoNode)
 				{
 					done[i] = 1;
@@ -457,7 +523,9 @@ void act(const Context & context, Position & position)
 				halt(hero);
 				continue;
 			}
-			if(context.orders && hero.gone == 0)
+			if(context.orders && hero.gone == 0 && hero.carries)
+				context.orders->push_back(Carry{i});
+			else if(context.orders && hero.gone == 0)
 				route(context, position, i);
 			if(context.rulebook.march(position, i))
 				moved = true;

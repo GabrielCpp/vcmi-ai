@@ -82,6 +82,8 @@ const char * name(vanguard::AimKind kind)
 		return "enlist";
 	case vanguard::AimKind::Explore:
 		return "explore";
+	case vanguard::AimKind::Carry:
+		return "carry";
 	}
 	return "?";
 }

@@ -21,7 +21,8 @@ enum class AimKind
 	Open,
 	Gather,
 	Enlist,
-	Explore
+	Explore,
+	Carry
 };
 
 struct Aim

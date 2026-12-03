@@ -43,6 +43,7 @@ public:
 	bool sell(Res resource, int64_t amount) override;
 	bool takeGarrison(ObjectId hero, ObjectId town) override;
 	bool leaveGarrison(ObjectId hero, ObjectId town) override;
+	MoveResult carry(ObjectId hero, ObjectId to) override;
 
 	void endDay();
 	int64_t strength() const;
@@ -451,6 +452,11 @@ bool Sketch::takeGarrison(ObjectId id, ObjectId townId)
 bool Sketch::leaveGarrison(ObjectId, ObjectId)
 {
 	return false;
+}
+
+MoveResult Sketch::carry(ObjectId, ObjectId)
+{
+	return MoveResult::Stuck;
 }
 
 void Sketch::endDay()

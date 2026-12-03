@@ -7,6 +7,14 @@
 namespace vanguard::sim
 {
 
+struct Delivery
+{
+	Army garrison;
+	Army giver;
+	Army taker;
+	int64_t moved = 0;
+};
+
 class Rulebook
 {
 public:
@@ -22,7 +30,12 @@ public:
 	Resources sell(Position & position) const;
 	bool muster(Position & position, int captain) const;
 	bool leave(Position & position, int captain) const;
+	int seatUnder(const Position & position, int captain) const;
 	void rally(Position & position) const;
+	int apart(const Position & position, int captain) const;
+	Delivery delivery(const Position & position, int captain, int seat) const;
+	bool deliver(Position & position, int captain) const;
+	bool carry(Position & position, int captain) const;
 	int64_t token() const;
 	Troop keeps(const Army & army) const;
 	int pace(const Position & position, int captain) const;
@@ -50,7 +63,6 @@ private:
 	void collect(Position & position, int seat) const;
 	Resources kept(const Position & position) const;
 	void handOver(Position & position, int captain) const;
-	int seatUnder(const Position & position, int captain) const;
 	int64_t speedOf(const Troop & troop) const;
 };
 

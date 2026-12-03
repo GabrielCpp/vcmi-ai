@@ -116,7 +116,14 @@ struct Venture
 	friend bool operator==(const Venture &, const Venture &) = default;
 };
 
-using Order = std::variant<Sell, Raise, Call, Levy, Leg, Venture>;
+struct Carry
+{
+	int captain = 0;
+
+	friend bool operator==(const Carry &, const Carry &) = default;
+};
+
+using Order = std::variant<Sell, Raise, Call, Levy, Leg, Venture, Carry>;
 
 std::vector<Order> today(const Rulebook & rulebook, Position position, const Plan & plan, int lastDay);
 

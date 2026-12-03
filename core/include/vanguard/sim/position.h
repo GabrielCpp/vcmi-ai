@@ -31,6 +31,7 @@ struct Captain
 	int level = 1;
 	int64_t experience = 0;
 	bool learn = false;
+	bool carries = false;
 	bool alive = true;
 
 	friend bool operator==(const Captain &, const Captain &) = default;

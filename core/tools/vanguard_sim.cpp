@@ -840,6 +840,8 @@ void heroLines(const char * label, const Atlas & atlas, const Plan & plan, const
 				spot(atlas, leg->to);
 			if(const Venture * venture = std::get_if<Venture>(&order); venture && venture->captain == static_cast<int>(i))
 				std::printf(" edge@%d,%d", venture->to.x, venture->to.y);
+			if(const Carry * carry = std::get_if<Carry>(&order); carry && carry->captain == static_cast<int>(i))
+				std::printf(" carry");
 		}
 		std::printf(" | evening at");
 		spot(atlas, evening.captains[i].at);
