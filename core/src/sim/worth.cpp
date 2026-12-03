@@ -38,6 +38,22 @@ double ProspectWorth::of(const Position & position) const
 	return LeadWorth().of(position) + static_cast<double>(position.income[Res::Gold] * days) / Habits{}.armyGold;
 }
 
+MusterWorth::MusterWorth(int days)
+	: days(days)
+{
+}
+
+double MusterWorth::of(const Position & position) const
+{
+	double total = static_cast<double>(position.income[Res::Gold] * days) / Habits{}.armyGold;
+	for(const Captain & hero : position.captains)
+		if(hero.alive)
+			total += static_cast<double>(hero.army.total()) * hero.might;
+	for(const Seat & seat : position.seats)
+		total += static_cast<double>(seat.garrison.total());
+	return total;
+}
+
 double LastEvening::of(const std::vector<double> & evenings) const
 {
 	return evenings.empty() ? 0.0 : evenings.back();

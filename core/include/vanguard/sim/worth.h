@@ -36,6 +36,16 @@ private:
 	int days;
 };
 
+class MusterWorth : public Worth
+{
+public:
+	explicit MusterWorth(int days);
+	double of(const Position & position) const override;
+
+private:
+	int days;
+};
+
 class Reckoning
 {
 public:

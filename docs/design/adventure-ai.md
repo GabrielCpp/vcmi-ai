@@ -581,6 +581,10 @@ Revision log:
   its plan was scored in, and a hero bound through the fog walks to the last tile the
   seat has seen (r26 of the simulator note). The plugin is unchanged: the order reaches
   it as a walk to a seen tile, and the next round of the turn looks again (R40).
+- R44. Section 5, the plugin's turn. The plugin offers a fourth score for the bred
+  planner, `VANGUARD_WORTH=muster`: every hero's force and every garrison beside the
+  income (r27 of the simulator note). The arena passes it with `--worth muster`. The
+  default score is unchanged.
 
 Lookups resolved:
 

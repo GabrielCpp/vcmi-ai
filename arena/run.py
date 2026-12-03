@@ -47,7 +47,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--rounds", type=int, default=0, help="the most times a bred turn may look and plan again in one day, by default the plugin's own")
     parser.add_argument("--cpu-shares", type=int, default=0, help="the docker CPU weight of the game, by default docker's own 1024")
     parser.add_argument("--beyond", choices=["bare", "likeness", "truth"], default="bare", help="what a bred turn takes to lie past the fog: nothing, land like the land it has seen, or the true land")
-    parser.add_argument("--worth", choices=["army", "lead", "prospect"], default="army", help="what a bred turn judges a plan by: the sum of the hero armies, the strongest hero, or the strongest hero plus what a fortnight of income buys")
+    parser.add_argument("--worth", choices=["army", "lead", "prospect", "muster"], default="army", help="what a bred turn judges a plan by: the sum of the hero armies, the strongest hero, the strongest hero plus what a fortnight of income buys, or every hero and garrison plus that income")
     parser.add_argument("--rolling", action="store_true", help="let a bred turn look two weeks past today and not end on the last day")
     parser.add_argument("--build", type=Path, default=REPO / "build", help="the build folder that holds the client and the plugin")
     parser.add_argument("--timeout", type=int, default=3600, help="seconds before the game is stopped")

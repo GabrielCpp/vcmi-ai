@@ -526,6 +526,14 @@ Revision log:
   - Rejected. Scoring plans on the seen Start alone: that is the bare Beyond, and it scores no move past the fog (r7). A rule that sends a hero to the exit: a rule by hand, and the plan already holds the move.
   - Mapping. `Way::edge` and `Way::edgeAt` are new, filled in `Atlas::search` and read through `Atlas::edge`. `Venture` joins `Order` in `campaign.h`, and `route` in `campaign.cpp` writes it. `Season::landOf` names the Land of a seed. `Campaigner::playRound` and the Herald read that Land. A playout is unchanged, because only the orders read the edge.
   - Built. On the five saved mornings the Land's orders now walk to 136,162 or 136,161, the last seen tile before the exit. The core runs 386 tests.
+- r27. Section 2, Worth. Muster worth counts every hero's force and every garrison beside the income.
+  - Who feels it. The seat ends day 56 with 162k of army where a stock player in the same seat holds 257k (`runs/edge-b` against `runs/stock-ref`). In the second month the seat lost 57k of troops in fights and left 35k standing in its towns. A second hero walked 14,647 of army into a guard of 13,666 that the forecast priced at 70% of that army, and lost 11,646.
+  - Cause. Prospect worth counts the strongest hero alone. Every other hero's army and every garrison is worth nothing in the score, so a plan pays nothing to lose one or to leave one unbought.
+  - Decided. Muster worth is a variant of Worth: each living captain's army times its might, plus each garrison, plus the income term of Prospect worth. No weight is new.
+  - Rejected. A share under one for the armies outside the strongest hero: a weight set by hand. Army worth: it counts no might and no income, so it raises no income building (r21).
+  - Mapping. `MusterWorth` is new in `core/include/vanguard/sim/worth.h`. The tool takes `--worth muster`, the arena takes `--worth muster`, and the plugin reads `VANGUARD_WORTH=muster`. The tool's `--prospect <days>` sets the days of income a worth counts apart from `--ahead`.
+  - Built. The core runs 387 tests.
+  - Checked in a match. `runs/muster-a`, 56 days on map 1 in the tan seat: 324,667 of army on day 56 against 161,826 by Prospect worth and 256,792 for the stock player in that seat, 20 guards beaten against 12, 221,570 gold of troops bought against 154,840. The seat is fourth of six. Saved mornings bred offline do not show the change: one breed moves the fights of a plan by 9 to 21, more than the two worths differ.
 
 **Lookups resolved.**
 

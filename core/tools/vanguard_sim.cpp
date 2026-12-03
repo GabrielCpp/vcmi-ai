@@ -533,6 +533,8 @@ std::unique_ptr<Worth> worthNamed(const std::string & name, int days = Drill{}.a
 		return std::make_unique<LeadWorth>();
 	if(name == "prospect")
 		return std::make_unique<ProspectWorth>(days);
+	if(name == "muster")
+		return std::make_unique<MusterWorth>(days);
 	throw std::runtime_error("unknown worth " + name);
 }
 
@@ -727,7 +729,7 @@ int roll(const Args & args)
 	Atlas atlas(setup.start);
 	RatioOdds odds;
 	Rulebook rules(atlas, odds);
-	const std::unique_ptr<Worth> chosen = worthNamed(args.text("worth", "army"));
+	const std::unique_ptr<Worth> chosen = worthNamed(args.text("worth", "army"), static_cast<int>(args.number("prospect", Drill{}.ahead)));
 	const Worth & worth = *chosen;
 	const std::unique_ptr<Reckoning> reckoning = reckoningNamed(args.text("reckon", "last"));
 	std::unique_ptr<Breeder> breeder = breederNamed(args.text("breeder", "niches"));
@@ -847,7 +849,7 @@ void heroLines(const char * label, const Atlas & atlas, const Plan & plan, const
 	}
 }
 
-void aheadLine(const char * label, const Rulebook & rules, const Position & position, const Plan & plan, int lastDay)
+void aheadLine(const char * label, const Rulebook & rules, const Position & position, const Plan & plan, int lastDay, bool trace)
 {
 	const Start & start = rules.atlas().start();
 	std::printf("  %sahead:", label);
@@ -858,11 +860,20 @@ void aheadLine(const char * label, const Rulebook & rules, const Position & posi
 			if((at.marks[i] & Fallen) && !(marks[i] & Fallen))
 				std::printf(" d%d:%s@%d,%d", at.day, start.places[i].kind.c_str(), start.places[i].tile.x, start.places[i].tile.y);
 		marks = at.marks;
+		if(!trace)
+			return;
+		std::printf("\n    d%d gold %lld income %lld lead %.0f hosts", at.day, static_cast<long long>(at.purse[Res::Gold]), static_cast<long long>(at.income[Res::Gold]), LeadWorth().of(at));
+		for(const Captain & hero : at.captains)
+			std::printf(" %lld*%.2f", static_cast<long long>(hero.alive ? hero.army.total() : -1), hero.might);
+		std::printf(" towns");
+		for(const Seat & seat : at.seats)
+			std::printf(" %lld", static_cast<long long>(seat.garrison.total()));
+		std::printf(" |");
 	});
 	std::printf(" | day %d won %d lost %d lead %.0f\n", end.day, end.won, end.lost, LeadWorth().of(end));
 }
 
-void orders(const Rulebook & rules, const Season & season, const Plan & plan)
+void orders(const Rulebook & rules, const Season & season, const Plan & plan, bool trace)
 {
 	const Atlas & atlas = rules.atlas();
 	const Start & start = atlas.start();
@@ -890,7 +901,7 @@ void orders(const Rulebook & rules, const Season & season, const Plan & plan)
 				std::printf(" %d*%d", levy->level, levy->count);
 		std::printf(" | gold %lld to %lld\n", static_cast<long long>(position.purse[Res::Gold]), static_cast<long long>(evening.purse[Res::Gold]));
 	}
-	aheadLine("", rules, position, plan, season.lastDay);
+	aheadLine("", rules, position, plan, season.lastDay, trace);
 	if(season.lands.empty())
 		return;
 	const Land & land = *season.lands.front();
@@ -898,7 +909,7 @@ void orders(const Rulebook & rules, const Season & season, const Plan & plan)
 	there.random = season.seeds.front();
 	const Plan named = land.named(plan);
 	heroLines("in the land ", land.atlas, named, today(land.rulebook, there, named, season.lastDay), oneDay(land.rulebook, there, named, season.lastDay));
-	aheadLine("in the land ", land.rulebook, there, named, season.lastDay);
+	aheadLine("in the land ", land.rulebook, there, named, season.lastDay, trace);
 }
 
 Plan forced(const Args & args, const Atlas & atlas, Plan plan)
@@ -930,7 +941,7 @@ int mornings(const Args & args)
 	drill.ahead = static_cast<int>(args.number("ahead", drill.ahead));
 	if(!args.has("rolling"))
 		drill.judged = static_cast<int>(args.number("judged", 28));
-	const std::unique_ptr<Worth> worth = worthNamed(args.text("worth", "army"), drill.ahead);
+	const std::unique_ptr<Worth> worth = worthNamed(args.text("worth", "army"), static_cast<int>(args.number("prospect", drill.ahead)));
 	const std::unique_ptr<Reckoning> reckoning = reckoningNamed(args.text("reckon", "last"));
 	const std::unique_ptr<Breeder> breeder = breederNamed(args.text("breeder", "niches"));
 	RatioOdds odds(args.real("sharpness", MeasuredSharpness), args.real("toll", MeasuredToll));
@@ -960,12 +971,12 @@ int mornings(const Args & args)
 		if(args.has("leads"))
 			leads(season, bred.plan, start);
 		if(args.has("orders"))
-			orders(rules, season, bred.plan);
+			orders(rules, season, bred.plan, args.has("trace"));
 		if(args.has("force"))
 		{
 			const Plan told = forced(args, atlas, bred.plan);
 			std::printf("  forced %.0f against bred %.0f\n", season.score(told), season.score(bred.plan));
-			orders(rules, season, told);
+			orders(rules, season, told, args.has("trace"));
 		}
 	}
 	return 0;

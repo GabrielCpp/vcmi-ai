@@ -45,6 +45,23 @@ TEST(Worth, AProspectAddsWhatItsDaysOfIncomeBuy)
 	EXPECT_DOUBLE_EQ(ProspectWorth(0).of(position), 1000.0);
 }
 
+TEST(Worth, AMusterCountsEveryHeroAndEveryGarrison)
+{
+	Position position;
+	position.captains.resize(3);
+	position.captains[0].army = Army(1000);
+	position.captains[0].might = 1.5;
+	position.captains[1].army = Army(400);
+	position.captains[2].army = Army(900);
+	position.captains[2].alive = false;
+	position.seats.resize(2);
+	position.seats[1].garrison = Army(300);
+	position.income[Res::Gold] = 700;
+	EXPECT_DOUBLE_EQ(ProspectWorth(14).of(position), 15500.0);
+	EXPECT_DOUBLE_EQ(MusterWorth(14).of(position), 16200.0);
+	EXPECT_DOUBLE_EQ(MusterWorth(0).of(position), 2200.0);
+}
+
 TEST(Reckoning, TheLastEveningIsTheWorthOfTheMonth)
 {
 	EXPECT_EQ(LastEvening().of({1.0, 5.0, 9.0}), 9.0);

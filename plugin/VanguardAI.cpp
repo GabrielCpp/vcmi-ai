@@ -166,6 +166,8 @@ void VanguardAI::choosePlanner()
 		worth = std::make_shared<vanguard::sim::LeadWorth>();
 	else if(scored == "prospect")
 		worth = std::make_shared<vanguard::sim::ProspectWorth>(drill.ahead);
+	else if(scored == "muster")
+		worth = std::make_shared<vanguard::sim::MusterWorth>(drill.ahead);
 	std::shared_ptr<const vanguard::sim::Reckoning> reckoning = std::make_shared<vanguard::sim::LastEvening>();
 	if(!drill.judged)
 		reckoning = std::make_shared<vanguard::sim::EveryEvening>();
