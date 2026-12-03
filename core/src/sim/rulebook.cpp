@@ -138,11 +138,7 @@ bool Rulebook::fight(Position & position, int captain, Node guard) const
 	position.clash = Clash{guard, ours, theirs, result.win};
 	if(!result.win)
 	{
-		position.tally.fallen += hero.army.total();
-		hero.alive = false;
-		hero.army = Army();
-		hero.to = NoNode;
-		hero.aim = NoNode;
+		fall(position, captain);
 		++position.lost;
 		return false;
 	}
@@ -151,6 +147,103 @@ bool Rulebook::fight(Position & position, int captain, Node guard) const
 	++position.won;
 	earn(position, captain, place.guardExperience * theirs / std::max<int64_t>(1, place.guard));
 	return true;
+}
+
+void Rulebook::fall(Position & position, int captain) const
+{
+	Captain & hero = position.captains[captain];
+	position.tally.fallen += hero.army.total();
+	hero.alive = false;
+	hero.army = Army();
+	hero.to = NoNode;
+	hero.aim = NoNode;
+}
+
+bool Rulebook::reaches(const Position & position, Node from, Node to, int budget) const
+{
+	if(from == to)
+		return budget >= 0;
+	const Way * way = atlas_.way(from, to);
+	if(!way || way->cost > budget)
+		return false;
+	for(const Stop & stop : atlas_.stops(*way))
+		if(!(position.marks[stop.guard] & Fallen))
+			return false;
+	return true;
+}
+
+bool Rulebook::nears(const Position & position, Node rival, int captain) const
+{
+	const Captain & hero = position.captains[captain];
+	int reach = atlas_.place(rival)->reach;
+	if(hero.to == NoNode || hero.gone <= 0)
+		return reaches(position, rival, hero.at, reach);
+	const Way * leg = atlas_.way(hero.at, hero.to);
+	int left = leg ? std::max(0, leg->cost - hero.gone) : 0;
+	return reaches(position, rival, hero.at, reach - hero.gone) || reaches(position, rival, hero.to, reach - left);
+}
+
+void Rulebook::raid(Position & position, Node rival) const
+{
+	const PlaceSpec & place = *atlas_.place(rival);
+	int64_t theirs = guardAt(position, rival);
+	int prey = -1;
+	int held = -1;
+	int64_t stake = 0;
+	int64_t ours = 0;
+	auto weigh = [&](int captain, int seat, int64_t army, double might)
+	{
+		int64_t force = static_cast<int64_t>(static_cast<double>(army) * might);
+		if(army <= stake || meeting_.chance(force, theirs) >= 0.5)
+			return;
+		prey = captain;
+		held = seat;
+		stake = army;
+		ours = force;
+	};
+
+	std::vector<uint8_t> manned(position.seats.size(), 0);
+	for(size_t i = 0; i < position.captains.size(); ++i)
+	{
+		const Captain & hero = position.captains[i];
+		if(!hero.alive)
+			continue;
+		int captain = static_cast<int>(i);
+		int seat = seatUnder(position, captain);
+		if(seat >= 0)
+			manned[seat] = 1;
+		if(!nears(position, rival, captain))
+			continue;
+		weigh(captain, seat, hero.army.total() + (seat >= 0 ? position.seats[seat].garrison.total() : 0), hero.might);
+	}
+	for(size_t s = 0; s < position.seats.size(); ++s)
+		if(!manned[s] && reaches(position, rival, atlas_.seatNode(static_cast<int>(s)), place.reach))
+			weigh(-1, static_cast<int>(s), position.seats[s].garrison.total(), 1.0);
+	if(stake <= 0)
+		return;
+
+	Result result = meeting_.meet(ours, theirs, splitmix(position.random));
+	position.clash = Clash{rival, ours, theirs, result.win};
+	if(!result.win)
+	{
+		if(prey >= 0)
+			fall(position, prey);
+		if(held >= 0)
+		{
+			position.tally.fallen += position.seats[held].garrison.total();
+			position.seats[held].garrison = Army();
+		}
+		++position.lost;
+		return;
+	}
+	if(prey >= 0)
+		position.tally.fallen += position.captains[prey].army.lose(result.lossShare);
+	if(held >= 0)
+		position.tally.fallen += position.seats[held].garrison.lose(result.lossShare);
+	position.marks[rival] |= Fallen | Taken;
+	++position.won;
+	if(prey >= 0)
+		earn(position, prey, place.guardExperience);
 }
 
 void Rulebook::earn(Position & position, int captain, int64_t experience) const
@@ -670,6 +763,9 @@ bool Rulebook::hire(Position & position, int seat) const
 void Rulebook::dawn(Position & position) const
 {
 	const Start & start = atlas_.start();
+	for(Node rival : atlas_.rivals())
+		if(!(position.marks[rival] & Fallen))
+			raid(position, rival);
 	++position.day;
 	position.purse += position.income;
 	for(size_t captain = 0; captain < position.captains.size(); ++captain)

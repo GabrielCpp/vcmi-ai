@@ -1,0 +1,239 @@
+#include "world.h"
+
+#include <sstream>
+
+#include "vanguard/sim/start.h"
+
+using namespace vanguard;
+using namespace vanguard::sim;
+using namespace vanguard::sim::fixture;
+
+namespace
+{
+
+Start field()
+{
+	Start start = grass(12, 12);
+	addHero(start, 0, 0);
+	return start;
+}
+
+int addRival(Start & start, int x, int y, int64_t strength, int reach)
+{
+	int rival = addPlace(start, x, y);
+	start.places[rival].kind = "rival";
+	start.places[rival].owner = Owner::Other;
+	start.places[rival].guard = strength;
+	start.places[rival].reach = reach;
+	return rival;
+}
+
+Start besieged(int64_t garrison)
+{
+	Start start = townStart();
+	start.towns[0].garrison = Army(garrison);
+	addRival(start, 9, 6, 1500, 400);
+	return start;
+}
+
+class CoinOdds : public Meeting
+{
+public:
+	double chance(int64_t, int64_t) const override { return 0.45; }
+	double loss(int64_t, int64_t) const override { return 0.25; }
+};
+
+}
+
+TEST(Raid, ARivalStrikesAtDawnACaptainItExpectsToBeat)
+{
+	Start start = field();
+	int rival = addRival(start, 5, 0, 5000, 1500);
+	World world(start);
+	world.rules.dawn(world.position);
+	EXPECT_FALSE(world.position.captains[0].alive);
+	EXPECT_EQ(world.position.captains[0].army.total(), 0);
+	EXPECT_EQ(world.position.lost, 1);
+	EXPECT_EQ(world.position.tally.fallen, 1000);
+	EXPECT_EQ(world.position.clash, (Clash{world.place(rival), 1000, 5000, false}));
+}
+
+TEST(Raid, ARivalLeavesACaptainAsStrongAsItselfAlone)
+{
+	Start start = field();
+	addRival(start, 5, 0, 1000, 1500);
+	World world(start);
+	world.rules.dawn(world.position);
+	EXPECT_TRUE(world.position.captains[0].alive);
+	EXPECT_EQ(world.position.captains[0].army.total(), 1000);
+	EXPECT_EQ(world.position.lost, 0);
+}
+
+TEST(Raid, ARivalCountsTheMightOfTheCaptain)
+{
+	Start start = field();
+	start.heroes[0].might = 2.0;
+	addRival(start, 5, 0, 1900, 1500);
+	World world(start);
+	world.rules.dawn(world.position);
+	EXPECT_TRUE(world.position.captains[0].alive);
+}
+
+TEST(Raid, ARivalLeavesACaptainPastItsDayOfWalkAlone)
+{
+	Start start = field();
+	addRival(start, 5, 0, 5000, 400);
+	World world(start);
+	world.rules.dawn(world.position);
+	EXPECT_TRUE(world.position.captains[0].alive);
+}
+
+TEST(Raid, ARivalDoesNotStrikeThroughAStandingGuard)
+{
+	Start start = corridor();
+	int monster = addPlace(start, 5, 0);
+	start.places[monster].zone = true;
+	start.places[monster].guard = 400;
+	addRival(start, 10, 1, 5000, 2000);
+	World world(start);
+	world.rules.dawn(world.position);
+	EXPECT_TRUE(world.position.captains[0].alive);
+	world.position.marks[world.place(monster)] |= Fallen;
+	world.rules.dawn(world.position);
+	EXPECT_FALSE(world.position.captains[0].alive);
+}
+
+TEST(Raid, ARivalStrikesOnceANightTheCaptainWithTheMostTroops)
+{
+	Start start = field();
+	int small = addHero(start, 2, 2);
+	start.heroes[small].army = Army(400);
+	addRival(start, 5, 0, 5000, 1500);
+	World world(start);
+	world.rules.dawn(world.position);
+	EXPECT_FALSE(world.position.captains[0].alive);
+	EXPECT_TRUE(world.position.captains[small].alive);
+	world.rules.dawn(world.position);
+	EXPECT_FALSE(world.position.captains[small].alive);
+}
+
+TEST(Raid, ABeatenRivalStrikesNoMore)
+{
+	Start start = field();
+	int small = addHero(start, 2, 2);
+	start.heroes[small].army = Army(100);
+	int rival = addRival(start, 5, 0, 500, 1500);
+	World world(start);
+	world.travel(0, world.place(rival));
+	ASSERT_TRUE(world.position.marks[world.place(rival)] & Fallen);
+	world.rules.dawn(world.position);
+	EXPECT_TRUE(world.position.captains[small].alive);
+}
+
+TEST(Raid, ACaptainOnItsWayIsStruckThroughThePlaceItNears)
+{
+	Start start = field();
+	start.heroes[0].tile = {0, 11, 0};
+	start.heroes[0].points = 700;
+	start.heroes[0].daily = 700;
+	int far = addPlace(start, 11, 11);
+	start.places[far].gift.once[Res::Gold] = 100;
+	addRival(start, 11, 8, 5000, 800);
+	World world(start);
+	ASSERT_TRUE(world.rules.go(world.position, 0, world.place(far), false));
+	world.rules.dawn(world.position);
+	EXPECT_TRUE(world.position.captains[0].alive);
+	ASSERT_TRUE(world.rules.march(world.position, 0));
+	world.rules.dawn(world.position);
+	EXPECT_FALSE(world.position.captains[0].alive);
+}
+
+TEST(Raid, ACaptainOnASeatDefendsWithItsGarrison)
+{
+	Start start = besieged(700);
+	start.heroes[0].tile = {6, 6, 0};
+	World world(start);
+	world.rules.dawn(world.position);
+	EXPECT_TRUE(world.position.captains[0].alive);
+	EXPECT_EQ(world.position.seats[0].garrison.total(), 700);
+}
+
+TEST(Raid, ACaptainOnASeatFallsWithAGarrisonTooWeak)
+{
+	Start start = besieged(300);
+	start.heroes[0].tile = {6, 6, 0};
+	World world(start);
+	world.rules.dawn(world.position);
+	EXPECT_FALSE(world.position.captains[0].alive);
+	EXPECT_EQ(world.position.seats[0].garrison.total(), 0);
+	EXPECT_EQ(world.position.tally.fallen, 1300);
+}
+
+TEST(Raid, ASeatWithNoCaptainLosesItsGarrison)
+{
+	World world(besieged(700));
+	world.rules.dawn(world.position);
+	EXPECT_TRUE(world.position.captains[0].alive);
+	EXPECT_EQ(world.position.seats[0].garrison.total(), 0);
+	EXPECT_EQ(world.position.tally.fallen, 700);
+	EXPECT_EQ(world.position.lost, 1);
+}
+
+TEST(Raid, ASeatWithAGarrisonTheRivalCannotBeatIsLeftAlone)
+{
+	World world(besieged(1500));
+	world.rules.dawn(world.position);
+	EXPECT_EQ(world.position.seats[0].garrison.total(), 1500);
+	EXPECT_EQ(world.position.lost, 0);
+}
+
+TEST(Raid, ADefenceWonFellsTheRivalAndCostsTroops)
+{
+	Start start = field();
+	int rival = addRival(start, 5, 0, 5000, 1500);
+	start.places[rival].guardExperience = 300;
+	Atlas atlas(start, quiet());
+	CoinOdds odds;
+	Rulebook rules(atlas, odds);
+	int wins = 0;
+	int losses = 0;
+	for(uint64_t seed = 1; seed <= 40; ++seed)
+	{
+		Position position = first(atlas, seed);
+		rules.dawn(position);
+		const Captain & hero = position.captains[0];
+		if(!hero.alive)
+		{
+			++losses;
+			EXPECT_FALSE(position.marks[atlas.placeNode(rival)] & Fallen);
+			continue;
+		}
+		++wins;
+		EXPECT_TRUE(position.marks[atlas.placeNode(rival)] & Fallen);
+		EXPECT_EQ(hero.army.total(), 750);
+		EXPECT_EQ(hero.experience, 300);
+		EXPECT_EQ(position.won, 1);
+		EXPECT_EQ(position.tally.fallen, 250);
+	}
+	EXPECT_GT(wins, 0);
+	EXPECT_GT(losses, 0);
+}
+
+TEST(Raid, AReachComesBackTheSameFromItsText)
+{
+	Start start = field();
+	addRival(start, 5, 0, 5000, 1500);
+	std::stringstream stream;
+	write(start, stream);
+	EXPECT_NE(stream.str().find(" reach 1500"), std::string::npos);
+	EXPECT_EQ(read(stream), start);
+}
+
+TEST(Raid, APlaceWithNoReachWritesNone)
+{
+	Start start = field();
+	addPlace(start, 5, 0);
+	std::ostringstream out;
+	write(start, out);
+	EXPECT_EQ(out.str().find(" reach "), std::string::npos);
+}

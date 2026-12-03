@@ -592,6 +592,14 @@ Revision log:
   The fallback planner drops the aim for the day. In `runs/halt-a` the walk halted once
   and no hero died exploring. The same match shows Threat (S6) is the largest gap left:
   one enemy hero beat eight of the seat's heroes for 129,640 of army.
+- R46. Section 2, Threat, and slice S6. The survey writes each enemy hero it sees on open
+  land as a place of kind `rival`: its guard is the hero's army times its might, and its
+  reach is the hero's movement on land. An allied hero, a hero in a town or a garrison
+  and a hero on a boat are left out. The simulator makes such a place strike at night
+  (r29 of the simulator note), so the bred plan prices a hero left within reach, a
+  garrison, a retreat and an attack with one rule. This is the first part of Threat and
+  it begins S6. Left for S6: an enemy that moves during the forecast, a town the enemy
+  takes, and the walls of a defended town.
 
 Lookups resolved:
 

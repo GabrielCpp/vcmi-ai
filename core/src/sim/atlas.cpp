@@ -172,6 +172,11 @@ Node Atlas::campNode(int hero) const
 	return camps_[hero];
 }
 
+std::span<const Node> Atlas::rivals() const
+{
+	return rivals_;
+}
+
 std::span<const Way> Atlas::ways(Node from) const
 {
 	return {ways_.data() + wayStart_[from], ways_.data() + wayStart_[from + 1]};
@@ -270,7 +275,9 @@ void Atlas::makeNodes(Scratch & scratch)
 	unitsTotal_ = 0;
 	for(size_t i = 0; i < start_.places.size(); ++i)
 	{
-		add(NodeKind::Place, start_.places[i].tile, static_cast<int>(i));
+		Node node = add(NodeKind::Place, start_.places[i].tile, static_cast<int>(i));
+		if(start_.places[i].reach > 0 && start_.places[i].guard > 0)
+			rivals_.push_back(node);
 		unitsBase_.push_back(unitsTotal_);
 		unitsTotal_ += static_cast<int>(start_.places[i].gift.units.size());
 	}

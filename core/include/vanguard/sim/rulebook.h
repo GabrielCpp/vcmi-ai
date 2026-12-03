@@ -38,6 +38,10 @@ private:
 	const Meeting & meeting_;
 
 	bool fight(Position & position, int captain, Node guard) const;
+	void fall(Position & position, int captain) const;
+	bool reaches(const Position & position, Node from, Node to, int budget) const;
+	bool nears(const Position & position, Node rival, int captain) const;
+	void raid(Position & position, Node rival) const;
 	bool visit(Position & position, int captain) const;
 	void give(Position & position, int captain, Node place) const;
 	void earn(Position & position, int captain, int64_t experience) const;

@@ -55,6 +55,7 @@ if(VANGUARD_TOP_LEVEL)
 		tests/sim/test_growth.cpp
 		tests/sim/test_atlas.cpp
 		tests/sim/test_rulebook.cpp
+		tests/sim/test_raid.cpp
 		tests/sim/test_campaign.cpp
 		tests/sim/test_breeder.cpp
 		tests/sim/test_trial.cpp

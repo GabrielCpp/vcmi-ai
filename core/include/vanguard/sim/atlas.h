@@ -76,6 +76,7 @@ public:
 	Node placeNode(int index) const;
 	Node seatNode(int town) const;
 	Node campNode(int hero) const;
+	std::span<const Node> rivals() const;
 	std::span<const Way> ways(Node from) const;
 	const Way * way(Node from, Node to) const;
 	std::span<const Stop> stops(const Way & way) const;
@@ -95,6 +96,7 @@ private:
 	AtlasOptions options_;
 	std::vector<NodeInfo> nodes_;
 	std::vector<Node> camps_;
+	std::vector<Node> rivals_;
 	std::vector<int> wayStart_;
 	std::vector<Way> ways_;
 	std::vector<int> byToStart_;

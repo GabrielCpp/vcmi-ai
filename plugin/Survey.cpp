@@ -66,6 +66,11 @@ double mightPerArmy(const CGHeroInstance & hero)
 	return static_cast<double>(strengthOf(hero)) / static_cast<double>(army);
 }
 
+bool roams(const CGHeroInstance & hero)
+{
+	return !hero.getVisitedTown() && !hero.isGarrisoned() && !hero.inBoat();
+}
+
 Needs expand(const CTown & type, BuildingID id, std::set<BuildingID> & path);
 
 Needs choose(const CTown & type, const Expression::Variant & expression, std::set<BuildingID> & path)
@@ -364,6 +369,16 @@ struct Reader
 			return out;
 		}
 
+		if(object.ID == Obj::HERO)
+		{
+			const auto & rival = dynamic_cast<const CGHeroInstance &>(object);
+			out.kind = "rival";
+			out.guard = static_cast<int64_t>(static_cast<double>(foes.strength(rival)) * mightPerArmy(rival));
+			out.guardExperience = experienceOf(rival);
+			out.reach = rival.movementPointsLimit(true);
+			return out;
+		}
+
 		if(object.ID != Obj::TOWN)
 		{
 			if(const auto dwelling = game.dwellingOf(&object))
@@ -555,12 +570,13 @@ sim::Start survey(CCallback & cb, PlayerColor player, const Foes & foes, bool pa
 	}
 
 	const Reader reader{cb, player, foes, game, heroes};
+	std::vector<sim::PlaceSpec> rivals;
 	for(const auto & instance : map.objects)
 	{
 		const CGObjectInstance * object = instance.get();
-		if(!object || !object->isVisitable() || object->ID == Obj::HERO)
+		if(!object || !object->isVisitable())
 			continue;
-		if(object->ID == Obj::TOWN && object->getOwner() == player)
+		if(object->getOwner() == player && (object->ID == Obj::TOWN || object->ID == Obj::HERO))
 			continue;
 		if(game.allied(object->getOwner()))
 			continue;
@@ -569,10 +585,17 @@ sim::Start survey(CCallback & cb, PlayerColor player, const Foes & foes, bool pa
 		if(!map.isInTheMap(at))
 			continue;
 		const bool seen = ground.seen[ground.index(tileOf(at))] != 0;
+		if(object->ID == Obj::HERO)
+		{
+			if(seen && roams(dynamic_cast<const CGHeroInstance &>(*object)))
+				rivals.push_back(reader.place(*object, true));
+			continue;
+		}
 		if(!seen && !pastFog)
 			continue;
 		start.places.push_back(reader.place(*object, seen));
 	}
+	start.places.insert(start.places.end(), rivals.begin(), rivals.end());
 
 	for(const CGHeroInstance * hero : heroes)
 		start.heroes.push_back(heroSpecOf(*hero));
