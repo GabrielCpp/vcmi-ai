@@ -526,6 +526,21 @@ sim::Start survey(CCallback & cb, PlayerColor player, const Foes & foes, bool pa
 		}
 	}
 
+	auto shut = [player](const CGObjectInstance & object)
+	{
+		return (object.ID == Obj::BORDER_GATE || object.ID == Obj::QUEST_GUARD) && !object.passableFor(player);
+	};
+	auto closed = [&cb, &shut](const TerrainTile & tile)
+	{
+		for(const ObjectInstanceID id : tile.visitableObjects)
+		{
+			const CGObjectInstance * object = cb.getObjInstance(id);
+			if(object && shut(*object))
+				return true;
+		}
+		return false;
+	};
+
 	sim::Ground & ground = start.ground;
 	ground.size = tileOf(size);
 	const size_t tiles = static_cast<size_t>(size.x) * size.y * size.z;
@@ -548,7 +563,7 @@ sim::Start survey(CCallback & cb, PlayerColor player, const Foes & foes, bool pa
 
 				const TerrainTile & tile = map.getTile(pos);
 				const TerrainType * terrain = tile.getTerrain();
-				if(terrain->isWater() || !terrain->isPassable() || (tile.blocked() && !tile.visitable()))
+				if(terrain->isWater() || !terrain->isPassable() || (tile.blocked() && !tile.visitable()) || closed(tile))
 					continue;
 				ground.step[index] = static_cast<uint16_t>(terrain->moveCost);
 				if(tile.hasRoad())
@@ -571,7 +586,7 @@ sim::Start survey(CCallback & cb, PlayerColor player, const Foes & foes, bool pa
 	for(const auto & instance : map.objects)
 	{
 		const CGObjectInstance * object = instance.get();
-		if(!object || !object->isVisitable())
+		if(!object || !object->isVisitable() || shut(*object))
 			continue;
 		if(object->getOwner() == player && (object->ID == Obj::TOWN || object->ID == Obj::HERO))
 			continue;

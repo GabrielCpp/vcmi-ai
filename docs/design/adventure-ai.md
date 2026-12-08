@@ -642,6 +642,13 @@ Revision log:
   The arena passes it with `--worth output`. The default score is unchanged. The breed
   is bound by its count of months, so this score lengthens a bred turn to about twice
   its time and searches no less.
+- R52. Section 2, Survey. The survey reads a border gate or a quest gate the seat cannot
+  pass as a wall, and writes no place for it. Before, it wrote the gate as open ground and
+  a place of no worth. In `runs/ladder3-r41/ppmap_s202_72-a` the seat's 14k main hero
+  stood at a closed light blue gate from day 10 to day 50. Each day the plan walked it
+  through the gate to a pile behind it, and the game refused the walk 58 times. A replay
+  of that seat's first 22 days (`runs/gate-s202-a`) has no walk stopped at the gate. The
+  keymaster tent that opens a gate is still a place of no worth.
 
 Lookups resolved:
 
