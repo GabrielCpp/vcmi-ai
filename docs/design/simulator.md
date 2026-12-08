@@ -643,6 +643,13 @@ Revision log:
   - Mapping. `Sightings` (`core/include/vanguard/sim/sightings.h`), the `age` field of `PlaceSpec` and its `age` token in the start file, `Rulebook::reachOf`, and the bred survey in `plugin/VanguardAI.cpp`.
   - Built. The core runs 471 tests, five new in `core/tests/sim/test_sightings.cpp`.
   - Checked. The duel ladder reads its effect. Saved mornings of earlier runs hold no memory, so they cannot show it.
+- r41. Section 2, rivals. A rival takes an empty seat it reaches, and a seat comes before a captain.
+  - Who feels it. A player who faces Vanguard walks a hero of 2k into its empty home town on day 13 of a duel. Vanguard had moved the 2k garrison into its main hero two days before, with the rival in sight. Its 13k hero then attacked the walled town, lost, and Vanguard was out on day 14 (`runs/ladder2-r40/ppmap_s201_72-a`).
+  - The cause. `Rulebook::raid` chose the target with the largest army it could beat and skipped any target with no army. An empty seat was never at risk in the forecast, so emptying it cost nothing.
+  - The rule. A rival takes any seat it reaches whose defence it beats, an empty one included. A seat ranks above every captain in the field, and the largest army breaks ties inside each rank.
+  - Mapping. `Rulebook::raid` (`core/src/sim/rulebook.cpp`).
+  - Built. The core runs 473 tests, two new in `core/tests/sim/test_raid.cpp`.
+  - Checked on saved mornings. On day 11 of that game the plan now keeps the 2k garrison. On days 12 and 13 it buys 7 and 6 troops of levels 2 and 3 into the town, about 3k, against the 2k rival.
 
 **Lookups resolved.**
 

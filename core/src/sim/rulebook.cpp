@@ -231,16 +231,18 @@ void Rulebook::raid(Position & position, Node rival) const
 	int64_t theirs = guardAt(position, rival);
 	int prey = -1;
 	int held = -1;
-	int64_t stake = 0;
+	constexpr int64_t SeatFirst = std::numeric_limits<int64_t>::max() / 4;
+	int64_t stake = -1;
 	int64_t ours = 0;
 	auto weigh = [&](int captain, int seat, int64_t army, double might)
 	{
 		int64_t force = static_cast<int64_t>(static_cast<double>(army) * might);
-		if(army <= stake || meeting_.chance(force, theirs) >= 0.5)
+		int64_t rank = army + (seat >= 0 ? SeatFirst : 0);
+		if(rank <= stake || (force > 0 && meeting_.chance(force, theirs) >= 0.5))
 			return;
 		prey = captain;
 		held = seat;
-		stake = army;
+		stake = rank;
 		ours = force;
 	};
 
@@ -261,10 +263,10 @@ void Rulebook::raid(Position & position, Node rival) const
 	for(size_t s = 0; s < position.seats.size(); ++s)
 		if(!manned[s] && reaches(position, rival, atlas_.seatNode(static_cast<int>(s)), reachOf(position, rival)))
 			weigh(-1, static_cast<int>(s), position.seats[s].garrison.total(), 1.0);
-	if(stake <= 0)
+	if(stake < 0)
 		return;
 
-	Result result = meeting_.meet(ours, theirs, splitmix(position.random));
+	Result result = ours > 0 ? meeting_.meet(ours, theirs, splitmix(position.random)) : Result{};
 	position.clash = Clash{rival, ours, theirs, result.win};
 	if(!result.win)
 	{

@@ -192,6 +192,26 @@ TEST(Raid, ARivalWalksItsReachEachDayTowardAWeakSeat)
 	EXPECT_FALSE(world.rules.holds(world.position, 0));
 }
 
+TEST(Raid, ARivalTakesAnEmptySeatInReach)
+{
+	World world(besieged(0));
+	world.rules.dawn(world.position);
+	EXPECT_FALSE(world.rules.holds(world.position, 0));
+	EXPECT_EQ(world.position.lost, 1);
+}
+
+TEST(Raid, ARivalTakesASeatBeforeAStrongerCaptainItCanBeat)
+{
+	Start start = besieged(200);
+	start.places.back().guard = 5000;
+	start.heroes[0].tile = {9, 5, 0};
+	start.heroes[0].army = Army(1000);
+	World world(start);
+	world.rules.dawn(world.position);
+	EXPECT_FALSE(world.rules.holds(world.position, 0));
+	EXPECT_TRUE(world.position.captains[0].alive);
+}
+
 TEST(Raid, ASeatLostToARivalStopsPayingAndSelling)
 {
 	Start start = besieged(700);
