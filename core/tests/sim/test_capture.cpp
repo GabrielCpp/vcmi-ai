@@ -99,6 +99,24 @@ TEST(Capture, ACaptainThatTakesTheTownHoldsItAsASeat)
 	EXPECT_EQ(world.position.purse[Res::Gold], 4000 - 8 * 60);
 }
 
+TEST(Capture, ATakenTownLostToARivalStopsPaying)
+{
+	Start start = frontier();
+	int rival = addPlace(start, 12, 1);
+	start.places[rival].kind = "rival";
+	start.places[rival].owner = Owner::Other;
+	start.places[rival].guard = 5000;
+	start.places[rival].reach = 700;
+	World world(start);
+	world.travel(0, world.atlas.seatNode(0));
+	ASSERT_TRUE(world.rules.holds(world.position, 0));
+	ASSERT_EQ(world.position.income[Res::Gold], 500);
+	world.rules.dawn(world.position);
+	EXPECT_FALSE(world.position.captains[0].alive);
+	EXPECT_FALSE(world.rules.holds(world.position, 0));
+	EXPECT_EQ(world.position.income[Res::Gold], 0);
+}
+
 TEST(Capture, ATownNotHeldFillsAtHalfRateAndAtFullRateOnceHeld)
 {
 	World world(frontier());

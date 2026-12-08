@@ -14,7 +14,8 @@ enum Mark : uint8_t
 	Known = 1,
 	Taken = 2,
 	Fallen = 4,
-	Ours = 8
+	Ours = 8,
+	Lost = 16
 };
 
 struct Captain

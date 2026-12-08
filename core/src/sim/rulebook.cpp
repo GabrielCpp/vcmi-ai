@@ -195,6 +195,29 @@ bool Rulebook::nears(const Position & position, Node rival, int captain) const
 	return reaches(position, rival, hero.at, reach - hero.gone) || reaches(position, rival, hero.to, reach - left);
 }
 
+void Rulebook::surrender(Position & position, int seat) const
+{
+	const TownSpec & town = atlas_.start().towns[seat];
+	Seat & state = position.seats[seat];
+	const Node node = atlas_.seatNode(seat);
+	if(const PlaceSpec * place = atlas_.place(node); place && (position.marks[node] & Ours))
+		position.income -= place->gift.daily;
+	for(size_t i = 0; i < town.buildings.size(); ++i)
+	{
+		const BuildingSpec & spec = town.buildings[i];
+		if(!state.built[i] || (spec.built && !town.held))
+			continue;
+		bool replaced = false;
+		for(size_t j = 0; j < town.buildings.size(); ++j)
+			replaced = replaced || (state.built[j] && town.buildings[j].replaces == spec.id);
+		if(!replaced)
+			position.income -= spec.daily;
+	}
+	state.garrison = Army();
+	std::fill(state.waiting.begin(), state.waiting.end(), 0);
+	position.marks[node] = static_cast<uint8_t>((position.marks[node] & ~Ours) | Lost);
+}
+
 void Rulebook::raid(Position & position, Node rival) const
 {
 	const PlaceSpec & place = *atlas_.place(rival);
@@ -243,7 +266,7 @@ void Rulebook::raid(Position & position, Node rival) const
 		if(held >= 0)
 		{
 			position.tally.fallen += position.seats[held].garrison.total();
-			position.seats[held].garrison = Army();
+			surrender(position, held);
 		}
 		++position.lost;
 		return;
@@ -390,7 +413,8 @@ int Rulebook::seatUnder(const Position & position, int captain) const
 
 bool Rulebook::holds(const Position & position, int seat) const
 {
-	return atlas_.start().towns[seat].held || (position.marks[atlas_.seatNode(seat)] & Ours) != 0;
+	const uint8_t marks = position.marks[atlas_.seatNode(seat)];
+	return (atlas_.start().towns[seat].held && !(marks & Lost)) || (marks & Ours) != 0;
 }
 
 int Rulebook::grows(const Position & position, int seat, int level) const

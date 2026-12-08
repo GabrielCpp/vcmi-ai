@@ -179,6 +179,23 @@ TEST(Raid, ASeatWithNoCaptainLosesItsGarrison)
 	EXPECT_EQ(world.position.lost, 1);
 }
 
+TEST(Raid, ASeatLostToARivalStopsPayingAndSelling)
+{
+	Start start = besieged(700);
+	BuildingSpec hall = building(1, 1000);
+	hall.daily[Res::Gold] = 500;
+	hall.built = true;
+	start.towns[0].buildings.push_back(hall);
+	start.towns[0].waiting = {5};
+	World world(start);
+	ASSERT_TRUE(world.rules.holds(world.position, 0));
+	ASSERT_EQ(world.position.income[Res::Gold], 500);
+	world.rules.dawn(world.position);
+	EXPECT_FALSE(world.rules.holds(world.position, 0));
+	EXPECT_EQ(world.position.income[Res::Gold], 0);
+	EXPECT_EQ(world.position.seats[0].waiting, std::vector<int>{0});
+}
+
 TEST(Raid, ASeatWithAGarrisonTheRivalCannotBeatIsLeftAlone)
 {
 	World world(besieged(1500));
