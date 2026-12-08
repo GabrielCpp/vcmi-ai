@@ -117,7 +117,7 @@ Two makers produce it: the live game, and a file saved from a live game.
 | Dawn | What a new day and a new week bring. A captain's move points for the day come from its slowest troop (r25) | Orders |
 | Growth | Experience into levels, levels into skill | Where the experience came from |
 | Handover | Troops passing between a captain and the seat it stands in: the general takes them, any other captain leaves all but one creature of its fastest kind (r12, revised r24 and r25). Which troops pass is the Regroup rule of the adventure note, the one the game adapter runs (revised, r16) | Why a general was named |
-| Level gain | What one level adds to a hero's fighting strength, from its skills and the odds of its class (r12) | The Position |
+| Level gain | What one level adds to a hero's fighting strength, from its skills and the odds of its class (r12), plus 2.7% for the secondary skills and spells a level brings (r46) | The Position |
 
 **Odds**
 
@@ -679,6 +679,13 @@ Revision log:
   - Mapping. `Herald::strike` (`core/src/sim/campaigner.cpp`).
   - Built. The core runs 480 tests, two new in `core/tests/sim/test_campaigner.cpp`.
   - Checked in play. Four full games (`runs/strike-full`) were all lost, as were the four before it (`runs/dares-full`). Neutral fights won by day 56 rose from 14, 25, 13 and 16 to 15, 36, 20 and 25. The s203 games lasted to days 130 and 179 against 101 and 87. The best hero's level did not rise, because the fights spread over six or more heroes.
+- r46. Section 2, Level gain. A level adds 2.7% for secondary skills and spells on top of its primary skills.
+  - Who feels it. A player who faces Vanguard meets several heroes of level 4 to 8 where Nullkiller2 brings one of level 14 to 17. With the strike step (r45), Vanguard's fights spread over six or more heroes, and no hero passed level 4 by day 84 on s203-a.
+  - The cause. Vanguard's main hero grew from might 1.16 at level 1 to 2.05 at level 14 in play, about 4.5% a level. The level gain counted primary skills alone, about 1.8% a level. A plan gained little by keeping the fights on one hero, so the bred general changed almost every day by margins of 1 to 2%.
+  - The rule. The level gain adds 2.7% a level, the measured gap, to what the primary skills give. A class with no odds still gains nothing.
+  - Mapping. `levelGain` (`core/src/sim/growth.cpp`).
+  - Built. The core runs 480 tests, three changed in `core/tests/sim/test_growth.cpp`.
+  - Checked in play. Four full games (`runs/level-full`) were all lost. The best hero reached level 11, 11, 7 and 19, against 13 at most with r45 alone. In three games one hero took 20 to 31 fights.
 
 **Lookups resolved.**
 

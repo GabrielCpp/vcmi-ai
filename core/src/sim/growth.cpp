@@ -9,6 +9,7 @@ namespace
 {
 
 constexpr double PointWorth = 0.05;
+constexpr double SkillWorth = 0.027;
 
 double paired(int one, int other, double share)
 {
@@ -46,7 +47,7 @@ double levelGain(const Skills & skills, const ClassOdds & odds, double charge)
 		gain += draw.weight * (fightingStrength(after, charge) / before - 1.0);
 		total += draw.weight;
 	}
-	return total > 0 ? gain / total : 0.0;
+	return total > 0 ? gain / total + SkillWorth : 0.0;
 }
 
 }

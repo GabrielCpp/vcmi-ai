@@ -27,21 +27,21 @@ TEST(Growth, StrengthCountsMagicByTheManaLeft)
 	EXPECT_NEAR(fightingStrength(Skills{0, 0, 20, 20}, 0.5), 1.5, 1e-9);
 }
 
-TEST(Growth, AMightHeroGainsAboutTwoPercentALevel)
+TEST(Growth, AMightHeroGainsAboutFourAndAHalfPercentALevel)
 {
-	EXPECT_NEAR(levelGain(Barbarian, BarbarianOdds, 0.0), 0.0198, 0.0005);
+	EXPECT_NEAR(levelGain(Barbarian, BarbarianOdds, 0.0), 0.0468, 0.0005);
 }
 
-TEST(Growth, AMagicHeroWithNoCombatSpellGainsLittle)
+TEST(Growth, AMagicHeroWithNoCombatSpellGainsFromItsSkillsAlone)
 {
 	const double gain = levelGain(Wizard, WizardOdds, 0.0);
-	EXPECT_GT(gain, 0.0);
-	EXPECT_LT(gain, 0.005);
+	EXPECT_GT(gain, 0.027);
+	EXPECT_LT(gain, 0.032);
 }
 
 TEST(Growth, AMagicHeroWithACombatSpellGainsFromItsMagic)
 {
-	EXPECT_GT(levelGain(Wizard, WizardOdds, 1.0), 0.02);
+	EXPECT_GT(levelGain(Wizard, WizardOdds, 1.0), 0.047);
 	EXPECT_LT(levelGain(Wizard, WizardOdds, 0.5), levelGain(Wizard, WizardOdds, 1.0));
 }
 
