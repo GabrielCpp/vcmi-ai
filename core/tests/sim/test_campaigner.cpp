@@ -2,6 +2,8 @@
 
 #include "world.h"
 
+#include <algorithm>
+#include <map>
 #include <string>
 
 using namespace vanguard;
@@ -18,6 +20,7 @@ public:
 	std::vector<Hero> band;
 	std::vector<Town> estates;
 	std::vector<Guard> standing;
+	std::map<Tile, double> distance;
 	MoveResult moves = MoveResult::Arrived;
 	ObjectId nextHire = 42;
 	bool occupied = false;
@@ -38,7 +41,11 @@ public:
 	std::vector<Prize> prizes() const override { return {}; }
 	std::vector<Guard> guards() const override { return standing; }
 	std::vector<Dwelling> dwellings() const override { return {}; }
-	std::optional<double> daysTo(ObjectId, Tile) const override { return std::nullopt; }
+	std::optional<double> daysTo(ObjectId, Tile to) const override
+	{
+		const auto found = distance.find(to);
+		return found == distance.end() ? std::nullopt : std::optional<double>(found->second);
+	}
 
 	MoveResult moveToward(ObjectId hero, Tile to) override
 	{
@@ -503,6 +510,40 @@ TEST(Campaigning, AHeroWalksPastAGuardItCanBeatToday)
 	planner.takeTurn(game);
 
 	EXPECT_EQ(walks(game).size(), 2u);
+}
+
+TEST(Campaigning, TheGeneralStrikesTheStrongestGuardItBeatsToday)
+{
+	auto told = std::make_shared<Told>();
+	Start start = guarded();
+	told->plan.lead = 0;
+	Recorder game(start);
+	game.band[0].strength = 1000;
+	game.band[0].movePoints = 1500;
+	game.standing = {Guard{70, {3, 0, 0}, 200}, Guard{71, {4, 0, 0}, 600}, Guard{72, {6, 0, 0}, 2000}, Guard{73, {9, 0, 0}, 700}};
+	game.distance = {{{3, 0, 0}, 0.2}, {{4, 0, 0}, 0.4}, {{6, 0, 0}, 0.5}, {{9, 0, 0}, 1.5}};
+	Campaigner planner = campaigner(start, told);
+	planner.takeTurn(game);
+
+	ASSERT_FALSE(walks(game).empty());
+	EXPECT_EQ(walks(game).front(), "move 0 4 0");
+}
+
+TEST(Campaigning, TheGeneralStrikesNoGuardBeyondToday)
+{
+	auto told = std::make_shared<Told>();
+	Start start = guarded();
+	told->plan.lead = 0;
+	Recorder game(start);
+	game.band[0].strength = 1000;
+	game.band[0].movePoints = 1500;
+	game.standing = {Guard{73, {9, 0, 0}, 700}};
+	game.distance = {{{9, 0, 0}, 1.5}};
+	Campaigner planner = campaigner(start, told);
+	planner.takeTurn(game);
+
+	const std::vector<std::string> walked = walks(game);
+	EXPECT_EQ(std::count(walked.begin(), walked.end(), "move 0 9 0"), 0);
 }
 
 TEST(Campaigning, AHiredHeroMarchesUnderItsNewIdentity)

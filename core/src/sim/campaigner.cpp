@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <map>
+#include <optional>
 #include <set>
 
 namespace vanguard::sim
@@ -9,6 +10,8 @@ namespace vanguard::sim
 
 namespace
 {
+
+constexpr double StrikeChance = 0.97;
 
 struct Index
 {
@@ -101,6 +104,7 @@ public:
 
 	TurnReport carryOut(const std::vector<Order> & orders)
 	{
+		strike();
 		for(const Order & order : orders)
 			std::visit([this](const auto & each) { give(each); }, order);
 		answer(true);
@@ -224,6 +228,40 @@ private:
 		if((step.result == MoveResult::Arrived || step.result == MoveResult::Halted) && looksAgain)
 			looked.insert(step.aim.hero);
 		report.events.push_back(step);
+	}
+
+	void strike()
+	{
+		const ObjectId chief = general();
+		if(!looksAgain || chief == NoObject)
+			return;
+		const std::vector<Hero> band = game.heroes();
+		const auto hero = std::find_if(band.begin(), band.end(), [chief](const Hero & each) { return each.id == chief; });
+		if(hero == band.end() || hero->movePoints <= 0)
+			return;
+		const std::vector<Guard> standing = game.guards();
+		const Guard * best = nullptr;
+		for(const Guard & guard : standing)
+		{
+			if(meeting.chance(hero->strength, guard.strength) < std::max(caution, StrikeChance))
+				continue;
+			const std::optional<double> days = game.daysTo(chief, guard.tile);
+			if(!days || *days >= 1.0)
+				continue;
+			if(!best || guard.strength > best->strength)
+				best = &guard;
+		}
+		if(!best)
+			return;
+		Step step;
+		step.aim.kind = AimKind::Open;
+		step.aim.hero = chief;
+		step.aim.target = best->id;
+		step.aim.tile = best->tile;
+		step.result = game.moveToward(chief, best->tile);
+		report.events.push_back(step);
+		halted.insert(lead);
+		looked.insert(chief);
 	}
 
 	bool dares(const Leg & leg) const

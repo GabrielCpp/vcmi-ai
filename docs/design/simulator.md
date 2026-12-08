@@ -147,7 +147,7 @@ Two makers produce it: the live game, and a file saved from a live game.
 | Budget | How long one search may run: a count of months, and a clock when the game sets one (r6) | What is searched |
 | Brief | A plan in the game's own names, object ids and tiles, so it outlives one day's Atlas (r6) | Node numbers |
 | Campaigner | One variant of the planner in the game: breed from yesterday's Brief on today's Start, then give today's orders to the Herald (r6). It looks and breeds again in the same day when a hero with movement left has seen new land (r23). The orders come from the Land the plan was scored in (r26) | How an order is carried out |
-| Herald | Carrying today's orders out in the game, in order, with a report of each (r6). A hero that arrives where unseen land was in sight gets no further order in that round (r23), and neither does one sent to the edge of the fog (r26). A hero stops for the day before a standing guard it would not dare today (r44) | Why an order was chosen |
+| Herald | Carrying today's orders out in the game, in order, with a report of each (r6). A hero that arrives where unseen land was in sight gets no further order in that round (r23), and neither does one sent to the edge of the fog (r26). A hero stops for the day before a standing guard it would not dare today (r44). Each round the general first attacks the strongest guard it reaches today at 97% odds (r45) | Why an order was chosen |
 
 **Appraisal**
 
@@ -671,6 +671,14 @@ Revision log:
   - Mapping. `Herald::dares` (`core/src/sim/campaigner.cpp`). The Herald keeps each hero's node from its camp and moves it on each leg that arrives.
   - Built. The core runs 478 tests, two new in `core/tests/sim/test_campaigner.cpp`.
   - Checked in play. Four games to day 30 (`runs/dares`) lost one attack by day 28, against 1 to 3 in each of the trials that pushed heroes to fight. On s201 Vanguard's army stood at 100k and 95k on day 28 against Nullkiller2's 75k and 80k.
+
+- r45. Section 2, Herald. Each round the general first attacks the strongest guard it reaches today at 97% odds or better.
+  - Who feels it. A player who faces Vanguard meets a main hero that leaves beatable guards standing while Nullkiller2's main hero clears them. By day 56 Nullkiller2 had won 53 to 57 fights against neutrals and Vanguard 13 to 25.
+  - The cause. The bred plan sends the general to prizes. It counts a guard only as a cost on the way, so a guard with no prize behind it is never a target, and its experience is never earned.
+  - The rule. Before the plan's orders, the Herald finds the standing guards the general reaches within today's moves. Among those the general beats at 97% odds, or at the plan's caution if that is higher, it attacks the strongest. The general then takes no plan order that round.
+  - Mapping. `Herald::strike` (`core/src/sim/campaigner.cpp`).
+  - Built. The core runs 480 tests, two new in `core/tests/sim/test_campaigner.cpp`.
+  - Checked in play. Four full games (`runs/strike-full`) were all lost, as were the four before it (`runs/dares-full`). Neutral fights won by day 56 rose from 14, 25, 13 and 16 to 15, 36, 20 and 25. The s203 games lasted to days 130 and 179 against 101 and 87. The best hero's level did not rise, because the fights spread over six or more heroes.
 
 **Lookups resolved.**
 
