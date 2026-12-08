@@ -17,6 +17,7 @@ public:
 	std::vector<std::string> said;
 	std::vector<Hero> band;
 	std::vector<Town> estates;
+	std::vector<Guard> standing;
 	MoveResult moves = MoveResult::Arrived;
 	ObjectId nextHire = 42;
 	bool occupied = false;
@@ -35,7 +36,7 @@ public:
 	std::vector<Hero> heroes() const override { return band; }
 	std::vector<Town> towns() const override { return estates; }
 	std::vector<Prize> prizes() const override { return {}; }
-	std::vector<Guard> guards() const override { return {}; }
+	std::vector<Guard> guards() const override { return standing; }
 	std::vector<Dwelling> dwellings() const override { return {}; }
 	std::optional<double> daysTo(ObjectId, Tile) const override { return std::nullopt; }
 
@@ -472,6 +473,36 @@ TEST(Campaigning, AHeroThatDoesNotArriveStopsForTheDay)
 	EXPECT_EQ(step.aim.kind, AimKind::Open);
 	EXPECT_EQ(step.aim.target, 1);
 	EXPECT_EQ(step.result, MoveResult::Stuck);
+}
+
+TEST(Campaigning, AHeroWaitsBeforeAGuardItCannotBeatToday)
+{
+	auto told = std::make_shared<Told>();
+	Start start = guarded();
+	Atlas atlas(start, quiet());
+	told->plan.targets = {{Target{atlas.placeNode(0), false}}};
+	Recorder game(start);
+	game.band[0].strength = 300;
+	game.standing = {Guard{start.places[1].id, {5, 0, 0}, 900}};
+	Campaigner planner = campaigner(start, told);
+	planner.takeTurn(game);
+
+	EXPECT_TRUE(walks(game).empty());
+}
+
+TEST(Campaigning, AHeroWalksPastAGuardItCanBeatToday)
+{
+	auto told = std::make_shared<Told>();
+	Start start = guarded();
+	Atlas atlas(start, quiet());
+	told->plan.targets = {{Target{atlas.placeNode(0), false}}};
+	Recorder game(start);
+	game.band[0].strength = 1000;
+	game.standing = {Guard{start.places[1].id, {5, 0, 0}, 900}};
+	Campaigner planner = campaigner(start, told);
+	planner.takeTurn(game);
+
+	EXPECT_EQ(walks(game).size(), 2u);
 }
 
 TEST(Campaigning, AHiredHeroMarchesUnderItsNewIdentity)

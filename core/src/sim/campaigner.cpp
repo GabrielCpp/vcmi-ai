@@ -83,15 +83,20 @@ Aim aimAt(const Atlas & atlas, Node node, ObjectId hero)
 class Herald
 {
 public:
-	Herald(const Atlas & atlas, Game & game, int lead, bool looksAgain)
+	Herald(const Atlas & atlas, Game & game, const Meeting & meeting, double caution, int lead, bool looksAgain)
 		: atlas(atlas)
 		, start(atlas.start())
 		, game(game)
+		, meeting(meeting)
+		, caution(caution)
 		, lead(lead)
 		, looksAgain(looksAgain)
 	{
-		for(const HeroSpec & hero : start.heroes)
-			heroes.push_back(hero.id);
+		for(size_t captain = 0; captain < start.heroes.size(); ++captain)
+		{
+			heroes.push_back(start.heroes[captain].id);
+			at.push_back(atlas.campNode(static_cast<int>(captain)));
+		}
 	}
 
 	TurnReport carryOut(const std::vector<Order> & orders)
@@ -116,6 +121,8 @@ private:
 	const Atlas & atlas;
 	const Start & start;
 	Game & game;
+	const Meeting & meeting;
+	double caution;
 	int lead;
 	bool looksAgain;
 	bool stale = true;
@@ -127,6 +134,7 @@ private:
 	};
 
 	std::vector<ObjectId> heroes;
+	std::vector<Node> at;
 	std::vector<Summons> summoned;
 	std::set<int> halted;
 	std::set<int> levied;
@@ -218,16 +226,47 @@ private:
 		report.events.push_back(step);
 	}
 
+	bool dares(const Leg & leg) const
+	{
+		const ObjectId id = heroes[leg.captain];
+		const std::vector<Hero> band = game.heroes();
+		const auto hero = std::find_if(band.begin(), band.end(), [id](const Hero & each) { return each.id == id; });
+		if(hero == band.end())
+			return true;
+		const std::vector<Guard> standing = game.guards();
+		const auto faces = [&](Node node)
+		{
+			const PlaceSpec * place = atlas.place(node);
+			if(!place || !place->zone)
+				return true;
+			const auto guard = std::find_if(standing.begin(), standing.end(), [&](const Guard & each) { return each.id == place->id; });
+			return guard == standing.end() || meeting.chance(hero->strength, guard->strength) >= caution;
+		};
+		const Node from = leg.captain < static_cast<int>(at.size()) ? at[leg.captain] : NoNode;
+		if(const Way * way = from == NoNode ? nullptr : atlas.way(from, leg.to))
+			for(const Stop & stop : atlas.stops(*way))
+				if(!faces(stop.guard))
+					return false;
+		return faces(leg.to);
+	}
+
 	void give(const Leg & leg)
 	{
 		if(!marches(leg.captain))
 			return;
+		if(!dares(leg))
+		{
+			halted.insert(leg.captain);
+			return;
+		}
 		Step step;
 		step.aim = aimAt(atlas, leg.to, heroes[leg.captain]);
 		step.result = game.moveToward(step.aim.hero, step.aim.tile);
 		if(step.result != MoveResult::Arrived)
 			halted.insert(leg.captain);
-		else if(step.aim.kind == AimKind::Gather)
+		else if(leg.captain < static_cast<int>(at.size()))
+			at[leg.captain] = leg.to;
+		if(step.result == MoveResult::Arrived && step.aim.kind == AimKind::Gather)
 			step.garrisonTaken = arrive(step.aim);
 		if(step.result == MoveResult::Halted && looksAgain)
 			looked.insert(step.aim.hero);
@@ -458,7 +497,7 @@ bool Campaigner::playRound(Game & game, int round, TurnReport & report)
 		position.random = season.seeds.front();
 	if(round == 0)
 		view = Outlook{dayRow(position), dayRow(oneDay(played, position, plan, lastDay))};
-	Herald herald(played.atlas(), game, plan.lead, round + 1 < rounds);
+	Herald herald(played.atlas(), game, played.meeting(), plan.habits.caution, plan.lead, round + 1 < rounds);
 	TurnReport done = herald.carryOut(today(played, std::move(position), plan, lastDay));
 	report.events.insert(report.events.end(), done.events.begin(), done.events.end());
 	report.rounds += done.rounds;

@@ -147,7 +147,7 @@ Two makers produce it: the live game, and a file saved from a live game.
 | Budget | How long one search may run: a count of months, and a clock when the game sets one (r6) | What is searched |
 | Brief | A plan in the game's own names, object ids and tiles, so it outlives one day's Atlas (r6) | Node numbers |
 | Campaigner | One variant of the planner in the game: breed from yesterday's Brief on today's Start, then give today's orders to the Herald (r6). It looks and breeds again in the same day when a hero with movement left has seen new land (r23). The orders come from the Land the plan was scored in (r26) | How an order is carried out |
-| Herald | Carrying today's orders out in the game, in order, with a report of each (r6). A hero that arrives where unseen land was in sight gets no further order in that round (r23), and neither does one sent to the edge of the fog (r26) | Why an order was chosen |
+| Herald | Carrying today's orders out in the game, in order, with a report of each (r6). A hero that arrives where unseen land was in sight gets no further order in that round (r23), and neither does one sent to the edge of the fog (r26). A hero stops for the day before a standing guard it would not dare today (r44) | Why an order was chosen |
 
 **Appraisal**
 
@@ -664,6 +664,13 @@ Revision log:
   - Mapping. `Rulebook::raid` (`core/src/sim/rulebook.cpp`).
   - Built. The core runs 476 tests, one new in `core/tests/sim/test_raid.cpp`.
   - Checked on saved mornings. The forecast losses on days 130, 152 and 167 fell from 2, 70 and 30 to 2, 2 and 3. On day 152 the main hero no longer walks to the rival that took the town. It takes chests and mines.
+- r44. Section 2, Herald. A hero stops for the day before a standing guard it would not dare today.
+  - Who feels it. A player who faces Vanguard watches its small heroes walk into guards that kill them. On day 23 of `runs/ahead42/ppmap_s203_72-a` heroes of 357 and 50 troops attacked a guard of 10.7k one after the other. The plan had the main hero clear that guard first, and the main hero was stuck two days running.
+  - The cause. The Herald gave each leg as the plan's day had it. The plan's day counted the guard as fallen, so a later leg crossed it with no check against the game.
+  - The rule. Before a leg, the Herald finds the guards on the hero's way and at its end that still stand in the game. It weighs each with the plan's odds and caution against the hero's strength in the game. A guard the hero would not dare halts the hero for the round.
+  - Mapping. `Herald::dares` (`core/src/sim/campaigner.cpp`). The Herald keeps each hero's node from its camp and moves it on each leg that arrives.
+  - Built. The core runs 478 tests, two new in `core/tests/sim/test_campaigner.cpp`.
+  - Checked in play. Four games to day 30 (`runs/dares`) lost one attack by day 28, against 1 to 3 in each of the trials that pushed heroes to fight. On s201 Vanguard's army stood at 100k and 95k on day 28 against Nullkiller2's 75k and 80k.
 
 **Lookups resolved.**
 
