@@ -1,6 +1,7 @@
 #include "vanguard/sim/worth.h"
 
 #include "vanguard/sim/campaign.h"
+#include "vanguard/sim/rulebook.h"
 
 #include <algorithm>
 #include <numeric>
@@ -58,9 +59,9 @@ MusterWorth::MusterWorth(int days)
 {
 }
 
-double MusterWorth::of(const Rulebook &, const Position & position) const
+double MusterWorth::of(const Rulebook & rulebook, const Position & position) const
 {
-	return of(position);
+	return of(position) - fallen(rulebook, position);
 }
 
 double MusterWorth::of(const Position & position) const
@@ -79,6 +80,12 @@ double MusterWorth::mustered(const Position & position)
 	return total;
 }
 
+double MusterWorth::fallen(const Rulebook & rulebook, const Position & position)
+{
+	const auto lost = std::count_if(position.captains.begin(), position.captains.end(), [](const Captain & hero) { return !hero.alive; });
+	return static_cast<double>(lost * rulebook.atlas().start().rules.hireCost[Res::Gold]) / Habits{}.armyGold;
+}
+
 OutputWorth::OutputWorth(int days)
 	: days(days)
 {
@@ -86,7 +93,7 @@ OutputWorth::OutputWorth(int days)
 
 double OutputWorth::of(const Rulebook & rulebook, const Position & position) const
 {
-	return MusterWorth::mustered(seatsAlone(rulebook, position, days));
+	return MusterWorth::mustered(seatsAlone(rulebook, position, days)) - MusterWorth::fallen(rulebook, position);
 }
 
 double LastEvening::of(const std::vector<double> & evenings) const

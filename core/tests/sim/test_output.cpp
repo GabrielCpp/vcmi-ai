@@ -107,3 +107,22 @@ TEST(Output, TheHeroesStandStill)
 	EXPECT_EQ(later.captains[0].at, world.position.captains[0].at);
 	EXPECT_EQ(later.captains[0].army.total(), world.position.captains[0].army.total());
 }
+
+TEST(Output, AHeroLostCostsWhatItsHireCosts)
+{
+	World world(townStart());
+	world.position.captains[0].army = Army();
+	const double living = OutputWorth(0).of(world.rules, world.position);
+	world.position.captains[0].alive = false;
+	const double fallen = OutputWorth(0).of(world.rules, world.position);
+	EXPECT_DOUBLE_EQ(living - fallen, 2500 / Habits{}.armyGold);
+}
+
+TEST(Output, AHeroLostCostsTheMusterWhatItsHireCosts)
+{
+	World world(townStart());
+	world.position.captains[0].army = Army();
+	const double living = MusterWorth(0).of(world.rules, world.position);
+	world.position.captains[0].alive = false;
+	EXPECT_DOUBLE_EQ(living - MusterWorth(0).of(world.rules, world.position), 2500 / Habits{}.armyGold);
+}

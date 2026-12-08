@@ -200,6 +200,21 @@ TEST(Raid, ARivalTakesAnEmptySeatInReach)
 	EXPECT_EQ(world.position.lost, 1);
 }
 
+TEST(Raid, ARivalTakesALostSeatOnce)
+{
+	Start start = besieged(0);
+	BuildingSpec hall = building(1, 0);
+	hall.built = true;
+	hall.daily[Res::Gold] = 500;
+	start.towns[0].buildings = {hall};
+	World world(start);
+	world.rules.dawn(world.position);
+	const Resources income = world.position.income;
+	world.rules.dawn(world.position);
+	EXPECT_EQ(world.position.lost, 1);
+	EXPECT_EQ(world.position.income, income);
+}
+
 TEST(Raid, ARivalTakesASeatBeforeAStrongerCaptainItCanBeat)
 {
 	Start start = besieged(200);

@@ -254,6 +254,8 @@ void Rulebook::raid(Position & position, Node rival) const
 			continue;
 		int captain = static_cast<int>(i);
 		int seat = seatUnder(position, captain);
+		if(seat >= 0 && !holds(position, seat))
+			seat = -1;
 		if(seat >= 0)
 			manned[seat] = 1;
 		if(!nears(position, rival, captain))
@@ -261,7 +263,7 @@ void Rulebook::raid(Position & position, Node rival) const
 		weigh(captain, seat, hero.army.total() + (seat >= 0 ? position.seats[seat].garrison.total() : 0), hero.might);
 	}
 	for(size_t s = 0; s < position.seats.size(); ++s)
-		if(!manned[s] && reaches(position, rival, atlas_.seatNode(static_cast<int>(s)), reachOf(position, rival)))
+		if(!manned[s] && holds(position, static_cast<int>(s)) && reaches(position, rival, atlas_.seatNode(static_cast<int>(s)), reachOf(position, rival)))
 			weigh(-1, static_cast<int>(s), position.seats[s].garrison.total(), 1.0);
 	if(stake < 0)
 		return;

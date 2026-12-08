@@ -48,6 +48,7 @@ public:
 	double of(const Rulebook & rulebook, const Position & position) const override;
 	double of(const Position & position) const;
 	static double mustered(const Position & position);
+	static double fallen(const Rulebook & rulebook, const Position & position);
 
 private:
 	int days;

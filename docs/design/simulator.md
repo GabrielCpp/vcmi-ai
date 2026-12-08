@@ -650,6 +650,20 @@ Revision log:
   - Mapping. `Rulebook::raid` (`core/src/sim/rulebook.cpp`).
   - Built. The core runs 473 tests, two new in `core/tests/sim/test_raid.cpp`.
   - Checked on saved mornings. On day 11 of that game the plan now keeps the 2k garrison. On days 12 and 13 it buys 7 and 6 troops of levels 2 and 3 into the town, about 3k, against the 2k rival.
+- r42. Section 2, Worth. A fallen captain costs Muster and Output worth the price of a hire.
+  - Who feels it. A player who faces Vanguard catches its small heroes one by one and feeds their experience to one main hero. In `runs/ladder3-r41/ppmap_s201_72-b` Vanguard lost 128 of 138 fights against enemy heroes from day 63, and 92 of its 129 defences were heroes under 10k troops. It hired 128 heroes in that game.
+  - The cause. Muster worth counted a dead captain by its troops alone. A hero with 50 troops cost the plan 50 troops when it died, while the game charges a new hero at the tavern.
+  - The rule. `MusterWorth::fallen` counts the captains that are not alive and charges each the gold of a hire, turned into army at the rate `Habits::armyGold` that income already uses.
+  - Mapping. `MusterWorth::fallen`, `MusterWorth::of` and `OutputWorth::of` (`core/src/sim/worth.cpp`).
+  - Built. The core runs 475 tests, two new in `core/tests/sim/test_output.cpp`.
+  - Checked on saved mornings. Days 130, 152 and 167 of that game kept the same plans. The losses they showed were not dead heroes. Section r43 names what they were.
+- r43. Section 2, rivals. A rival raids a seat the enemy already holds no more.
+  - Who feels it. The plan of day 152 in `runs/ladder3-r41/ppmap_s201_72-b` forecast 70 lost fights in 14 days. The plan of day 167 forecast 30.
+  - The cause. `Rulebook::raid` kept a lost seat among its targets. A rival in reach took it again each dawn, counted another loss and took its income from the purse once more. The purse fell by the town's income every day past its fall.
+  - The rule. A rival weighs a seat only while the seat is held. A captain standing in a lost seat is weighed as a captain in the field.
+  - Mapping. `Rulebook::raid` (`core/src/sim/rulebook.cpp`).
+  - Built. The core runs 476 tests, one new in `core/tests/sim/test_raid.cpp`.
+  - Checked on saved mornings. The forecast losses on days 130, 152 and 167 fell from 2, 70 and 30 to 2, 2 and 3. On day 152 the main hero no longer walks to the rival that took the town. It takes chests and mines.
 
 **Lookups resolved.**
 
