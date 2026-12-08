@@ -179,6 +179,19 @@ TEST(Raid, ASeatWithNoCaptainLosesItsGarrison)
 	EXPECT_EQ(world.position.lost, 1);
 }
 
+TEST(Raid, ARivalWalksItsReachEachDayTowardAWeakSeat)
+{
+	Start start = townStart();
+	start.towns[0].garrison = Army(700);
+	addRival(start, 11, 6, 1500, 300);
+	World world(start);
+	world.rules.dawn(world.position);
+	EXPECT_EQ(world.position.seats[0].garrison.total(), 700);
+	world.rules.dawn(world.position);
+	EXPECT_EQ(world.position.seats[0].garrison.total(), 0);
+	EXPECT_FALSE(world.rules.holds(world.position, 0));
+}
+
 TEST(Raid, ASeatLostToARivalStopsPayingAndSelling)
 {
 	Start start = besieged(700);

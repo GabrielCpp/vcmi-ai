@@ -184,10 +184,16 @@ bool Rulebook::reaches(const Position & position, Node from, Node to, int budget
 	return true;
 }
 
+int Rulebook::reachOf(const Position & position, Node rival) const
+{
+	const int64_t days = std::max(1, position.day - atlas_.start().day + 1);
+	return static_cast<int>(std::min<int64_t>(int64_t{atlas_.place(rival)->reach} * days, std::numeric_limits<int>::max() / 2));
+}
+
 bool Rulebook::nears(const Position & position, Node rival, int captain) const
 {
 	const Captain & hero = position.captains[captain];
-	int reach = atlas_.place(rival)->reach;
+	int reach = reachOf(position, rival);
 	if(hero.to == NoNode || hero.gone <= 0)
 		return reaches(position, rival, hero.at, reach);
 	const Way * leg = atlas_.way(hero.at, hero.to);
@@ -252,7 +258,7 @@ void Rulebook::raid(Position & position, Node rival) const
 		weigh(captain, seat, hero.army.total() + (seat >= 0 ? position.seats[seat].garrison.total() : 0), hero.might);
 	}
 	for(size_t s = 0; s < position.seats.size(); ++s)
-		if(!manned[s] && reaches(position, rival, atlas_.seatNode(static_cast<int>(s)), place.reach))
+		if(!manned[s] && reaches(position, rival, atlas_.seatNode(static_cast<int>(s)), reachOf(position, rival)))
 			weigh(-1, static_cast<int>(s), position.seats[s].garrison.total(), 1.0);
 	if(stake <= 0)
 		return;
