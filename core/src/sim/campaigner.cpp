@@ -232,18 +232,24 @@ private:
 
 	void strike()
 	{
-		const ObjectId chief = general();
-		if(!looksAgain || chief == NoObject)
+		if(!looksAgain)
 			return;
 		const std::vector<Hero> band = game.heroes();
-		const auto hero = std::find_if(band.begin(), band.end(), [chief](const Hero & each) { return each.id == chief; });
+		const ObjectId named = general();
+		auto hero = std::find_if(band.begin(), band.end(), [named](const Hero & each) { return each.id == named; });
+		if(named == NoObject)
+			hero = std::max_element(band.begin(), band.end(), [](const Hero & one, const Hero & other) { return one.strength < other.strength; });
 		if(hero == band.end() || hero->movePoints <= 0)
+			return;
+		const ObjectId chief = hero->id;
+		const auto captain = std::find(heroes.begin(), heroes.end(), chief);
+		if(captain == heroes.end())
 			return;
 		const std::vector<Guard> standing = game.guards();
 		const Guard * best = nullptr;
 		for(const Guard & guard : standing)
 		{
-			if(meeting.chance(hero->strength, guard.strength) < std::max(caution, StrikeChance))
+			if(meeting.chance(hero->strength, guard.strength) < StrikeChance)
 				continue;
 			const std::optional<double> days = game.daysTo(chief, guard.tile);
 			if(!days || *days >= 1.0)
@@ -260,7 +266,7 @@ private:
 		step.aim.tile = best->tile;
 		step.result = game.moveToward(chief, best->tile);
 		report.events.push_back(step);
-		halted.insert(lead);
+		halted.insert(static_cast<int>(captain - heroes.begin()));
 		looked.insert(chief);
 	}
 

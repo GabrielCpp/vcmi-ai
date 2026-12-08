@@ -546,6 +546,23 @@ TEST(Campaigning, TheGeneralStrikesNoGuardBeyondToday)
 	EXPECT_EQ(std::count(walked.begin(), walked.end(), "move 0 9 0"), 0);
 }
 
+TEST(Campaigning, TheStrongestHeroStrikesWhenThePlanNamesNoGeneral)
+{
+	auto told = std::make_shared<Told>();
+	Start start = guarded();
+	told->plan.lead = -1;
+	Recorder game(start);
+	game.band[0].strength = 1000;
+	game.band[0].movePoints = 1500;
+	game.standing = {Guard{71, {4, 0, 0}, 600}};
+	game.distance = {{{4, 0, 0}, 0.4}};
+	Campaigner planner = campaigner(start, told);
+	planner.takeTurn(game);
+
+	ASSERT_FALSE(walks(game).empty());
+	EXPECT_EQ(walks(game).front(), "move 0 4 0");
+}
+
 TEST(Campaigning, AHiredHeroMarchesUnderItsNewIdentity)
 {
 	auto told = std::make_shared<Told>();
