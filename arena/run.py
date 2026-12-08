@@ -42,7 +42,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--debug", action="store_true", help="run under gdb and print the stack when the game crashes")
     parser.add_argument("--gdb", nargs="+", default=["run", "thread apply all bt 18"], help="the gdb commands a --debug run executes")
     parser.add_argument("--starts", action="store_true", help="make Vanguard write a full start file per seat to <run>/starts")
-    parser.add_argument("--planner", choices=["kingdom", "bred"], default="kingdom", help="the planner every Vanguard seat uses")
+    parser.add_argument("--planner", choices=["kingdom", "bred", "nullkiller"], default="kingdom", help="the planner every Vanguard seat uses, where nullkiller runs Nullkiller2's own code as the base")
     parser.add_argument("--months", type=int, default=0, help="the simulated months a bred turn may play, by default the plugin's own")
     parser.add_argument("--turn-ms", type=int, default=0, help="the milliseconds a bred turn may plan for, by default the plugin's own")
     parser.add_argument("--rounds", type=int, default=0, help="the most times a bred turn may look and plan again in one day, by default the plugin's own")

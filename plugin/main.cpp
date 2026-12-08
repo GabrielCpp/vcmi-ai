@@ -2,6 +2,11 @@
 
 #include "VanguardAI.h"
 
+#include <AIGateway.h>
+
+#include <cstdlib>
+#include <string_view>
+
 static const char * const AiName = "Vanguard";
 
 extern "C" DLL_EXPORT int GetGlobalAiVersion()
@@ -16,5 +21,9 @@ extern "C" DLL_EXPORT void GetAiName(char * name)
 
 extern "C" DLL_EXPORT void GetNewAI(std::shared_ptr<CGlobalAI> & out)
 {
-	out = std::make_shared<VanguardAI>();
+	const char * planner = std::getenv("VANGUARD_PLANNER");
+	if(planner && std::string_view(planner) == "nullkiller")
+		out = std::make_shared<NK2AI::AIGateway>();
+	else
+		out = std::make_shared<VanguardAI>();
 }

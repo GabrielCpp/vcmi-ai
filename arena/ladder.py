@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 RUN = Path(__file__).resolve().parent / "run.py"
-BRED = ["--planner", "bred", "--worth", "output", "--rolling", "--beyond", "likeness"]
+BRED = ["--worth", "output", "--rolling", "--beyond", "likeness"]
 
 
 def parse_args() -> argparse.Namespace:
@@ -24,6 +24,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--timeout", type=int, default=14400, help="seconds before one game is stopped")
     parser.add_argument("--cpu-shares", type=int, default=0, help="the docker CPU weight of each game")
     parser.add_argument("--starts", action="store_true", help="save each bred seat's mornings")
+    parser.add_argument("--planner", choices=["bred", "nullkiller"], default="bred", help="the planner every Vanguard seat uses")
     parser.add_argument("--build", type=Path, default=None, help="the build folder that holds the client and the plugin")
     return parser.parse_args()
 
@@ -47,6 +48,8 @@ def play(args: argparse.Namespace, game: tuple[Path, list[str], str]) -> dict[st
         "--out", str(folder),
         "--timeout", str(args.timeout),
         "--cpu-shares", str(args.cpu_shares),
+        "--planner",
+        args.planner,
         *BRED,
     ]
     if args.starts:

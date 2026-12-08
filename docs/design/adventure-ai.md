@@ -658,6 +658,14 @@ Revision log:
   every battle. In `runs/outfit-full` pieces moved 23, 9 and 4 times a game, and all games were
   lost. In `runs/wears2-s201` Nullkiller2's level-10 hero wore seven combat pieces and expert
   offence and armorer, while Vanguard's best hero wore five pieces at level 7.
+- R54. Section 2, the planner choice. `VANGUARD_PLANNER=nullkiller` makes the plugin hand the
+  seat to Nullkiller2's own adventure code, compiled from VCMI's tree into the Vanguard library.
+  The Kingdom and the bred planner stay as they were. The reason: about fifteen changes to the
+  bred planner each lost 4 of 4 duels, and Nullkiller2's best hero stays twice Vanguard's level
+  from the first 20 days. Vanguard now starts from Nullkiller2's strength and replaces a part only
+  where a duel ladder shows its own part plays better. In `runs/mirror-nk2` Nullkiller2 against
+  itself won the blue seat on s201 and the red seat on s203 both times, so a two-map ladder
+  holds two outcomes. `runs/nkbase-smoke` shows the base playing 20 days as Vanguard.
 
 Lookups resolved:
 
