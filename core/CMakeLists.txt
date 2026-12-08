@@ -14,6 +14,7 @@ add_library(vanguard_core STATIC
 	src/foresight.cpp
 	src/books.cpp
 	src/bestiary.cpp
+	src/outfit.cpp
 	src/regroup.cpp
 	src/passage.cpp
 	src/sim/army.cpp
@@ -48,6 +49,7 @@ if(VANGUARD_TOP_LEVEL)
 		tests/test_kingdom.cpp
 		tests/test_foresight.cpp
 		tests/test_bestiary.cpp
+		tests/test_outfit.cpp
 		tests/test_regroup.cpp
 		tests/test_passage.cpp
 		tests/sim/test_army.cpp

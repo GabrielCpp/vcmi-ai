@@ -105,6 +105,7 @@ referee keeps score. Two different code bases could fit that.
 | Muster | The army the kingdom can put on one hero by a given day | Where that hero goes |
 | Bestiary | What one kind of creature is worth in a hostile army, with what each lost attack taught (added, R22) | Which fight is wanted |
 | Regroup | Which stacks change hands when two armies meet, so the receiver ends with the strongest its slots hold (added, R31). The month simulator calls it too, on strengths (R32) | Why the armies meet |
+| Outfit | Which pieces a hero puts on from its backpack and from a hero that meets it, best worth first, into a free slot or over a weaker piece (added, R53) | Why the heroes meet |
 | Yield | What a prize, a building or an opened gate pays, in gold a day | Who collects it |
 | Purse | The gold and resources free to spend, after what is promised | What they buy |
 
@@ -649,6 +650,14 @@ Revision log:
   through the gate to a pile behind it, and the game refused the walk 58 times. A replay
   of that seat's first 22 days (`runs/gate-s202-a`) has no walk stopped at the gate. The
   keymaster tent that opens a gate is still a place of no worth.
+- R53. Section 2, Outfit. Each morning a hero puts on the best pieces in its backpack, and a
+  hero that hands its troops over hands its best worn pieces too. A piece is worth its primary
+  skill points, attack and defence counted twice, before its price. The catapult and the
+  spellbook never move. `core/outfit` picks the pieces and `plugin/Outfit` reads the slots and
+  sends the swaps. The plugin also logs each hero's skills and pieces every morning and in
+  every battle. In `runs/outfit-full` pieces moved 23, 9 and 4 times a game, and all games were
+  lost. In `runs/wears2-s201` Nullkiller2's level-10 hero wore seven combat pieces and expert
+  offence and armorer, while Vanguard's best hero wore five pieces at level 7.
 
 Lookups resolved:
 

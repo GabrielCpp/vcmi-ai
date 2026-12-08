@@ -2,6 +2,7 @@
 #include "VanguardAI.h"
 
 #include "Mechanics.h"
+#include "Outfit.h"
 #include "Survey.h"
 #include "Troops.h"
 #include "VcmiGame.h"
@@ -12,6 +13,8 @@
 #include "lib/CSkillHandler.h"
 #include "lib/UnlockGuard.h"
 #include "lib/battle/BattleAction.h"
+#include "lib/entities/artifact/CArtifact.h"
+#include "lib/entities/artifact/CArtifactInstance.h"
 #include "lib/callback/CCallback.h"
 #include "lib/gameState/CGameState.h"
 #include "lib/mapObjects/CGDwelling.h"
@@ -258,6 +261,16 @@ void VanguardAI::takeTurn()
 	saveStart();
 	try
 	{
+		for(const CGHeroInstance * hero : cb->getHeroesInfo())
+		{
+			dress(*cb, *hero, nullptr);
+			int worn = 0;
+			for(const auto & slot : hero->artifactsWorn)
+				worn += slot.second.getArt() && !slot.second.locked ? 1 : 0;
+			logAi->info("Vanguard %s day %d: hero %d level %d attack %d defence %d power %d knowledge %d wears %d carries %d", playerID.toString(), day, hero->id.getNum(), static_cast<int>(hero->level),
+				hero->getPrimSkillLevel(PrimarySkill::ATTACK), hero->getPrimSkillLevel(PrimarySkill::DEFENSE), hero->getPrimSkillLevel(PrimarySkill::SPELL_POWER), hero->getPrimSkillLevel(PrimarySkill::KNOWLEDGE),
+				worn, static_cast<int>(hero->artifactsInBackpack.size()));
+		}
 		VcmiGame game(*cb, playerID, busy, foes, handover, seen());
 		const auto began = std::chrono::steady_clock::now();
 		const vanguard::TurnReport report = planner->takeTurn(game);
@@ -518,7 +531,10 @@ void VanguardAI::heroExchangeStarted(ObjectInstanceID hero1, ObjectInstanceID he
 				const CGHeroInstance * from = cb->getHero(transfer->from);
 				const CGHeroInstance * to = cb->getHero(transfer->to);
 				if(from && to)
+				{
 					regroup(*cb, *from, *to, transfer->keep, []() {});
+					dress(*cb, *to, from);
+				}
 			}
 		}
 		catch(const std::exception & e)
@@ -556,6 +572,19 @@ void VanguardAI::battleStart(const BattleID & battleID, const CCreatureSet * arm
 				hero->getPrimSkillLevel(PrimarySkill::SPELL_POWER), hero->getPrimSkillLevel(PrimarySkill::KNOWLEDGE),
 				hero->mana, hero->manaLimit(), hero->hasSpellbook() ? 1 : 0, static_cast<int>(hero->getSpellsInSpellbook().size()),
 				hero->getFightingStrength(), hero->getMagicStrength());
+	for(const CGHeroInstance * hero : {hero1, hero2})
+	{
+		if(!hero)
+			continue;
+		std::string worn;
+		for(const auto & slot : hero->artifactsWorn)
+			if(slot.second.getArt() && !slot.second.locked)
+				worn += " " + slot.second.getArt()->getType()->getJsonKey();
+		std::string skills;
+		for(const auto & skill : hero->secSkills)
+			skills += " " + skill.first.toSkill()->getJsonKey() + ":" + std::to_string(skill.second);
+		logAi->info("Vanguard %s battle hero %d wears%s; skills%s", playerID.toString(), hero->id.getNum(), worn, skills);
+	}
 	attack.reset();
 	fighting = side;
 	if(side == BattleSide::ATTACKER && hero1 && !hero2)
