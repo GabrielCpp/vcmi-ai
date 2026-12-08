@@ -57,6 +57,7 @@ struct PlaceSpec
 	int64_t guard = 0;
 	int64_t guardExperience = 0;
 	int reach = 0;
+	int age = 0;
 	Renewal renewal = Renewal::Never;
 	Gift gift;
 	bool spent = false;

@@ -405,6 +405,8 @@ void write(const Start & start, std::ostream & out)
 			<< " daily " << text(place.gift.daily);
 		if(place.reach > 0)
 			out << " reach " << place.reach;
+		if(place.age > 0)
+			out << " age " << place.age;
 		out << '\n';
 		for(const Units & units : place.gift.units)
 			out << "units " << place.id << ' ' << units.available << ' ' << units.growth << ' ' << units.unitStrength << ' ' << text(units.unitCost) << " kind " << units.kind << '\n';
@@ -607,6 +609,7 @@ Start read(std::istream & in)
 			line.expect("daily");
 			place.gift.daily = line.resources();
 			place.reach = line.after("reach", 0);
+			place.age = line.after("age", 0);
 			start.places.push_back(std::move(place));
 		}
 		else if(key == "units")

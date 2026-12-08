@@ -25,6 +25,7 @@
 #include "vanguard/foresight.h"
 #include "vanguard/kingdom.h"
 #include "vanguard/sim/campaigner.h"
+#include "vanguard/sim/sightings.h"
 #include "vanguard/sim/start.h"
 
 #include <chrono>
@@ -178,9 +179,10 @@ void VanguardAI::choosePlanner()
 	if(!drill.judged)
 		reckoning = std::make_shared<vanguard::sim::EveryEvening>();
 	auto bred = std::make_unique<vanguard::sim::Campaigner>(
-		[this, saved = 0]() mutable
+		[this, saved = 0, sightings = vanguard::sim::Sightings()]() mutable
 		{
 			vanguard::sim::Start start = survey(*cb, playerID, foes, false);
+			sightings.recall(start);
 			if(start.day != saved)
 				saveBelief(start, playerID);
 			saved = start.day;

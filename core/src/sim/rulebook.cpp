@@ -186,8 +186,9 @@ bool Rulebook::reaches(const Position & position, Node from, Node to, int budget
 
 int Rulebook::reachOf(const Position & position, Node rival) const
 {
-	const int64_t days = std::max(1, position.day - atlas_.start().day + 1);
-	return static_cast<int>(std::min<int64_t>(int64_t{atlas_.place(rival)->reach} * days, std::numeric_limits<int>::max() / 2));
+	const PlaceSpec & place = *atlas_.place(rival);
+	const int64_t days = std::max(1, position.day - atlas_.start().day + 1 + place.age);
+	return static_cast<int>(std::min<int64_t>(int64_t{place.reach} * days, std::numeric_limits<int>::max() / 2));
 }
 
 bool Rulebook::nears(const Position & position, Node rival, int captain) const
