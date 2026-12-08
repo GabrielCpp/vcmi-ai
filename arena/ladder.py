@@ -25,6 +25,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--cpu-shares", type=int, default=0, help="the docker CPU weight of each game")
     parser.add_argument("--starts", action="store_true", help="save each bred seat's mornings")
     parser.add_argument("--planner", choices=["bred", "nullkiller"], default="bred", help="the planner every Vanguard seat uses")
+    parser.add_argument("--profile", default=None, help="the Nullkiller2 settings profile a nullkiller seat plays with")
     parser.add_argument("--build", type=Path, default=None, help="the build folder that holds the client and the plugin")
     return parser.parse_args()
 
@@ -52,6 +53,8 @@ def play(args: argparse.Namespace, game: tuple[Path, list[str], str]) -> dict[st
         args.planner,
         *BRED,
     ]
+    if args.profile:
+        command += ["--profile", args.profile]
     if args.starts:
         command.append("--starts")
     if args.build:

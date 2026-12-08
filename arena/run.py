@@ -42,6 +42,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--debug", action="store_true", help="run under gdb and print the stack when the game crashes")
     parser.add_argument("--gdb", nargs="+", default=["run", "thread apply all bt 18"], help="the gdb commands a --debug run executes")
     parser.add_argument("--starts", action="store_true", help="make Vanguard write a full start file per seat to <run>/starts")
+    parser.add_argument("--profile", choices=["pawn", "knight", "rook", "queen", "king"], default=None, help="the Nullkiller2 settings profile a nullkiller seat plays with, in place of the game's difficulty")
     parser.add_argument("--planner", choices=["kingdom", "bred", "nullkiller"], default="kingdom", help="the planner every Vanguard seat uses, where nullkiller runs Nullkiller2's own code as the base")
     parser.add_argument("--months", type=int, default=0, help="the simulated months a bred turn may play, by default the plugin's own")
     parser.add_argument("--turn-ms", type=int, default=0, help="the milliseconds a bred turn may plan for, by default the plugin's own")
@@ -107,6 +108,8 @@ def command(args: argparse.Namespace, run: Path, map_name: str) -> list[str]:
     if args.starts:
         docker += ["-e", "VANGUARD_START_DIR=/arena/starts"]
     docker += ["-e", f"VANGUARD_PLANNER={args.planner}"]
+    if args.profile:
+        docker += ["-e", f"VANGUARD_PROFILE={args.profile}"]
     if args.months:
         docker += ["-e", f"VANGUARD_MONTHS={args.months}"]
     if args.turn_ms:

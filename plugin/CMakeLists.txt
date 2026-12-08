@@ -12,6 +12,7 @@ set(Vanguard_SRCS
 		VcmiGame.cpp
 		Mechanics.cpp
 		Outfit.cpp
+		Seasoned.cpp
 )
 
 set(Vanguard_HEADERS
@@ -21,6 +22,7 @@ set(Vanguard_HEADERS
 		Handover.h
 		Survey.h
 		Outfit.h
+		Seasoned.h
 		Troops.h
 		VanguardAI.h
 		VcmiGame.h
