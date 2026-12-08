@@ -27,6 +27,7 @@ COLUMNS = (
     ("NumWinBattlesNeutral", "guards beaten"),
     ("Status", "status"),
 )
+LOSER = "1"
 
 
 def parse_args() -> argparse.Namespace:
@@ -131,13 +132,37 @@ def command(args: argparse.Namespace, run: Path, map_name: str) -> list[str]:
     return docker + client
 
 
-def last_day(stats: Path) -> list[dict[str, str]]:
+def read_rows(stats: Path) -> list[dict[str, str]]:
     with stats.open(newline="") as handle:
-        rows = list(csv.DictReader(handle, delimiter=";"))
+        return list(csv.DictReader(handle, delimiter=";"))
+
+
+def last_day(rows: list[dict[str, str]]) -> list[dict[str, str]]:
     if not rows:
         return []
     final = max(int(row["Day"]) for row in rows)
-    return [row for row in rows if int(row["Day"]) == final]
+    latest: dict[str, dict[str, str]] = {}
+    for row in rows:
+        if int(row["Day"]) == final:
+            latest[row.get("Player", "")] = row
+    return list(latest.values())
+
+
+def fallen(rows: list[dict[str, str]]) -> dict[str, int]:
+    days: dict[str, int] = {}
+    for row in rows:
+        if row.get("Status") == LOSER:
+            player = row.get("Player", "")
+            days[player] = min(days.get(player, int(row["Day"])), int(row["Day"]))
+    return days
+
+
+def ending(output: Path) -> str:
+    text = output.read_text(errors="replace") if output.exists() else ""
+    for reason, label in (("Arena: a player won", "won"), ("Arena: day limit reached", "day limit")):
+        if reason in text:
+            return label
+    return "broken"
 
 
 def colour_rank(row: dict[str, str]) -> int:
@@ -188,8 +213,15 @@ def main() -> int:
     seconds = round(time.monotonic() - started)
 
     stats = run / "stats.csv"
-    rows = last_day(stats) if stats.exists() else []
+    every = read_rows(stats) if stats.exists() else []
+    rows = last_day(every)
     seats = report(args, rows)
+    out_on = fallen(every)
+    for seat in seats:
+        if seat["player"] in out_on:
+            seat["fell on day"] = str(out_on[seat["player"]])
+    ended = ending(run / "client.out") if code == 0 else "broken"
+    standing = [seat for seat in seats if seat.get("status") != LOSER]
     result = {
         "map": str(args.map),
         "ai": args.ai,
@@ -197,13 +229,18 @@ def main() -> int:
         "exit": code,
         "seconds": seconds,
         "lastDay": int(rows[0]["Day"]) if rows else 0,
+        "ended": ended,
+        "winner": standing[0]["player"] if ended == "won" and len(standing) == 1 else "",
+        "winnerAi": standing[0]["ai"] if ended == "won" and len(standing) == 1 else "",
         "seats": seats,
     }
     (run / "result.json").write_text(json.dumps(result, indent=2) + "\n")
 
-    print(f"exit {code} after {seconds} s, last day {result['lastDay']}, run folder {run}")
+    print(f"exit {code} after {seconds} s, last day {result['lastDay']}, {ended}, run folder {run}")
+    if result["winner"]:
+        print(f"winner {result['winner']} ({result['winnerAi']})")
     show(seats)
-    return 0 if rows and result["lastDay"] >= args.days else 1
+    return 0 if rows and (ended == "won" or result["lastDay"] >= args.days) else 1
 
 
 if __name__ == "__main__":
