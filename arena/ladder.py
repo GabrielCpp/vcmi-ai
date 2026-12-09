@@ -25,6 +25,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--cpu-shares", type=int, default=0, help="the docker CPU weight of each game")
     parser.add_argument("--starts", action="store_true", help="save each bred seat's mornings")
     parser.add_argument("--planner", choices=["bred", "nullkiller"], default="bred", help="the planner every Vanguard seat uses")
+    parser.add_argument("--tune", default=None, help="Nullkiller2 settings a nullkiller seat overrides, as key=value pairs split by commas")
     parser.add_argument("--profile", default=None, help="the Nullkiller2 settings profile a nullkiller seat plays with")
     parser.add_argument("--build", type=Path, default=None, help="the build folder that holds the client and the plugin")
     return parser.parse_args()
@@ -38,9 +39,16 @@ def games(args: argparse.Namespace) -> list[tuple[Path, list[str], str]]:
     return chosen
 
 
+def finished(folder: Path) -> bool:
+    result = folder / "result.json"
+    return result.exists() and json.loads(result.read_text()).get("ended", "broken") != "broken"
+
+
 def play(args: argparse.Namespace, game: tuple[Path, list[str], str]) -> dict[str, object]:
     game_map, seats, name = game
     folder = args.out / name
+    if finished(folder):
+        return score(folder, name, seats)
     command = [
         sys.executable, str(RUN),
         "--map", str(game_map),
@@ -55,12 +63,18 @@ def play(args: argparse.Namespace, game: tuple[Path, list[str], str]) -> dict[st
     ]
     if args.profile:
         command += ["--profile", args.profile]
+    if args.tune:
+        command += ["--tune", args.tune]
     if args.starts:
         command.append("--starts")
     if args.build:
         command += ["--build", str(args.build)]
     with (args.out / f"{name}.log").open("w") as log:
         subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, check=False)
+    return score(folder, name, seats)
+
+
+def score(folder: Path, name: str, seats: list[str]) -> dict[str, object]:
     result = folder / "result.json"
     if not result.exists():
         return {"game": name, "seats": seats, "ended": "broken", "winner": "", "day": 0, "minutes": 0.0}

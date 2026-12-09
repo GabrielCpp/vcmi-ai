@@ -42,6 +42,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--debug", action="store_true", help="run under gdb and print the stack when the game crashes")
     parser.add_argument("--gdb", nargs="+", default=["run", "thread apply all bt 18"], help="the gdb commands a --debug run executes")
     parser.add_argument("--starts", action="store_true", help="make Vanguard write a full start file per seat to <run>/starts")
+    parser.add_argument("--tune", default=None, help="Nullkiller2 settings a nullkiller seat overrides, as key=value pairs split by commas")
     parser.add_argument("--profile", choices=["pawn", "knight", "rook", "queen", "king"], default=None, help="the Nullkiller2 settings profile a nullkiller seat plays with, in place of the game's difficulty")
     parser.add_argument("--planner", choices=["kingdom", "bred", "nullkiller"], default="kingdom", help="the planner every Vanguard seat uses, where nullkiller runs Nullkiller2's own code as the base")
     parser.add_argument("--months", type=int, default=0, help="the simulated months a bred turn may play, by default the plugin's own")
@@ -89,10 +90,14 @@ def hide_window(path: Path) -> None:
     path.write_text(json.dumps(settings, indent=2) + "\n")
 
 
+def container_name(run: Path) -> str:
+    return f"vcmi-arena-{run.parent.name}-{run.name}"
+
+
 def command(args: argparse.Namespace, run: Path, map_name: str) -> list[str]:
     docker = [
         "docker", "run", "--rm",
-        "--name", f"vcmi-arena-{run.name}",
+        "--name", container_name(run),
         *(["--cpu-shares", str(args.cpu_shares)] if args.cpu_shares else []),
         "-u", f"{os.getuid()}:{os.getgid()}",
         "-e", "HOME=/tmp",
@@ -110,6 +115,8 @@ def command(args: argparse.Namespace, run: Path, map_name: str) -> list[str]:
     docker += ["-e", f"VANGUARD_PLANNER={args.planner}"]
     if args.profile:
         docker += ["-e", f"VANGUARD_PROFILE={args.profile}"]
+    if args.tune:
+        docker += ["-e", f"VANGUARD_TUNE={args.tune}"]
     if args.months:
         docker += ["-e", f"VANGUARD_MONTHS={args.months}"]
     if args.turn_ms:
@@ -198,7 +205,7 @@ def main() -> int:
     args = parse_args()
     run, map_name = prepare(args)
     started = time.monotonic()
-    container = f"vcmi-arena-{run.name}"
+    container = container_name(run)
     with (run / "client.out").open("w") as output:
         game = subprocess.Popen(command(args, run, map_name), stdout=output, stderr=subprocess.STDOUT)
         try:
