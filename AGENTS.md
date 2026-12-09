@@ -40,6 +40,7 @@ python3 arena/series.py --map <map.vmap> --ai Vanguard Nullkiller2 --out runs/<n
 
 `--planner bred` makes every Vanguard seat follow a bred month in place of the Kingdom.
 `--planner nullkiller` runs Nullkiller2's own adventure code in every Vanguard seat, as the base Vanguard improves on.
+With it, `--tune key=value,...` overrides Nullkiller2's settings, `--profile` picks another difficulty's settings, `--surrender <ratio>` lets a losing hero pay to keep its army, and `--battle-ai <name>` names the battle AI the seat fights with.
 `--months` caps the simulated months a bred turn plays. `--turn-ms` sets the time a bred
 turn may plan for, 6000 ms by default. `--cpu-shares` sets the docker CPU weight of the
 game, so a match can run beside other work without taking its cores.

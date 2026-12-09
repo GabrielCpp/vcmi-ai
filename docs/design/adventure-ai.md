@@ -666,6 +666,14 @@ Revision log:
   where a duel ladder shows its own part plays better. In `runs/mirror-nk2` Nullkiller2 against
   itself won the blue seat on s201 and the red seat on s203 both times, so a two-map ladder
   holds two outcomes. `runs/nkbase-smoke` shows the base playing 20 days as Vanguard.
+- R55. Section 2, the Nullkiller2 base's switches. The plugin compiles its own constructor for
+  Nullkiller2's Settings, which reads the game's profile and then the overrides in
+  `VANGUARD_TUNE`. The opponent's library keeps the stock constructor. `VANGUARD_PROFILE` picks
+  another profile, `VANGUARD_SURRENDER` lets a hero losing to a hero pay to keep its army, and
+  `VANGUARD_BATTLE_AI` names the battle AI the seat fights with. All are off by default. The
+  reason: copy games are decided by fights between heroes (the first won fight picks the winner
+  22 times in 31), so these switches reach engagement, retreat and the fight itself. No setting
+  or surrender arm read above one half (`runs/arm-loss`, `runs/arm-keep`, `runs/arm-surrender`).
 
 Lookups resolved:
 
