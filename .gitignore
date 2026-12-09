@@ -11,3 +11,4 @@ build-battle*/
 .agents/runs/
 .agents/worktrees/
 .agents/operator/
+deps/

@@ -25,6 +25,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--cpu-shares", type=int, default=0, help="the docker CPU weight of each game")
     parser.add_argument("--starts", action="store_true", help="save each bred seat's mornings")
     parser.add_argument("--planner", choices=["bred", "nullkiller"], default="bred", help="the planner every Vanguard seat uses")
+    parser.add_argument("--mod", type=Path, action="append", default=[], help="a mod folder every game loads and enables beside the installed mods")
     parser.add_argument("--battle-ai", default=None, help="the battle AI a nullkiller seat fights with, such as BattleAI, StupidAI or MMAI")
     parser.add_argument("--surrender", type=float, default=None, help="the strength ratio below which a nullkiller seat's hero surrenders to an enemy hero")
     parser.add_argument("--tune", default=None, help="Nullkiller2 settings a nullkiller seat overrides, as key=value pairs split by commas")
@@ -71,6 +72,8 @@ def play(args: argparse.Namespace, game: tuple[Path, list[str], str]) -> dict[st
         command += ["--surrender", str(args.surrender)]
     if args.battle_ai:
         command += ["--battle-ai", args.battle_ai]
+    for mod in args.mod:
+        command += ["--mod", str(mod)]
     if args.starts:
         command.append("--starts")
     if args.build:

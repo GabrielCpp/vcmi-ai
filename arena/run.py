@@ -28,6 +28,7 @@ COLUMNS = (
     ("Status", "status"),
 )
 LOSER = "1"
+DEPS = REPO / "deps"
 
 
 def parse_args() -> argparse.Namespace:
@@ -42,6 +43,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--debug", action="store_true", help="run under gdb and print the stack when the game crashes")
     parser.add_argument("--gdb", nargs="+", default=["run", "thread apply all bt 18"], help="the gdb commands a --debug run executes")
     parser.add_argument("--starts", action="store_true", help="make Vanguard write a full start file per seat to <run>/starts")
+    parser.add_argument("--mod", type=Path, action="append", default=[], help="a mod folder the game loads and enables beside the installed mods, such as deps/mods/mmai")
     parser.add_argument("--battle-ai", default=None, help="the battle AI a nullkiller seat fights with, such as BattleAI, StupidAI or MMAI")
     parser.add_argument("--surrender", type=float, default=None, help="the strength ratio below which a nullkiller seat's hero surrenders to an enemy hero")
     parser.add_argument("--tune", default=None, help="Nullkiller2 settings a nullkiller seat overrides, as key=value pairs split by commas")
@@ -76,8 +78,18 @@ def prepare(args: argparse.Namespace) -> tuple[Path, str]:
         if source.exists():
             shutil.copy(source, config / name)
     hide_window(config / "settings.json")
+    enable_mods(config / "modSettings.json", [mod.name for mod in args.mod])
     shutil.copy(args.map, data / "Maps/arena" / args.map.name)
     return run, f"Maps/arena/{args.map.stem}"
+
+
+def enable_mods(path: Path, names: list[str]) -> None:
+    if not names:
+        return
+    settings = json.loads(path.read_text())
+    preset = settings["presets"][settings["activePreset"]]
+    preset["mods"] = [*preset["mods"], *(name for name in names if name not in preset["mods"])]
+    path.write_text(json.dumps(settings, indent=2) + "\n")
 
 
 def hide_window(path: Path) -> None:
@@ -135,7 +147,15 @@ def command(args: argparse.Namespace, run: Path, map_name: str) -> list[str]:
         if not args.rolling:
             docker += ["-e", f"VANGUARD_JUDGED_DAY={args.days}"]
     for folder in GAME_FOLDERS:
+        if folder == "Mods" and args.mod:
+            continue
         docker += ["-v", f"{args.game_data / folder}:/arena/data/vcmi/{folder}:ro"]
+    if args.mod:
+        installed = sorted(path for path in (args.game_data / "Mods").iterdir() if path.is_dir())
+        for mod in [*installed, *(path.resolve() for path in args.mod)]:
+            docker += ["-v", f"{mod}:/arena/data/vcmi/Mods/{mod.name}:ro"]
+    if DEPS.exists():
+        docker += ["-v", f"{DEPS}:/work/deps:ro"]
     docker += ["-w", "/work/build/bin", IMAGE]
 
     client = ["./vcmiclient", "--headless", "--nointro", "--testmap", map_name]
