@@ -6,6 +6,7 @@ build-core/
 build-core-release/
 build-trial*/
 build-surrender/
+build-battle/
 
 .agents/runs/
 .agents/worktrees/

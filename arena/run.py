@@ -42,6 +42,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--debug", action="store_true", help="run under gdb and print the stack when the game crashes")
     parser.add_argument("--gdb", nargs="+", default=["run", "thread apply all bt 18"], help="the gdb commands a --debug run executes")
     parser.add_argument("--starts", action="store_true", help="make Vanguard write a full start file per seat to <run>/starts")
+    parser.add_argument("--battle-ai", default=None, help="the battle AI a nullkiller seat fights with, such as BattleAI, StupidAI or MMAI")
     parser.add_argument("--surrender", type=float, default=None, help="the strength ratio below which a nullkiller seat's hero surrenders to an enemy hero")
     parser.add_argument("--tune", default=None, help="Nullkiller2 settings a nullkiller seat overrides, as key=value pairs split by commas")
     parser.add_argument("--profile", choices=["pawn", "knight", "rook", "queen", "king"], default=None, help="the Nullkiller2 settings profile a nullkiller seat plays with, in place of the game's difficulty")
@@ -120,6 +121,8 @@ def command(args: argparse.Namespace, run: Path, map_name: str) -> list[str]:
         docker += ["-e", f"VANGUARD_TUNE={args.tune}"]
     if args.surrender:
         docker += ["-e", f"VANGUARD_SURRENDER={args.surrender}"]
+    if args.battle_ai:
+        docker += ["-e", f"VANGUARD_BATTLE_AI={args.battle_ai}"]
     if args.months:
         docker += ["-e", f"VANGUARD_MONTHS={args.months}"]
     if args.turn_ms:

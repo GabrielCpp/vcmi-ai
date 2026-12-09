@@ -10,10 +10,16 @@
 #include <lib/constants/StringConstants.h>
 #include <lib/mapObjects/CGHeroInstance.h>
 
-Seasoned::Seasoned(int profile, double surrenderBelow)
+Seasoned::Seasoned(int profile, double surrenderBelow, std::string battleAi)
 	: profile(profile)
 	, surrenderBelow(surrenderBelow)
+	, battleAi(std::move(battleAi))
 {
+}
+
+std::string Seasoned::getBattleAIName() const
+{
+	return battleAi.empty() ? NK2AI::AIGateway::getBattleAIName() : battleAi;
 }
 
 void Seasoned::initGameInterface(std::shared_ptr<Environment> env, std::shared_ptr<CCallback> callback)
@@ -21,7 +27,7 @@ void Seasoned::initGameInterface(std::shared_ptr<Environment> env, std::shared_p
 	NK2AI::AIGateway::initGameInterface(env, callback);
 	if(profile >= 0)
 		nullkiller->settings = std::make_unique<NK2AI::Settings>(profile);
-	logAi->info("Vanguard %s: Nullkiller2 base with the %s profile", playerID.toString(), profile >= 0 ? GameConstants::DIFFICULTY_NAMES[profile] : "game's");
+	logAi->info("Vanguard %s: Nullkiller2 base with the %s profile, fighting with %s", playerID.toString(), profile >= 0 ? GameConstants::DIFFICULTY_NAMES[profile] : "game's", getBattleAIName());
 }
 
 std::optional<BattleAction> Seasoned::makeSurrenderRetreatDecision(const BattleID & battleID, const BattleStateInfoForRetreat & battleState)
