@@ -4,10 +4,15 @@
 
 #include <Engine/Nullkiller.h>
 #include <Engine/Settings.h>
+#include <lib/battle/BattleAction.h>
+#include <lib/battle/BattleStateInfoForRetreat.h>
+#include <lib/battle/CPlayerBattleCallback.h>
 #include <lib/constants/StringConstants.h>
+#include <lib/mapObjects/CGHeroInstance.h>
 
-Seasoned::Seasoned(int profile)
+Seasoned::Seasoned(int profile, double surrenderBelow)
 	: profile(profile)
+	, surrenderBelow(surrenderBelow)
 {
 }
 
@@ -17,4 +22,19 @@ void Seasoned::initGameInterface(std::shared_ptr<Environment> env, std::shared_p
 	if(profile >= 0)
 		nullkiller->settings = std::make_unique<NK2AI::Settings>(profile);
 	logAi->info("Vanguard %s: Nullkiller2 base with the %s profile", playerID.toString(), profile >= 0 ? GameConstants::DIFFICULTY_NAMES[profile] : "game's");
+}
+
+std::optional<BattleAction> Seasoned::makeSurrenderRetreatDecision(const BattleID & battleID, const BattleStateInfoForRetreat & battleState)
+{
+	if(surrenderBelow > 0 && battleState.canSurrender && battleState.ourHero && battleState.enemyHero && !battleState.ourHero->patrol.patrolling)
+	{
+		const double ratio = static_cast<double>(battleState.getOurStrength()) / std::max<double>(1.0, static_cast<double>(battleState.getEnemyStrength()));
+		const int cost = cc->getBattle(battleID)->battleGetSurrenderCost();
+		if(ratio < surrenderBelow && cost >= 0 && cc->getResourceAmount(EGameResID::GOLD) >= cost)
+		{
+			logAi->info("Vanguard %s surrenders %s for %d gold at strength ratio %.2f", playerID.toString(), battleState.ourHero->getNameTranslated(), cost, ratio);
+			return BattleAction::makeSurrender(battleState.ourSide);
+		}
+	}
+	return NK2AI::AIGateway::makeSurrenderRetreatDecision(battleID, battleState);
 }
