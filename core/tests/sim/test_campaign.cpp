@@ -667,6 +667,93 @@ TEST(Play, ACaptainWithNothingToGiveFetchesTheGarrisonForTheGeneral)
 	EXPECT_NE(std::find(orders.begin(), orders.end(), Order{(Carry{0})}), orders.end());
 }
 
+namespace
+{
+
+Start courierStart(std::vector<int> & prizes, std::vector<int> & chiefs)
+{
+	Start start = townStart();
+	start.heroes[0].tile = {5, 6, 0};
+	start.heroes[0].army = Army(40);
+	addHero(start, 11, 6);
+	for(const Tile corner : {Tile{0, 0, 0}, Tile{0, 11, 0}, Tile{0, 5, 0}, Tile{0, 7, 0}})
+	{
+		const int prize = addPlace(start, corner.x, corner.y);
+		start.places[prize].gift.once[Res::Gold] = 100;
+		prizes.push_back(prize);
+	}
+	const int far = addPlace(start, 11, 0);
+	start.places[far].gift.once[Res::Gold] = 100;
+	chiefs.push_back(far);
+	start.heroes[1].points = 300;
+	start.heroes[1].daily = 300;
+	start.purse[Res::Gold] = 0;
+	start.rules.hireToken = 40;
+	std::fill(start.ground.step.begin(), start.ground.step.end(), 400);
+	return start;
+}
+
+}
+
+TEST(Play, ACaptainWithItsOwnTargetsStillCarriesABigGarrisonToTheGeneral)
+{
+	std::vector<int> prizes;
+	std::vector<int> chiefs;
+	World world(courierStart(prizes, chiefs));
+	world.position.seats[0].garrison = Army(500);
+	world.position.captains[1].army = Army(1000);
+	Plan plan;
+	plan.lead = 1;
+	plan.targets = {{}, {}};
+	for(const int prize : prizes)
+		plan.targets[0].push_back(Target{world.place(prize), false});
+	for(const int prize : chiefs)
+		plan.targets[1].push_back(Target{world.place(prize), false});
+	std::vector<Order> orders = today(world.rules, world.position, plan, 3);
+	const bool legged = std::find(orders.begin(), orders.end(), Order{(Leg{0, world.atlas.seatNode(0), false})}) != orders.end();
+	const bool carried = std::find(orders.begin(), orders.end(), Order{(Carry{0})}) != orders.end();
+	EXPECT_TRUE(legged || carried);
+}
+
+TEST(Play, ASmallGarrisonLeavesTheCaptainOnItsTargets)
+{
+	std::vector<int> prizes;
+	std::vector<int> chiefs;
+	World world(courierStart(prizes, chiefs));
+	world.position.seats[0].garrison = Army(100);
+	world.position.captains[1].army = Army(1000);
+	Plan plan;
+	plan.lead = 1;
+	plan.targets = {{}, {}};
+	for(const int prize : prizes)
+		plan.targets[0].push_back(Target{world.place(prize), false});
+	for(const int prize : chiefs)
+		plan.targets[1].push_back(Target{world.place(prize), false});
+	std::vector<Order> orders = today(world.rules, world.position, plan, 3);
+	EXPECT_EQ(std::find(orders.begin(), orders.end(), Order{(Leg{0, world.atlas.seatNode(0), false})}), orders.end());
+	EXPECT_EQ(std::find(orders.begin(), orders.end(), Order{(Carry{0})}), orders.end());
+}
+
+TEST(Play, ABigGarrisonReachesTheGeneralWithinDays)
+{
+	std::vector<int> prizes;
+	std::vector<int> chiefs;
+	World world(courierStart(prizes, chiefs));
+	world.position.seats[0].garrison = Army(500);
+	world.position.captains[1].army = Army(1000);
+	Plan plan;
+	plan.lead = 1;
+	plan.targets = {{}, {}};
+	for(const int prize : prizes)
+		plan.targets[0].push_back(Target{world.place(prize), false});
+	for(const int prize : chiefs)
+		plan.targets[1].push_back(Target{world.place(prize), false});
+	world.position.lead = plan.lead;
+	const int64_t moved = world.rules.delivery(world.position, 0, 0).moved;
+	Position end = play(world.rules, world.position, plan, 6);
+	EXPECT_GE(end.captains[1].army.total(), 1000 + moved);
+}
+
 TEST(Play, TheGeneralItselfCarriesNothing)
 {
 	Start start = grass(12, 12);
@@ -847,7 +934,7 @@ TEST(Campaign, ACaptainStrongerThanTheRivalWalksOn)
 TEST(Campaign, ACaptainInReachFleesToAHeldSeat)
 {
 	Start start = townStart();
-	start.heroes[0].tile = {4, 6, 0};
+	start.heroes[0].tile = {5, 6, 0};
 	int near = addPlace(start, 2, 8);
 	start.places[near].gift.once[Res::Gold] = 100;
 	int rival = addPlace(start, 1, 6);

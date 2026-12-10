@@ -921,7 +921,7 @@ void orders(const Rulebook & rules, const Season & season, const Plan & plan, bo
 		for(const Order & order : given)
 			if(const Refit * refit = std::get_if<Refit>(&order); refit && refit->seat == static_cast<int>(seat))
 				std::printf(" %d", refit->kind);
-		std::printf(" | gold %lld to %lld\n", static_cast<long long>(position.purse[Res::Gold]), static_cast<long long>(evening.purse[Res::Gold]));
+		std::printf(" | gold %lld to %lld | garrison %lld to %lld\n", static_cast<long long>(position.purse[Res::Gold]), static_cast<long long>(evening.purse[Res::Gold]), static_cast<long long>(position.seats[seat].garrison.total()), static_cast<long long>(evening.seats[seat].garrison.total()));
 	}
 	aheadLine("", rules, position, plan, season.lastDay, trace);
 	if(season.lands.empty())

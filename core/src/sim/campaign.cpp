@@ -14,6 +14,7 @@ namespace
 
 constexpr int OrdersPerDay = 16;
 constexpr double BoughtShare = 0.5;
+constexpr double CourierShare = 0.25;
 
 struct Reading
 {
@@ -286,6 +287,7 @@ struct Errand
 {
 	Node via = NoNode;
 	double score = 0.0;
+	int from = -1;
 };
 
 Errand errand(const Context & context, const Position & position, int captain)
@@ -318,7 +320,7 @@ Errand errand(const Context & context, const Position & position, int captain)
 		const double gain = static_cast<double>(rulebook.delivery(position, captain, from).moved) * context.plan.habits.armyGold;
 		const double score = gain / (std::max(1.0, static_cast<double>(walk)) / std::max(1, hero.daily));
 		if(score > best.score)
-			best = Errand{home, score};
+			best = Errand{home, score, from};
 	}
 	return best;
 }
@@ -342,6 +344,23 @@ Errand fetch(const Context & context, const Position & position, int captain)
 			best = Errand{home, score};
 	}
 	return best;
+}
+
+bool courier(const Context & context, Position & position, int captain)
+{
+	const int lead = general(position);
+	if(lead < 0 || captain == lead)
+		return false;
+	const Errand best = errand(context, position, captain);
+	if(best.score <= 0.0 || best.from < 0)
+		return false;
+	if(static_cast<double>(position.seats[best.from].garrison.total()) < CourierShare * static_cast<double>(position.captains[lead].army.total()))
+		return false;
+	if(best.via == NoNode)
+		return carried(context, position, captain);
+	if(context.rulebook.go(position, captain, best.via, context.plan.habits.learn) && !dares(context, position, captain))
+		halt(position.captains[captain]);
+	return false;
 }
 
 bool orderFromDefault(const Context & context, Position & position, int captain)
@@ -705,7 +724,7 @@ void act(const Context & context, Position & position)
 					continue;
 				}
 				++orders[i];
-				if(!orderFromPlan(context, position, i) && orderFromDefault(context, position, i))
+				if(courier(context, position, i) || (hero.to == NoNode && !orderFromPlan(context, position, i) && orderFromDefault(context, position, i)))
 				{
 					moved = true;
 					continue;
@@ -747,6 +766,7 @@ void act(const Context & context, Position & position)
 				context.orders->push_back(Carry{i});
 			else if(context.orders && hero.gone == 0)
 				route(context, position, i);
+			const bool carrying = hero.carries;
 			if(!context.rulebook.march(position, i))
 			{
 				if(hero.to == NoNode)
@@ -756,6 +776,8 @@ void act(const Context & context, Position & position)
 				continue;
 			}
 			moved = true;
+			if(carrying && hero.to == NoNode && hero.alive)
+				carried(context, position, i);
 			if(const int seat = context.rulebook.seatUnder(position, i); seat >= 0)
 				refit(context, position, seat, kept(context, seat));
 		}
