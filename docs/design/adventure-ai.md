@@ -692,6 +692,11 @@ Revision log:
   reason: a town stood idle for three days with 3.5k to 4.9k gold on a building that lacked two
   wood (simulator r55), and the market sells wood for gold. A goal that lacks a resource nobody
   earns or sells passes to the next goal (r55).
+- R59. Section 2, Threat, and slice S6. The bred planner keeps every hero out of a stronger seen
+  enemy's next-day reach outside a town. The rule lives in the month simulator (simulator r57), so
+  the forecast and the day's orders agree. A hero stops short, or walks to a held town or to the
+  nearest spot the enemy cannot reach. Left for S6: a rival that strikes more than once a night,
+  joining the general as an answer, and a town's wall.
 
 Lookups resolved:
 
