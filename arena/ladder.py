@@ -10,6 +10,8 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from reading import header, line, read_arm
+
 RUN = Path(__file__).resolve().parent / "run.py"
 BRED = ["--rolling", "--beyond", "likeness"]
 
@@ -45,15 +47,18 @@ def games(args: argparse.Namespace) -> list[tuple[Path, list[str], str]]:
     return chosen
 
 
-def finished(folder: Path) -> bool:
+def finished(folder: Path, days: int) -> bool:
     result = folder / "result.json"
-    return result.exists() and json.loads(result.read_text()).get("ended", "broken") != "broken"
+    if not result.exists():
+        return False
+    record = json.loads(result.read_text())
+    return record.get("ended", "broken") != "broken" and record.get("days") == days
 
 
 def play(args: argparse.Namespace, game: tuple[Path, list[str], str]) -> dict[str, object]:
     game_map, seats, name = game
     folder = args.out / name
-    if finished(folder):
+    if finished(folder, args.days):
         return score(folder, name, seats)
     command = [
         sys.executable, str(RUN),
@@ -95,14 +100,17 @@ def play(args: argparse.Namespace, game: tuple[Path, list[str], str]) -> dict[st
 def score(folder: Path, name: str, seats: list[str]) -> dict[str, object]:
     result = folder / "result.json"
     if not result.exists():
-        return {"game": name, "seats": seats, "ended": "broken", "winner": "", "day": 0, "minutes": 0.0}
+        return {"game": name, "seats": seats, "ended": "broken", "winner": "", "day": 0, "minutes": 0.0, "capped": False}
     record = json.loads(result.read_text())
+    ended = record.get("ended", "broken")
+    last = record.get("lastDay", 0)
     return {
         "game": name,
         "seats": seats,
-        "ended": record.get("ended", "broken"),
+        "ended": ended,
         "winner": record.get("winnerAi", ""),
-        "day": record.get("lastDay", 0),
+        "day": last,
+        "capped": ended == "day limit" and last >= record.get("days", 0),
         "minutes": record.get("seconds", 0) / 60,
     }
 
@@ -118,23 +126,28 @@ def main() -> int:
 
     with (args.out / "ladder.csv").open("w", newline="") as handle:
         writer = csv.writer(handle)
-        writer.writerow(["game", "red", "blue", "ended", "winner", "day", "minutes"])
+        writer.writerow(["game", "red", "blue", "ended", "winner", "day", "minutes", "capped"])
         for game in played:
             seats = game["seats"]
-            writer.writerow([game["game"], seats[0], seats[1], game["ended"], game["winner"], game["day"], f"{game['minutes']:.1f}"])
+            writer.writerow([game["game"], seats[0], seats[1], game["ended"], game["winner"], game["day"], f"{game['minutes']:.1f}", 1 if game["capped"] else 0])
             print(f"{game['game']}: {' vs '.join(seats)} {game['ended']} {game['winner']} day {game['day']} in {game['minutes']:.0f} min")
 
     decided = [game for game in played if game["ended"] == "won"]
     wins = sum(1 for game in decided if game["winner"] == scored)
-    unfinished = len(played) - len(decided)
-    print(f"{scored} won {wins} of {len(played)} games against {args.ai[1]}, {unfinished} without a winner")
+    capped = sum(1 for game in played if game["capped"])
+    broken = sum(1 for game in played if game["ended"] == "broken")
+    losses = len(decided) - wins
+    print(f"{scored} won {wins}, lost {losses}, capped {capped} at day {args.days}, broken {broken} of {len(played)}")
     if decided:
         days = [int(game["day"]) for game in decided]
         print(f"a decided game lasts {statistics.median(days):.0f} days at the median, from {min(days)} to {max(days)}")
     minutes = [float(game["minutes"]) for game in played if game["ended"] != "broken"]
     if minutes:
         print(f"a game takes {statistics.median(minutes):.0f} minutes at the median, {sum(minutes):.0f} in all")
-    return 0 if unfinished == 0 else 1
+    if args.days <= 60:
+        print(header())
+        print(line(read_arm(args.out, args.days, scored)))
+    return 0 if broken == 0 else 1
 
 
 if __name__ == "__main__":

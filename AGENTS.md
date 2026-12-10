@@ -38,6 +38,9 @@ python3 arena/run.py --map <map.vmap> --ai Vanguard Nullkiller2 --out runs/<name
 python3 arena/series.py --map <map.vmap> --ai Vanguard Nullkiller2 --out runs/<name>
 ```
 
+`ladder.py --days 28` stops every game on day 28, and the ladder counts it as capped, not as a loss.
+`arena/reading.py <arms...>` prints each arm's day-28 medians: army share, towns, hero fights won and lost, and deaths as defender.
+
 `--planner bred` makes every Vanguard seat follow a bred month in place of the Kingdom.
 `--planner nullkiller` runs Nullkiller2's own adventure code in every Vanguard seat, as the base Vanguard improves on.
 With it, `--tune key=value,...` overrides Nullkiller2's settings, `--profile` picks another difficulty's settings, `--surrender <ratio>` lets a losing hero pay to keep its army, and `--battle-ai <name>` names the battle AI the seat fights with.
