@@ -738,6 +738,13 @@ Revision log:
   - Mapping. `VanguardAI::choosePlanner` (`plugin/VanguardAI.cpp`), `worthNamed` and `aheadLine` (`core/tools/vanguard_sim.cpp`).
   - Checked on saved mornings. In `runs/t1-starts-s210` (days 3 to 21, `--worth tail --rolling --reckon every`) the kept plan takes the neutral town on 0 of 9 mornings with 14 days alone, 6 of 9 with 28 and 9 of 9 with 42. The town enters the start on day 13. In the 21 starts of `ppmap_s203_72` and the 28 of `runs/p1-starts` no neutral town is in the start.
   - Built. The core runs 498 tests, one new: `Capture.ALongerAloneSpanPaysForATakenTown`. At 14 days alone the plan that takes the town scores 370 below staying home. At 42 days it scores 330 above.
+- r55. Section 2, Works. A goal in the plan's build list whose next step lacks a resource the seat earns none of is skipped for the day, and the Works tries the next goal and then the default building.
+  - Who feels it. A player who faces Vanguard sees its town build nothing and buy nothing for three days with 3.5k to 4.9k gold in the purse.
+  - The cause. In `runs/t2-fog-s206/starts/belief-0-6.txt` to `-8` the list starts with City Hall (12). Its prerequisites need 5 wood, the town holds 3 and no building earns wood. `works` returned at the first unbuilt goal, and `toil` kept its missing gold back from the troops.
+  - The rule. A step whose cost exceeds the purse in a resource other than gold, with no income of that resource, passes to the next goal. A goal short of gold, or of a resource the seat earns, still waits (A26).
+  - Mapping. `stranded` and `works` (`core/src/sim/campaign.cpp`).
+  - Checked on saved mornings. With `--worth tail --rolling --reckon every` the town of days 6, 7 and 8 held 3525, 4875 and 3725 gold in the morning. The evening held 4050, 4875 and 3525 before the change, with no raise on any of the three days, and 1025, 2375 and 3250 after it, with a raise on each.
+  - Built. The core runs 500 tests, two new: `Works.AGoalShortOfAResourceNobodyEarnsGivesWayToTheNextGoal`, red before the change, and `Works.AGoalShortOfAnEarnedResourceStillWaits`.
 
 **Lookups resolved.**
 

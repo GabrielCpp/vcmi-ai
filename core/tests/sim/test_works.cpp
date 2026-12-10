@@ -68,3 +68,32 @@ TEST(Works, AGoalOfThePlanRaisesADwellingWhateverTheHabit)
 	plan.builds = {{Lair}};
 	EXPECT_TRUE(raises(world, plan, Lair));
 }
+
+TEST(Works, AGoalShortOfAResourceNobodyEarnsGivesWayToTheNextGoal)
+{
+	Start start = hamlet(true);
+	start.towns[0].buildings[Hall].built = false;
+	start.towns[0].buildings[Hall].cost[Res::Wood] = 5;
+	start.purse[Res::Wood] = 3;
+	World world(start);
+	Plan plan;
+	plan.builds = {{Hall, Lair}};
+	EXPECT_FALSE(raises(world, plan, Hall));
+	EXPECT_TRUE(raises(world, plan, Lair));
+}
+
+TEST(Works, AGoalShortOfAnEarnedResourceStillWaits)
+{
+	Start start = hamlet(true);
+	start.towns[0].buildings[Hall].built = false;
+	start.towns[0].buildings[Hall].cost[Res::Wood] = 5;
+	start.purse[Res::Wood] = 3;
+	BuildingSpec sawmill = building(3, 0);
+	sawmill.daily[Res::Wood] = 1;
+	sawmill.built = true;
+	start.towns[0].buildings.push_back(sawmill);
+	World world(start);
+	Plan plan;
+	plan.builds = {{Hall, Lair}};
+	EXPECT_FALSE(raises(world, plan, Lair));
+}

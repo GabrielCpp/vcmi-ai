@@ -497,6 +497,14 @@ int64_t awaited(const Position & position, const Resources & cost)
 	return std::max<int64_t>(0, cost[Res::Gold] - position.income[Res::Gold] * days);
 }
 
+bool stranded(const Position & position, const Resources & cost)
+{
+	for(int i = 0; i < ResCount; ++i)
+		if(i != static_cast<int>(Res::Gold) && cost.amount[i] > position.purse.amount[i] && position.income.amount[i] <= 0)
+			return true;
+	return false;
+}
+
 int64_t works(const Context & context, Position & position, int seat)
 {
 	const TownSpec & town = context.atlas.start().towns[seat];
@@ -508,7 +516,7 @@ int64_t works(const Context & context, Position & position, int seat)
 			if(context.rulebook.heldElsewhere(position, seat, goal))
 				continue;
 			int index = stepToward(context, position, seat, goal);
-			if(index < 0)
+			if(index < 0 || stranded(position, town.buildings[index].cost))
 				continue;
 			if(raise(context, position, seat, index))
 				return 0;
