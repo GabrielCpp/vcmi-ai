@@ -779,3 +779,118 @@ TEST(Play, HiresNoMoreThanTheHabitAllows)
 	EXPECT_GE(position.lost, 3);
 	EXPECT_LE(hired, plan.habits.heroes + 4);
 }
+
+namespace
+{
+
+struct Ambush
+{
+	Start start = grass(12, 12);
+	int far = 0;
+	int rival = 0;
+
+	explicit Ambush(int64_t army = 1000, int reach = 300)
+	{
+		addHero(start, 0, 0);
+		start.heroes[0].army = Army(army);
+		start.heroes[0].points = 600;
+		start.heroes[0].daily = 600;
+		far = addPlace(start, 11, 0);
+		start.places[far].gift.once[Res::Gold] = 100;
+		rival = addPlace(start, 6, 3);
+		start.places[rival].kind = "rival";
+		start.places[rival].owner = Owner::Other;
+		start.places[rival].guard = 5000;
+		start.places[rival].reach = reach;
+	}
+};
+
+bool gives(const std::vector<Order> & orders, int captain)
+{
+	for(const Order & order : orders)
+	{
+		if(const Leg * leg = std::get_if<Leg>(&order); leg && leg->captain == captain)
+			return true;
+		if(const Venture * venture = std::get_if<Venture>(&order); venture && venture->captain == captain)
+			return true;
+	}
+	return false;
+}
+
+}
+
+TEST(Campaign, ACaptainStopsShortOfAStrongerRivalsReach)
+{
+	Ambush ambush;
+	World world(ambush.start);
+	Plan plan;
+	plan.targets = {{{world.place(ambush.far), false}}};
+	const Node camp = world.position.captains[0].at;
+	ASSERT_FALSE(world.rules.exposed(world.position, world.position.captains[0]));
+	EXPECT_FALSE(gives(today(world.rules, world.position, plan, 28), 0));
+	const Position evening = oneDay(world.rules, world.position, plan, 28);
+	EXPECT_EQ(evening.captains[0].at, camp);
+	EXPECT_EQ(evening.captains[0].gone, 0);
+	EXPECT_TRUE(evening.captains[0].alive);
+}
+
+TEST(Campaign, ACaptainStrongerThanTheRivalWalksOn)
+{
+	Ambush ambush(10000);
+	World world(ambush.start);
+	Plan plan;
+	plan.targets = {{{world.place(ambush.far), false}}};
+	EXPECT_TRUE(gives(today(world.rules, world.position, plan, 28), 0));
+	EXPECT_EQ(oneDay(world.rules, world.position, plan, 28).captains[0].gone, 600);
+}
+
+TEST(Campaign, ACaptainInReachFleesToAHeldSeat)
+{
+	Start start = townStart();
+	start.heroes[0].tile = {4, 6, 0};
+	int near = addPlace(start, 2, 8);
+	start.places[near].gift.once[Res::Gold] = 100;
+	int rival = addPlace(start, 1, 6);
+	start.places[rival].kind = "rival";
+	start.places[rival].owner = Owner::Other;
+	start.places[rival].guard = 5000;
+	start.places[rival].reach = 400;
+	World world(start);
+	Plan plan;
+	plan.targets = {{{world.place(near), false}}};
+	ASSERT_TRUE(world.rules.exposed(world.position, world.position.captains[0]));
+	const Position evening = oneDay(world.rules, world.position, plan, 28);
+	EXPECT_EQ(evening.captains[0].at, world.atlas.seatNode(0));
+	EXPECT_FALSE(world.rules.exposed(evening, evening.captains[0]));
+}
+
+TEST(Campaign, ACaptainWithNoRefugeStaysPut)
+{
+	Start start = grass(12, 12);
+	addHero(start, 0, 0);
+	int far = addPlace(start, 11, 0);
+	start.places[far].gift.once[Res::Gold] = 100;
+	int rival = addPlace(start, 6, 3);
+	start.places[rival].kind = "rival";
+	start.places[rival].owner = Owner::Other;
+	start.places[rival].guard = 5000;
+	start.places[rival].reach = 100000;
+	World world(start);
+	Plan plan;
+	plan.targets = {{{world.place(far), false}}};
+	const Node camp = world.position.captains[0].at;
+	const Position evening = oneDay(world.rules, world.position, plan, 28);
+	EXPECT_EQ(evening.captains[0].at, camp);
+	EXPECT_EQ(evening.captains[0].gone, 0);
+}
+
+TEST(Campaign, AMonthWithAShelteredCaptainKeepsIt)
+{
+	Ambush ambush;
+	World world(ambush.start);
+	Plan plan;
+	plan.targets = {{{world.place(ambush.far), false}}};
+	const Position month = play(world.rules, world.position, plan, 3);
+	EXPECT_EQ(month.lost, 0);
+	EXPECT_TRUE(month.captains[0].alive);
+}

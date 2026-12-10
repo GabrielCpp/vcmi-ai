@@ -620,11 +620,53 @@ void refit(const Context & context, Position & position, int seat, int64_t keep)
 			context.orders->push_back(Refit{seat, kind});
 }
 
+Captain evening(const Context & context, const Captain & hero)
+{
+	Captain end = hero;
+	const Way * way = context.atlas.way(hero.at, hero.to);
+	if(!way)
+		return end;
+	if(hero.points >= way->cost - hero.gone)
+	{
+		end.at = hero.to;
+		end.to = NoNode;
+		end.gone = 0;
+	}
+	else
+		end.gone += hero.points;
+	return end;
+}
+
+bool flee(const Context & context, Position & position, int captain)
+{
+	const Captain & hero = position.captains[captain];
+	const Rulebook & rulebook = context.rulebook;
+	auto wanted = [&](Node node)
+	{
+		if(!(position.marks[node] & Known))
+			return false;
+		const PlaceSpec * place = context.atlas.place(node);
+		if(place && place->guard > 0 && !(position.marks[node] & Fallen))
+			return false;
+		if(const int seat = context.atlas.seatAt(node); seat >= 0 && rulebook.holds(position, seat))
+			return true;
+		Captain there = hero;
+		there.at = node;
+		there.to = NoNode;
+		there.aim = NoNode;
+		there.gone = 0;
+		return !rulebook.exposed(position, there);
+	};
+	const Node refuge = context.atlas.nearest(hero.at, wanted);
+	return refuge != NoNode && rulebook.go(position, captain, refuge, false);
+}
+
 void act(const Context & context, Position & position)
 {
 	int count = static_cast<int>(position.captains.size());
 	std::vector<int> orders(count, 0);
 	std::vector<uint8_t> done(count, 0);
+	std::vector<uint8_t> fled(count, 0);
 	bool moved = true;
 	while(moved)
 	{
@@ -632,6 +674,21 @@ void act(const Context & context, Position & position)
 		count = static_cast<int>(position.captains.size());
 		orders.resize(count, 0);
 		done.resize(count, 0);
+		fled.resize(count, 0);
+		auto settle = [&](int i)
+		{
+			Captain & hero = position.captains[i];
+			if(!fled[i] && hero.to == NoNode && context.rulebook.exposed(position, hero))
+			{
+				fled[i] = 1;
+				if(flee(context, position, i))
+				{
+					moved = true;
+					return;
+				}
+			}
+			done[i] = 1;
+		};
 		for(int i = 0; i < count; ++i)
 		{
 			Captain & hero = position.captains[i];
@@ -639,9 +696,12 @@ void act(const Context & context, Position & position)
 				continue;
 			if(hero.to == NoNode)
 			{
-				if(orders[i] >= OrdersPerDay)
+				if(fled[i] || orders[i] >= OrdersPerDay)
 				{
-					done[i] = 1;
+					if(fled[i])
+						done[i] = 1;
+					else
+						settle(i);
 					continue;
 				}
 				++orders[i];
@@ -652,7 +712,7 @@ void act(const Context & context, Position & position)
 				}
 				if(hero.to == NoNode)
 				{
-					done[i] = 1;
+					settle(i);
 					continue;
 				}
 			}
@@ -661,13 +721,38 @@ void act(const Context & context, Position & position)
 				halt(hero);
 				continue;
 			}
+			if(!fled[i])
+			{
+				const Way * leg = context.atlas.way(hero.at, hero.to);
+				const int remaining = leg ? leg->cost - hero.gone : 0;
+				if((hero.gone == 0 || hero.points < remaining) && context.rulebook.exposed(position, evening(context, hero)))
+				{
+					if(!context.rulebook.exposed(position, hero))
+					{
+						halt(hero);
+						done[i] = 1;
+						continue;
+					}
+					fled[i] = 1;
+					halt(hero);
+					if(!flee(context, position, i) || !dares(context, position, i))
+					{
+						halt(hero);
+						done[i] = 1;
+						continue;
+					}
+				}
+			}
 			if(context.orders && hero.gone == 0 && hero.carries)
 				context.orders->push_back(Carry{i});
 			else if(context.orders && hero.gone == 0)
 				route(context, position, i);
 			if(!context.rulebook.march(position, i))
 			{
-				done[i] = 1;
+				if(hero.to == NoNode)
+					settle(i);
+				else
+					done[i] = 1;
 				continue;
 			}
 			moved = true;
