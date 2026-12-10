@@ -601,6 +601,33 @@ TEST(Campaigning, TheGeneralStrikesTheStrongestGuardItBeatsToday)
 	EXPECT_EQ(walks(game).front(), "move 0 4 0");
 }
 
+TEST(Campaigning, TheGeneralStrikesNoGuardInAStrongerRivalsReach)
+{
+	auto told = std::make_shared<Told>();
+	Start start = guarded();
+	start.ground.step[start.ground.index({4, 0, 0})] = 100;
+	int guard = addPlace(start, 4, 0);
+	start.places[guard].id = 71;
+	start.places[guard].zone = true;
+	start.places[guard].guard = 600;
+	int rival = addPlace(start, 6, 1);
+	start.places[rival].kind = "rival";
+	start.places[rival].owner = Owner::Other;
+	start.places[rival].guard = 5000;
+	start.places[rival].reach = 1500;
+	told->plan.lead = 0;
+	Recorder game(start);
+	game.band[0].strength = 1000;
+	game.band[0].movePoints = 1500;
+	game.standing = {Guard{71, {4, 0, 0}, 600}};
+	game.distance = {{{4, 0, 0}, 0.4}};
+	Campaigner planner = campaigner(start, told);
+	planner.takeTurn(game);
+
+	const std::vector<std::string> moved = walks(game);
+	EXPECT_EQ(std::count(moved.begin(), moved.end(), "move 0 4 0"), 0);
+}
+
 std::vector<std::string> strikesAt(double caution)
 {
 	auto told = std::make_shared<Told>();

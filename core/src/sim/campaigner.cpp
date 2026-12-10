@@ -259,6 +259,8 @@ private:
 		{
 			if(meeting.chance(hero->strength, guard.strength) < bar)
 				continue;
+			if(sheltered(guard, hero->strength * (1.0 - meeting.loss(hero->strength, guard.strength))))
+				continue;
 			const std::optional<double> days = game.daysTo(chief, guard.tile);
 			if(!days || *days >= 1.0)
 				continue;
@@ -276,6 +278,23 @@ private:
 		report.events.push_back(step);
 		halted.insert(static_cast<int>(captain - heroes.begin()));
 		looked.insert(chief);
+	}
+
+	bool sheltered(const Guard & guard, double after) const
+	{
+		const auto place = std::find_if(start.places.begin(), start.places.end(), [&](const PlaceSpec & each) { return each.id == guard.id; });
+		if(place == start.places.end())
+			return false;
+		const Node node = atlas.placeNode(static_cast<int>(place - start.places.begin()));
+		for(Node rival : atlas.rivals())
+		{
+			const PlaceSpec & enemy = *atlas.place(rival);
+			const int reach = enemy.reach * (1 + enemy.age);
+			const int walk = atlas.stalk(rival, node);
+			if(walk >= 0 && walk <= reach && meeting.chance(static_cast<int64_t>(after), enemy.guard) < 0.5)
+				return true;
+		}
+		return false;
 	}
 
 	bool dares(const Leg & leg) const
