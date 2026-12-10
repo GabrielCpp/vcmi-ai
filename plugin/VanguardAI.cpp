@@ -309,7 +309,7 @@ void VanguardAI::takeTurn()
 		if(campaigner)
 		{
 			const vanguard::sim::Bred & bred = campaigner->bred();
-			logAi->info("Vanguard %s day %d: bred %d months, worth %d, %d kinds, %d kept", playerID.toString(), day, bred.months, static_cast<int>(bred.worth), bred.kinds, bred.kept);
+			logAi->info("Vanguard %s day %d: bred %d months, worth %d, %d kinds, %d kept, general %d", playerID.toString(), day, bred.months, static_cast<int>(bred.worth), bred.kinds, bred.kept, campaigner->outlook().general);
 			const vanguard::sim::Outlook & outlook = campaigner->outlook();
 			const vanguard::sim::DayRow & holds = outlook.morning;
 			const vanguard::sim::DayRow & expects = outlook.evening;

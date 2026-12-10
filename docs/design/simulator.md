@@ -146,7 +146,7 @@ Two makers produce it: the live game, and a file saved from a live game.
 | Niches | One variant of the breeder: keep the best plan of each kind and breed from all of them (r5) | Other variants |
 | Budget | How long one search may run: a count of months, and a clock when the game sets one (r6) | What is searched |
 | Brief | A plan in the game's own names, object ids and tiles, so it outlives one day's Atlas (r6) | Node numbers |
-| Campaigner | One variant of the planner in the game: breed from yesterday's Brief on today's Start, then give today's orders to the Herald (r6). It looks and breeds again in the same day when a hero with movement left has seen new land (r23). The orders come from the Land the plan was scored in (r26) | How an order is carried out |
+| Campaigner | One variant of the planner in the game: breed from yesterday's Brief on today's Start, then give today's orders to the Herald (r6). It keeps yesterday's general unless the bred one scores more than 5% better (r48). It looks and breeds again in the same day when a hero with movement left has seen new land (r23). The orders come from the Land the plan was scored in (r26) | How an order is carried out |
 | Herald | Carrying today's orders out in the game, in order, with a report of each (r6). A hero that arrives where unseen land was in sight gets no further order in that round (r23), and neither does one sent to the edge of the fog (r26). A hero stops for the day before a standing guard it would not dare today (r44). Each round the general first attacks the strongest guard it reaches today at 97% odds (r45), or the strongest hero when the plan names no general (r47) | Why an order was chosen |
 
 **Appraisal**
@@ -693,6 +693,12 @@ Revision log:
   - Mapping. `Herald::strike` (`core/src/sim/campaigner.cpp`).
   - Built. The core runs 488 tests, one new in `core/tests/sim/test_campaigner.cpp`.
   - Checked in play. In `runs/fallback-full` red stood idle 2 and 1 of its first 28 days on s203 and s201. Both red games were still lost, on days 85 and 50.
+- r48. Section 2, Campaigner and General. A new morning keeps yesterday's general unless the bred plan's general scores more than 5% better.
+  - Who feels it. A player who faces Vanguard meets a main army that changes hands almost every morning, so no hero gathers the fights and the levels.
+  - The cause. The breeder redraws the plan's general at random and crossing copies it from either parent. Two heroes within 1 to 2% of each other trade places every morning.
+  - The rule. When the bred plan names another general than the carried one and the carried general is still in the Start, the Campaigner scores a copy of the bred plan with the carried general on the same seeds and lands. The bred plan wins only when its score beats the copy by more than `Drill::leadMargin` (0.05) of the copy's absolute score. A general that fell or left the Start is replaced at once. `Outlook::general` holds the general's hero id, and the plugin logs it in the "bred" line.
+  - Mapping. `Campaigner::playRound` (`core/src/sim/campaigner.cpp`), `Drill`, `Outlook` (`core/include/vanguard/sim/campaigner.h`).
+  - Built. The core runs 491 tests, three new in `core/tests/sim/test_campaigner.cpp`.
 
 **Lookups resolved.**
 

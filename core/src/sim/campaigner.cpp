@@ -1,6 +1,7 @@
 #include "vanguard/sim/campaigner.h"
 
 #include <algorithm>
+#include <cmath>
 #include <map>
 #include <optional>
 #include <set>
@@ -530,7 +531,16 @@ bool Campaigner::playRound(Game & game, int round, TurnReport & report)
 		season.lands.push_back(land.get());
 	for(int i = 0; i < drill.seeds; ++i)
 		season.seeds.push_back(static_cast<uint64_t>(day) * 1000 + i);
-	last = breeder->breed(season, settle(carried, atlas), budget, static_cast<uint64_t>(day) + (static_cast<uint64_t>(round) << 32));
+	const Plan carriedPlan = settle(carried, atlas);
+	last = breeder->breed(season, carriedPlan, budget, static_cast<uint64_t>(day) + (static_cast<uint64_t>(round) << 32));
+	if(carriedPlan.lead >= 0 && last.plan.lead != carriedPlan.lead && !season.seeds.empty())
+	{
+		Plan held = last.plan;
+		held.lead = carriedPlan.lead;
+		const double heldScore = season.score(held);
+		if(season.score(last.plan) <= heldScore + drill.leadMargin * std::abs(heldScore))
+			last.plan = std::move(held);
+	}
 	carried = lift(last.plan, atlas);
 
 	const Land * land = season.seeds.empty() ? nullptr : season.landOf(season.seeds.front());
@@ -540,7 +550,7 @@ bool Campaigner::playRound(Game & game, int round, TurnReport & report)
 	if(!season.seeds.empty())
 		position.random = season.seeds.front();
 	if(round == 0)
-		view = Outlook{dayRow(position), dayRow(oneDay(played, position, plan, lastDay))};
+		view = Outlook{dayRow(position), dayRow(oneDay(played, position, plan, lastDay)), plan.lead >= 0 && plan.lead < static_cast<int>(atlas.start().heroes.size()) ? atlas.start().heroes[plan.lead].id : -1};
 	Herald herald(played.atlas(), game, played.meeting(), plan.habits.caution, plan.lead, round + 1 < rounds);
 	TurnReport done = herald.carryOut(today(played, std::move(position), plan, lastDay));
 	report.events.insert(report.events.end(), done.events.begin(), done.events.end());

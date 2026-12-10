@@ -61,6 +61,7 @@ struct Drill
 	int lands = 3;
 	std::optional<int> judged;
 	int rounds = 4;
+	double leadMargin = 0.05;
 };
 
 int horizon(const Drill & drill, int day);
@@ -69,6 +70,7 @@ struct Outlook
 {
 	DayRow morning;
 	DayRow evening;
+	int general = -1;
 };
 
 class Campaigner : public Planner

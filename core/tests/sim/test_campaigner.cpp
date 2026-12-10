@@ -290,6 +290,50 @@ Campaigner campaigner(Start start, std::shared_ptr<const Breeder> breeder)
 	return Campaigner([start] { return start; }, std::move(breeder), std::make_shared<FixedOdds>(1.0), Drill{200, 2, 3, 0, {}, 3, {}});
 }
 
+class Led : public Worth
+{
+public:
+	double of(const Rulebook &, const Position & position) const override
+	{
+		if(position.lead < 0)
+			return 0.0;
+		const Captain & captain = position.captains[position.lead];
+		return static_cast<double>(captain.army.total()) * captain.might;
+	}
+};
+
+Start rivals(double boost, bool withFirst)
+{
+	Start start = grass(21, 1);
+	if(withFirst)
+		addHero(start, 2, 0);
+	const int second = addHero(start, 4, 0);
+	start.heroes[second].id = 5;
+	start.heroes[second].might = boost;
+	if(withFirst)
+		start.heroes[0].id = 3;
+	return start;
+}
+
+Campaigner ledBy(std::shared_ptr<const Breeder> breeder, double boost, std::shared_ptr<bool> present)
+{
+	return Campaigner([boost, present] { return rivals(boost, *present); }, std::move(breeder), std::make_shared<FixedOdds>(1.0), Drill{200, 2, 3, 0, {}, 3, {}}, std::make_shared<Bare>(), std::make_shared<Led>());
+}
+
+int leadAfterTwoMornings(double boost, bool firstFalls)
+{
+	auto told = std::make_shared<Told>();
+	auto present = std::make_shared<bool>(true);
+	Campaigner planner = ledBy(told, boost, present);
+	Recorder game(rivals(boost, true));
+	told->plan.lead = 0;
+	planner.takeTurn(game);
+	*present = !firstFalls;
+	told->plan.lead = firstFalls ? 0 : 1;
+	planner.takeTurn(game);
+	return planner.brief().lead;
+}
+
 }
 
 TEST(Orders, TodayRaisesThenLevies)
@@ -914,4 +958,19 @@ TEST(Campaigning, ATurnUpgradesEachStackOfTheKindThePlanRefits)
 	EXPECT_FALSE(spoke(game, "upgrade 7 5 6"));
 	const Event spent{(Spent{Upgrade{7, NoObject, 2}, 4})};
 	EXPECT_NE(std::find(report.events.begin(), report.events.end(), spent), report.events.end());
+}
+
+TEST(Campaigning, HoldsTheGeneralAgainstANarrowMargin)
+{
+	EXPECT_EQ(leadAfterTwoMornings(1.02, false), 3);
+}
+
+TEST(Campaigning, TakesAFarStrongerGeneral)
+{
+	EXPECT_EQ(leadAfterTwoMornings(1.5, false), 5);
+}
+
+TEST(Campaigning, NamesANewGeneralWhenTheOldOneFell)
+{
+	EXPECT_EQ(leadAfterTwoMornings(1.02, true), 5);
 }
