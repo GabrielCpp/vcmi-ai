@@ -12,6 +12,13 @@ using namespace vanguard::sim::fixture;
 namespace
 {
 
+class CoinOdds : public Meeting
+{
+public:
+	double chance(int64_t, int64_t) const override { return 0.5; }
+	double loss(int64_t, int64_t) const override { return 0.2; }
+};
+
 Start busy(uint32_t seed)
 {
 	std::mt19937 random(seed);
@@ -739,4 +746,36 @@ TEST(Play, TailWorthTakesAFightThatPaysInLevels)
 	EXPECT_LT(output->of(rules, took), output->of(rules, idled));
 	const TailWorth tail(output, 5.0);
 	EXPECT_GT(tail.of(rules, took), tail.of(rules, idled));
+}
+
+TEST(Play, HiresNoMoreThanTheHabitAllows)
+{
+	Start start = grass(30, 6);
+	start.purse[Res::Gold] = 100000;
+	start.rules.hireCost[Res::Gold] = 2500;
+	start.rules.hireArmy = 300;
+	start.rules.hireToken = 300;
+	start.rules.tavern = {Army(300), Army(300)};
+	start.rules.heroCap = 8;
+	TownSpec town;
+	town.tile = {0, 0, 0};
+	town.waiting = {0};
+	start.towns.push_back(town);
+	for(int i = 0; i < 60; ++i)
+	{
+		int guard = addPlace(start, 3 + i / 6, i % 6);
+		start.places[guard].guard = 100;
+		start.places[guard].zone = true;
+		start.places[guard].gift.once[Res::Gold] = 100;
+	}
+	CoinOdds odds;
+	Atlas atlas(start, quiet());
+	Rulebook rules(atlas, odds);
+	Plan plan;
+	plan.habits.heroes = 1;
+	plan.habits.caution = 0.4;
+	Position position = play(rules, first(atlas, 1), plan, 28);
+	const int hired = static_cast<int>(position.captains.size());
+	EXPECT_GE(position.lost, 3);
+	EXPECT_LE(hired, plan.habits.heroes + 4);
 }

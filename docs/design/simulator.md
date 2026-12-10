@@ -719,6 +719,12 @@ Revision log:
   - The rule. `Herald::strike` takes `habits.caution` of the played plan, clamped to [0.80, 0.97], as the odds a guard needs before the general attacks it.
   - Mapping. `Herald::strike` (`core/src/sim/campaigner.cpp`).
   - Built. The core runs 495 tests, one new: `Campaigning.StrikesAtThePlannedCaution`, red before the change.
+- r52. Section 2, Campaign and Breeder. The hero count the breed may ask for falls from 8 to 5, a day hires one hero at most, and a month hires at most the habit plus one a week.
+  - Who feels it. A player who beats a Vanguard hero meets a new one a few days later, and again, up to 65 hires in one lost game against Nullkiller2's 4 to 5.
+  - The cause. In the 36 games of `runs/p2-arm` the hires equal the heroes lost: in `ppmap_s202_72-b` 65 hires and 68 falls, 143 of 176 rival fights lost, and the median game hired 6 heroes by day 56 and lost none by day 28. Heroes die to rival heroes, not as carriers, and each morning's Start forgets the earlier deaths, so a fallen hero is bought again.
+  - The rule. `nudgeHabits` bounds `habits.heroes` to [1, 5]. `day()` hires for the first seat that can and then stops for the day. It hires only while the hires made since the morning stay below `habits.heroes` plus the weeks elapsed.
+  - Mapping. `day` (`core/src/sim/campaign.cpp`), `nudgeHabits` (`core/src/sim/breeder.cpp`).
+  - Built. The core runs 496 tests, one new: `Play.HiresNoMoreThanTheHabitAllows`, red before the change. The weekly bound holds inside one forecast. Across mornings the carried plan keeps the count at 5 or below, and the 5-hero bound is what limits the game.
 
 **Lookups resolved.**
 

@@ -10,7 +10,7 @@ namespace vanguard::sim
 namespace
 {
 
-constexpr int MostCaptains = 8;
+constexpr int MostHeroes = 5;
 
 class Dice
 {
@@ -102,7 +102,7 @@ void nudgeHabits(Habits & habits, const Rules & rules, Dice & dice)
 		habits.reserve = 500 * dice.below(9);
 		break;
 	case 5:
-		habits.heroes = std::clamp(habits.heroes + (dice.coin() ? 1 : -1), 1, std::clamp(rules.heroCap, 1, MostCaptains));
+		habits.heroes = std::clamp(habits.heroes + (dice.coin() ? 1 : -1), 1, std::clamp(rules.heroCap, 1, MostHeroes));
 		break;
 	case 6:
 		habits.dwell = !habits.dwell;
