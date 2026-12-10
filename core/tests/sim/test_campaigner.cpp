@@ -3,8 +3,10 @@
 #include "world.h"
 
 #include <algorithm>
+#include <chrono>
 #include <map>
 #include <string>
+#include <thread>
 
 using namespace vanguard;
 using namespace vanguard::sim;
@@ -1022,4 +1024,42 @@ TEST(Campaigning, NamesANewGeneralWhenTheOldOneFell)
 TEST(Campaigning, AdoptsAGeneralWhenTheCarriedPlanNamedNone)
 {
 	EXPECT_EQ(leadAfterTwoMornings(1.02, false, -1), 5);
+}
+
+TEST(Campaigning, ReportsTheTimeOfEachPhase)
+{
+	using namespace std::chrono;
+	class Slow : public Told
+	{
+	public:
+		Bred breed(const Season & season, Plan from, const Budget & budget, uint64_t seed) const override
+		{
+			std::this_thread::sleep_for(milliseconds(20));
+			return Told::breed(season, std::move(from), budget, seed);
+		}
+	};
+	class Lagging : public Recorder
+	{
+	public:
+		using Recorder::Recorder;
+		MoveResult moveToward(ObjectId hero, Tile to) override
+		{
+			std::this_thread::sleep_for(milliseconds(15));
+			return Recorder::moveToward(hero, to);
+		}
+	};
+	auto slow = std::make_shared<Slow>();
+	slow->plan.lead = 0;
+	slow->plan.targets = {{Target{1, false}}};
+	const Start start = fogged();
+	Campaigner planner([start] { std::this_thread::sleep_for(milliseconds(10)); return start; }, slow, std::make_shared<FixedOdds>(1.0), Drill{200, 2, 3, 0, {}, 3, {}});
+	Lagging game(start);
+	const auto began = steady_clock::now();
+	planner.takeTurn(game);
+	const auto whole = duration_cast<milliseconds>(steady_clock::now() - began);
+	const Outlook & outlook = planner.outlook();
+	EXPECT_GE(outlook.scout.count(), 10);
+	EXPECT_GE(outlook.breed.count(), 20);
+	EXPECT_GE(outlook.herald.count(), 15);
+	EXPECT_LE(outlook.scout + outlook.breed + outlook.herald, whole);
 }

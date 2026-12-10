@@ -519,6 +519,7 @@ bool Campaigner::playRound(Game & game, int round, TurnReport & report)
 	const int share = round == 0 ? 1 : rounds;
 	const int months = std::max(1, drill.months / share);
 	const Budget budget = drill.time ? Budget(months, *drill.time / share) : Budget(months);
+	const auto began = std::chrono::steady_clock::now();
 	Atlas atlas(scout());
 	Rulebook rulebook(atlas, *meeting);
 	const int day = atlas.start().day;
@@ -534,6 +535,7 @@ bool Campaigner::playRound(Game & game, int round, TurnReport & report)
 	for(int i = 0; i < drill.seeds; ++i)
 		season.seeds.push_back(static_cast<uint64_t>(day) * 1000 + i);
 	const Plan carriedPlan = settle(carried, atlas);
+	const auto scouted = std::chrono::steady_clock::now();
 	last = breeder->breed(season, carriedPlan, budget, static_cast<uint64_t>(day) + (static_cast<uint64_t>(round) << 32));
 	if(carriedPlan.lead >= 0 && last.plan.lead != carriedPlan.lead && !season.seeds.empty())
 	{
@@ -544,6 +546,7 @@ bool Campaigner::playRound(Game & game, int round, TurnReport & report)
 			last.plan = std::move(held);
 	}
 	carried = lift(last.plan, atlas);
+	const auto bredAt = std::chrono::steady_clock::now();
 
 	const Land * land = season.seeds.empty() ? nullptr : season.landOf(season.seeds.front());
 	const Rulebook & played = land ? land->rulebook : rulebook;
@@ -557,6 +560,12 @@ bool Campaigner::playRound(Game & game, int round, TurnReport & report)
 	TurnReport done = herald.carryOut(today(played, std::move(position), plan, lastDay));
 	report.events.insert(report.events.end(), done.events.begin(), done.events.end());
 	report.rounds += done.rounds;
+	const auto finished = std::chrono::steady_clock::now();
+	if(round == 0)
+		view.scout = view.breed = view.herald = std::chrono::milliseconds(0);
+	view.scout += std::chrono::duration_cast<std::chrono::milliseconds>(scouted - began);
+	view.breed += std::chrono::duration_cast<std::chrono::milliseconds>(bredAt - scouted);
+	view.herald += std::chrono::duration_cast<std::chrono::milliseconds>(finished - bredAt);
 	return herald.sawMore();
 }
 

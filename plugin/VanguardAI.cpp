@@ -324,6 +324,11 @@ void VanguardAI::takeTurn()
 			logAi->info("Vanguard %s day %d: holds army %d garrison %d gold %d heroes %d taken %d", playerID.toString(), day, static_cast<int>(holds.army), static_cast<int>(holds.garrison), static_cast<int>(holds.gold), holds.heroes, holds.taken);
 			logAi->info("Vanguard %s day %d: expects army %d garrison %d gold %d heroes %d taken %d troops %d builds %d hires %d found %d won %d lost %d", playerID.toString(), day, static_cast<int>(expects.army), static_cast<int>(expects.garrison), static_cast<int>(expects.gold), expects.heroes, expects.taken, static_cast<int>(expects.tally.troopGold), static_cast<int>(expects.tally.buildGold), static_cast<int>(expects.tally.hireGold), static_cast<int>(expects.tally.foundGold), expects.won, expects.lost);
 		}
+		if(campaigner)
+		{
+			const vanguard::sim::Outlook & phases = campaigner->outlook();
+			logAi->info("Vanguard %s day %d: phases scout %d ms, breed %d ms, herald %d ms", playerID.toString(), day, static_cast<int>(phases.scout.count()), static_cast<int>(phases.breed.count()), static_cast<int>(phases.herald.count()));
+		}
 		logAi->info("Vanguard %s day %d: turn done in %d rounds, %d ms", playerID.toString(), day, report.rounds, static_cast<int>(spent));
 		endTurn();
 	}

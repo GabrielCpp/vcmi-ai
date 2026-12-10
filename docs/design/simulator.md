@@ -725,6 +725,12 @@ Revision log:
   - The rule. `nudgeHabits` bounds `habits.heroes` to [1, 5]. `day()` hires for the first seat that can and then stops for the day. It hires only while the hires made since the morning stay below `habits.heroes` plus the weeks elapsed.
   - Mapping. `day` (`core/src/sim/campaign.cpp`), `nudgeHabits` (`core/src/sim/breeder.cpp`).
   - Built. The core runs 496 tests, one new: `Play.HiresNoMoreThanTheHabitAllows`, red before the change. The weekly bound holds inside one forecast. Across mornings the carried plan keeps the count at 5 or below, and the 5-hero bound is what limits the game.
+- r53. Section 2, Campaigner. `Outlook` reports the time of the Scout, the Breeder and the Herald in each turn, summed over its rounds, and the plugin logs it in a "phases" line.
+  - Who feels it. A player waits for a Vanguard turn of 7 s at the median and 15 s at the highest in `runs/p2-arm`, and no reading said which phase held the time.
+  - The measure. In `runs/p5-smoke` (`ppmap_s201_72`, 28 days) the Scout took 2 to 42 ms, the Herald 1 to 255 ms and the Breeder 1.5 to 10.6 s a turn. The highest turn took 10.7 s, with 4 rounds. The Breeder time is the clock the drill gives it, 6 s a round, so the turn grows with the rounds a turn needs.
+  - The rule. None changes. No turn passed 18 s, so P5 needs no fix beyond the fields. A later part that widens the month reads the "phases" line to see which phase moved.
+  - Mapping. `Campaigner::playRound` (`core/src/sim/campaigner.cpp`), `Outlook` (`core/include/vanguard/sim/campaigner.h`), `plugin/VanguardAI.cpp`.
+  - Built. The core runs 497 tests, one new: `Campaigning.ReportsTheTimeOfEachPhase`, red before the change.
 
 **Lookups resolved.**
 

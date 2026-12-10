@@ -5,6 +5,7 @@
 #include "vanguard/sim/breeder.h"
 #include "vanguard/sim/worth.h"
 
+#include <chrono>
 #include <functional>
 #include <memory>
 #include <vector>
@@ -71,6 +72,9 @@ struct Outlook
 	DayRow morning;
 	DayRow evening;
 	int general = -1;
+	std::chrono::milliseconds scout{0};
+	std::chrono::milliseconds breed{0};
+	std::chrono::milliseconds herald{0};
 };
 
 class Campaigner : public Planner
