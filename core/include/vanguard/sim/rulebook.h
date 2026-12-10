@@ -52,6 +52,7 @@ public:
 	bool heldElsewhere(const Position & position, int seat, int building) const;
 	int dwellingOf(const Position & position, int seat, int level) const;
 	int64_t guardAt(const Position & position, Node place) const;
+	bool exposed(const Position & position, const Captain & hero) const;
 
 private:
 	const Atlas & atlas_;
@@ -62,6 +63,7 @@ private:
 	bool reaches(const Position & position, Node from, Node to, int budget) const;
 	int reachOf(const Position & position, Node rival) const;
 	bool nears(const Position & position, Node rival, int captain) const;
+	bool nears(const Position & position, Node rival, const Captain & hero) const;
 	void raid(Position & position, Node rival) const;
 	void surrender(Position & position, int seat) const;
 	bool visit(Position & position, int captain) const;

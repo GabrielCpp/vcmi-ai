@@ -403,3 +403,29 @@ TEST(Atlas, UnitsAreNumberedFlatAcrossPlaces)
 	EXPECT_EQ(atlas.unitsBase(atlas.placeNode(b)), 2);
 	EXPECT_EQ(atlas.unitsTotal(), 5);
 }
+
+TEST(Atlas, ARivalsWalkPassesPlacesAndStopsAtMonsters)
+{
+	Start open = grass(12, 1);
+	addHero(open, 0, 0);
+	int gift = addPlace(open, 3, 0);
+	open.places[gift].gift.once[Res::Gold] = 100;
+	int far = addPlace(open, 6, 0);
+	open.places[far].kind = "rival";
+	open.places[far].guard = 5000;
+	open.places[far].reach = 1500;
+	Atlas passing(open, quiet());
+	ASSERT_EQ(passing.rivals().size(), 1u);
+	const Node rival = passing.placeNode(far);
+	EXPECT_EQ(passing.stalk(rival, passing.placeNode(gift)), 300);
+	EXPECT_EQ(passing.stalk(rival, passing.campNode(0)), 600);
+	EXPECT_EQ(passing.stalk(rival, rival), 0);
+	EXPECT_EQ(passing.stalk(passing.placeNode(gift), rival), -1);
+
+	Start walled = open;
+	walled.places[gift].zone = true;
+	walled.places[gift].guard = 400;
+	Atlas blocked(walled, quiet());
+	EXPECT_EQ(blocked.stalk(blocked.placeNode(far), blocked.placeNode(gift)), 300);
+	EXPECT_EQ(blocked.stalk(blocked.placeNode(far), blocked.campNode(0)), -1);
+}

@@ -103,6 +103,77 @@ TEST(Raid, ARivalDoesNotStrikeThroughAStandingGuard)
 	EXPECT_FALSE(world.position.captains[0].alive);
 }
 
+TEST(Raid, ARivalStrikesPastAPlaceOnItsWay)
+{
+	Start start = grass(12, 1);
+	addHero(start, 0, 0);
+	int gift = addPlace(start, 3, 0);
+	start.places[gift].gift.once[Res::Gold] = 100;
+	addRival(start, 6, 0, 5000, 1500);
+	World world(start);
+	world.rules.dawn(world.position);
+	EXPECT_FALSE(world.position.captains[0].alive);
+}
+
+TEST(Raid, ARivalDoesNotStrikeThroughAStandingGuardOnALongerWalk)
+{
+	Start start = grass(12, 1);
+	addHero(start, 0, 0);
+	int monster = addPlace(start, 3, 0);
+	start.places[monster].zone = true;
+	start.places[monster].guard = 400;
+	addRival(start, 6, 0, 5000, 1500);
+	World world(start);
+	world.rules.dawn(world.position);
+	EXPECT_TRUE(world.position.captains[0].alive);
+}
+
+TEST(Raid, ACaptainWalkingTowardARivalIsStruckMidWay)
+{
+	Start start = field();
+	start.heroes[0].points = 600;
+	start.heroes[0].daily = 600;
+	int far = addPlace(start, 11, 0);
+	start.places[far].gift.once[Res::Gold] = 100;
+	int rival = addRival(start, 6, 6, 5000, 700);
+	World world(start);
+	const Node camp = world.atlas.campNode(0);
+	ASSERT_NE(world.atlas.way(camp, world.place(rival)), nullptr);
+	ASSERT_NE(world.atlas.way(world.place(rival), world.place(far)), nullptr);
+	ASSERT_GT(world.atlas.way(camp, world.place(rival))->cost, 700);
+	ASSERT_GT(world.atlas.way(world.place(rival), world.place(far))->cost, 700);
+	ASSERT_TRUE(world.rules.go(world.position, 0, world.place(far), false));
+	ASSERT_TRUE(world.rules.march(world.position, 0));
+	ASSERT_GT(world.position.captains[0].gone, 0);
+	world.rules.dawn(world.position);
+	EXPECT_FALSE(world.position.captains[0].alive);
+}
+
+TEST(Raid, AnExposedCaptainIsOneARivalExpectsToBeat)
+{
+	Start weak = field();
+	addRival(weak, 5, 0, 5000, 1500);
+	World exposed(weak);
+	EXPECT_TRUE(exposed.rules.exposed(exposed.position, exposed.position.captains[0]));
+
+	Start strong = field();
+	strong.heroes[0].army = Army(6000);
+	addRival(strong, 5, 0, 5000, 1500);
+	World matched(strong);
+	EXPECT_FALSE(matched.rules.exposed(matched.position, matched.position.captains[0]));
+
+	Start seated = townStart();
+	seated.heroes[0].tile = {6, 6, 0};
+	addRival(seated, 9, 6, 5000, 1500);
+	World held(seated);
+	EXPECT_FALSE(held.rules.exposed(held.position, held.position.captains[0]));
+
+	Start far = field();
+	addRival(far, 11, 11, 5000, 100);
+	World away(far);
+	EXPECT_FALSE(away.rules.exposed(away.position, away.position.captains[0]));
+}
+
 TEST(Raid, ARivalStrikesOnceANightTheCaptainWithTheMostTroops)
 {
 	Start start = field();

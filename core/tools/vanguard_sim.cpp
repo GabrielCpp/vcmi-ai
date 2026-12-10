@@ -900,6 +900,8 @@ void orders(const Rulebook & rules, const Season & season, const Plan & plan, bo
 	const Habits & habits = plan.habits;
 	std::printf("  habits caution %.2f explore %.1f army %.2f experience %.2f heroes %d learn %d dwell %d\n", habits.caution, habits.explore, habits.armyGold, habits.experienceGold, habits.heroes, habits.learn ? 1 : 0, habits.dwell ? 1 : 0);
 	heroLines("", atlas, plan, given, evening);
+	for(size_t i = 0; i < start.heroes.size() && i < evening.captains.size(); ++i)
+		std::printf("  hero %d evening exposed %d\n", start.heroes[i].id, rules.exposed(evening, evening.captains[i]) ? 1 : 0);
 	for(size_t seat = 0; seat < start.towns.size(); ++seat)
 	{
 		const TownSpec & town = start.towns[seat];

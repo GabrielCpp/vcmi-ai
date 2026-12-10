@@ -128,6 +128,39 @@ Atlas::Atlas(Start start, AtlasOptions options)
 			return ways_[a].to < ways_[b].to;
 		});
 	}
+
+	rivalRow_.assign(nodes_.size(), -1);
+	using Entry = std::pair<int, Node>;
+	for(Node rival : rivals_)
+	{
+		rivalRow_[rival] = static_cast<int>(stalks_.size());
+		std::vector<int> walk(nodes_.size(), -1);
+		std::priority_queue<Entry, std::vector<Entry>, std::greater<Entry>> heap;
+		walk[rival] = 0;
+		heap.push({0, rival});
+		while(!heap.empty())
+		{
+			auto [cost, here] = heap.top();
+			heap.pop();
+			if(cost != walk[here])
+				continue;
+			const PlaceSpec * standing = place(here);
+			if(here != rival && standing && standing->zone && standing->guard > 0)
+				continue;
+			for(const Way & way : ways(here))
+			{
+				if(way.stopCount > 0)
+					continue;
+				const int total = cost + way.cost;
+				if(walk[way.to] < 0 || total < walk[way.to])
+				{
+					walk[way.to] = total;
+					heap.push({total, way.to});
+				}
+			}
+		}
+		stalks_.push_back(std::move(walk));
+	}
 }
 
 const Start & Atlas::start() const
@@ -600,6 +633,13 @@ int Atlas::far(Node from, Node to) const
 	const int span = chain(from, to, nullptr, first, &walk) == NoNode ? -1 : walk;
 	spans_.emplace(key, span);
 	return span;
+}
+
+int Atlas::stalk(Node rival, Node to) const
+{
+	if(rival < 0 || rival >= static_cast<Node>(rivalRow_.size()) || rivalRow_[rival] < 0 || to < 0 || to >= size())
+		return -1;
+	return stalks_[rivalRow_[rival]][to];
 }
 
 Node Atlas::nearest(Node from, const std::function<bool(Node)> & wanted) const

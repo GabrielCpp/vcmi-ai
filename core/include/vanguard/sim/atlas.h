@@ -86,6 +86,7 @@ public:
 	std::span<const Node> around(Node at) const;
 	Node next(Node from, Node to) const;
 	int far(Node from, Node to) const;
+	int stalk(Node rival, Node to) const;
 	Node nearest(Node from, const std::function<bool(Node)> & wanted) const;
 	int unitsBase(Node node) const;
 	int unitsTotal() const;
@@ -101,6 +102,8 @@ private:
 	std::vector<int> seatAt_;
 	std::vector<Node> camps_;
 	std::vector<Node> rivals_;
+	std::vector<int> rivalRow_;
+	std::vector<std::vector<int>> stalks_;
 	std::vector<int> wayStart_;
 	std::vector<Way> ways_;
 	std::vector<int> byToStart_;

@@ -139,6 +139,19 @@ int64_t Rulebook::guardAt(const Position & position, Node node) const
 	return std::llround(static_cast<double>(place.guard) * grown);
 }
 
+bool Rulebook::exposed(const Position & position, const Captain & hero) const
+{
+	if(!hero.alive)
+		return false;
+	if(hero.gone == 0 && atlas_.seatAt(hero.at) >= 0 && holds(position, atlas_.seatAt(hero.at)))
+		return false;
+	const int64_t force = static_cast<int64_t>(static_cast<double>(hero.army.total()) * hero.might);
+	for(Node rival : atlas_.rivals())
+		if(!(position.marks[rival] & Fallen) && nears(position, rival, hero) && meeting_.chance(force, guardAt(position, rival)) < 0.5)
+			return true;
+	return false;
+}
+
 bool Rulebook::fight(Position & position, int captain, Node guard) const
 {
 	Captain & hero = position.captains[captain];
@@ -177,12 +190,16 @@ bool Rulebook::reaches(const Position & position, Node from, Node to, int budget
 	if(from == to)
 		return budget >= 0;
 	const Way * way = atlas_.way(from, to);
-	if(!way || way->cost > budget)
-		return false;
-	for(const Stop & stop : atlas_.stops(*way))
-		if(!(position.marks[stop.guard] & Fallen))
-			return false;
-	return true;
+	if(way && way->cost <= budget)
+	{
+		bool open = true;
+		for(const Stop & stop : atlas_.stops(*way))
+			open = open && (position.marks[stop.guard] & Fallen);
+		if(open)
+			return true;
+	}
+	const int walk = atlas_.stalk(from, to);
+	return walk >= 0 && walk <= budget;
 }
 
 int Rulebook::reachOf(const Position & position, Node rival) const
@@ -194,13 +211,21 @@ int Rulebook::reachOf(const Position & position, Node rival) const
 
 bool Rulebook::nears(const Position & position, Node rival, int captain) const
 {
-	const Captain & hero = position.captains[captain];
+	return nears(position, rival, position.captains[captain]);
+}
+
+bool Rulebook::nears(const Position & position, Node rival, const Captain & hero) const
+{
 	int reach = reachOf(position, rival);
 	if(hero.to == NoNode || hero.gone <= 0)
 		return reaches(position, rival, hero.at, reach);
 	const Way * leg = atlas_.way(hero.at, hero.to);
 	int left = leg ? std::max(0, leg->cost - hero.gone) : 0;
-	return reaches(position, rival, hero.at, reach - hero.gone) || reaches(position, rival, hero.to, reach - left);
+	if(reaches(position, rival, hero.at, reach - hero.gone) || reaches(position, rival, hero.to, reach - left))
+		return true;
+	const int dAt = atlas_.stalk(rival, hero.at);
+	const int dTo = atlas_.stalk(rival, hero.to);
+	return dAt >= 0 && dTo >= 0 && std::max(dAt - hero.gone, dTo - left) <= reach;
 }
 
 void Rulebook::surrender(Position & position, int seat) const
