@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <map>
+#include <optional>
 
 using vanguard::Owner;
 using vanguard::Res;
@@ -107,21 +108,40 @@ int strongest(const Start & start)
 	return best;
 }
 
+struct Pick
+{
+	Start start;
+	int chosen = 0;
+	int64_t ours = 0;
+};
+
+std::optional<Pick> pickHero(const Args & args)
+{
+	Pick pick{load(args.words[0])};
+	if(pick.start.heroes.empty())
+		return std::nullopt;
+	pick.chosen = strongest(pick.start);
+	for(size_t i = 0; i < pick.start.heroes.size(); ++i)
+		if(pick.start.heroes[i].id == args.number("hero", -1))
+			pick.chosen = static_cast<int>(i);
+	const HeroSpec & hero = pick.start.heroes[pick.chosen];
+	pick.ours = static_cast<int64_t>(static_cast<double>(hero.army.total()) * hero.might);
+	return pick;
+}
+
 }
 
 int guardsCommand(const Args & args)
 {
 	if(args.words.empty())
 		return 2;
-	Start start = load(args.words[0]);
-	if(start.heroes.empty())
+	std::optional<Pick> pick = pickHero(args);
+	if(!pick)
 		return 1;
-	int chosen = strongest(start);
-	for(size_t i = 0; i < start.heroes.size(); ++i)
-		if(start.heroes[i].id == args.number("hero", -1))
-			chosen = static_cast<int>(i);
+	const Start & start = pick->start;
+	const int chosen = pick->chosen;
+	const int64_t ours = pick->ours;
 	const HeroSpec & hero = start.heroes[chosen];
-	const int64_t ours = static_cast<int64_t>(static_cast<double>(hero.army.total()) * hero.might);
 	const double within = args.real("days", 4.0);
 	Atlas atlas(start);
 	RatioOdds odds;
@@ -198,6 +218,29 @@ int guardsCommand(const Args & args)
 		post.alone.print("alone");
 		post.deeper.print("deeper");
 		std::printf(" | lookouts %d\n", post.lookouts);
+	}
+	return 0;
+}
+
+int reachCommand(const Args & args)
+{
+	if(args.words.empty())
+		return 2;
+	std::optional<Pick> pick = pickHero(args);
+	if(!pick)
+		return 1;
+	Atlas atlas(pick->start);
+	RatioOdds odds;
+	for(size_t i = 0; i < pick->start.places.size(); ++i)
+	{
+		const PlaceSpec & place = pick->start.places[i];
+		if(place.owner == Owner::Us || (place.kind != "dwelling" && place.kind != "mine" && place.kind != "town"))
+			continue;
+		const Trail trail = trailTo(atlas, atlas.campNode(pick->chosen), atlas.placeNode(static_cast<int>(i)));
+		double chance = 1.0;
+		for(const Node guard : trail.guards)
+			chance = std::min(chance, odds.chance(pick->ours, atlas.place(guard)->guard));
+		std::printf("reach %d %s %s reached %d days %.1f chance %.2f\n", place.id, place.kind.c_str(), place.owner == Owner::Other ? "other" : "none", trail.reached ? 1 : 0, static_cast<double>(trail.cost) / std::max(1, pick->start.heroes[pick->chosen].daily), chance);
 	}
 	return 0;
 }

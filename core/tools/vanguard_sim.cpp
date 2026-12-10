@@ -875,6 +875,13 @@ void aheadLine(const char * label, const Rulebook & rules, const Position & posi
 		for(size_t i = 0; i < at.marks.size() && i < start.places.size(); ++i)
 			if((at.marks[i] & Ours) && !(marks[i] & Ours) && start.places[i].kind == "town")
 				std::printf(" d%d:TOWN@%d,%d", at.day, start.places[i].tile.x, start.places[i].tile.y);
+		for(size_t i = 0; i < at.marks.size() && i < start.places.size(); ++i)
+		{
+			const std::string & kind = start.places[i].kind;
+			if(((at.marks[i] & Ours) && !(marks[i] & Ours)) || ((at.marks[i] & Taken) && !(marks[i] & Taken)))
+				if(kind == "mine" || kind == "dwelling")
+					std::printf(" d%d:%s@%d,%d", at.day, kind == "mine" ? "MINE" : "DWELLING", start.places[i].tile.x, start.places[i].tile.y);
+		}
 		marks = at.marks;
 		if(!trace)
 			return;
@@ -1049,6 +1056,8 @@ int main(int argc, char ** argv)
 			return mornings(args);
 		if(command == "guards")
 			return guardsCommand(args);
+		if(command == "reach")
+			return reachCommand(args);
 	}
 	catch(const std::exception & error)
 	{
