@@ -134,8 +134,20 @@ TEST(Output, TailWorthCreditsMightPastTheHorizon)
 	const double stretch = 3.0;
 	stronger.position.captains[0].might = 1.1;
 	const auto inner = std::make_shared<const OutputWorth>(Fortnight);
-	const TailWorth tail(inner, stretch);
+	const TailWorth tail(inner, stretch, Fortnight);
 	const double army = static_cast<double>(stronger.position.captains[0].army.total());
 	EXPECT_DOUBLE_EQ(tail.of(world.rules, world.position), inner->of(world.rules, world.position));
 	EXPECT_NEAR(tail.of(stronger.rules, stronger.position) - inner->of(stronger.rules, stronger.position), army * 0.1 * stretch, 1e-6);
+}
+
+TEST(Output, TailWorthCreditsGoldIncomePastTheHorizon)
+{
+	World world(village(true));
+	World earning(village(true));
+	world.position.purse[Res::Gold] = 1000000;
+	earning.position.purse[Res::Gold] = 1000000;
+	earning.position.income[Res::Gold] += 1000;
+	const TailWorth tail(std::make_shared<const OutputWorth>(Fortnight), 5.0, Fortnight);
+	const double inner = OutputWorth(Fortnight).of(earning.rules, earning.position) - OutputWorth(Fortnight).of(world.rules, world.position);
+	EXPECT_NEAR(tail.of(earning.rules, earning.position) - tail.of(world.rules, world.position) - inner, 5.0 * Fortnight * 1000 / Habits{}.armyGold, 1e-6);
 }

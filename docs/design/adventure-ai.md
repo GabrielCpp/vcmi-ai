@@ -703,6 +703,10 @@ Revision log:
   its own targets once the garrison reaches a quarter of the general's army (simulator r58). The
   reason: on 62 of 411 days in `runs/c1-arm28` the plan expected an empty garrison and the game left
   the troops behind.
+- R61. Section 2, Judgement's span. The bred seat's tail score credits the gold income it holds past
+  the horizon with the stretch it gives hero levels (simulator r60). The plugin passes the 14-day
+  look-ahead as the span. The reason: a gold mine or a town paid nothing outside the window, so the
+  breeder kept plans that walked past holdings in reach.
 
 Lookups resolved:
 

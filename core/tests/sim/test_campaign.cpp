@@ -831,8 +831,35 @@ TEST(Play, TailWorthTakesAFightThatPaysInLevels)
 	ASSERT_LT(took.captains[0].army.total(), idled.captains[0].army.total());
 	const auto output = std::make_shared<const OutputWorth>(14);
 	EXPECT_LT(output->of(rules, took), output->of(rules, idled));
-	const TailWorth tail(output, 5.0);
+	const TailWorth tail(output, 5.0, 14);
 	EXPECT_GT(tail.of(rules, took), tail.of(rules, idled));
+}
+
+TEST(Play, TailWorthTakesAGoldMineOverAChestTheTownsCannotSpend)
+{
+	Start start = grass(12, 12);
+	addHero(start, 0, 0);
+	int mine = addPlace(start, 8, 0);
+	start.places[mine].renewal = Renewal::Owned;
+	start.places[mine].gift.daily[Res::Gold] = 1000;
+	int chest = addPlace(start, 0, 8);
+	start.places[chest].renewal = Renewal::Never;
+	start.places[chest].gift.once[Res::Gold] = 3000;
+	FixedOdds odds(1.0, 0.6);
+	Atlas atlas(start, quiet());
+	Rulebook rules(atlas, odds);
+	Plan takesMine;
+	takesMine.targets = {{{atlas.placeNode(mine), false}}};
+	Plan takesChest;
+	takesChest.targets = {{{atlas.placeNode(chest), false}}};
+	const Position minePos = play(rules, first(atlas, 1), takesMine, 1);
+	const Position chestPos = play(rules, first(atlas, 1), takesChest, 1);
+	ASSERT_TRUE(minePos.marks[atlas.placeNode(mine)] & Ours);
+	ASSERT_FALSE(minePos.marks[atlas.placeNode(chest)] & Taken);
+	ASSERT_TRUE(chestPos.marks[atlas.placeNode(chest)] & Taken);
+	ASSERT_FALSE(chestPos.marks[atlas.placeNode(mine)] & Ours);
+	const TailWorth tail(std::make_shared<const OutputWorth>(14), 5.0, 14);
+	EXPECT_GT(tail.of(rules, minePos), tail.of(rules, chestPos));
 }
 
 TEST(Play, HiresNoMoreThanTheHabitAllows)

@@ -187,7 +187,7 @@ void VanguardAI::choosePlanner()
 		double stretch = BredStretch;
 		if(const char * given = std::getenv("VANGUARD_STRETCH"))
 			stretch = std::max(0.0, std::atof(given));
-		worth = std::make_shared<vanguard::sim::TailWorth>(std::make_shared<vanguard::sim::OutputWorth>(alone), stretch);
+		worth = std::make_shared<vanguard::sim::TailWorth>(std::make_shared<vanguard::sim::OutputWorth>(alone), stretch, drill.ahead);
 	}
 	std::shared_ptr<const vanguard::sim::Reckoning> reckoning = std::make_shared<vanguard::sim::LastEvening>();
 	if(!drill.judged)

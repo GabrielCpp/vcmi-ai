@@ -68,12 +68,13 @@ private:
 class TailWorth : public Worth
 {
 public:
-	TailWorth(std::shared_ptr<const Worth> inner, double stretch);
+	TailWorth(std::shared_ptr<const Worth> inner, double stretch, int span);
 	double of(const Rulebook & rulebook, const Position & position) const override;
 
 private:
 	std::shared_ptr<const Worth> inner;
 	double stretch;
+	int span;
 };
 
 class Reckoning
