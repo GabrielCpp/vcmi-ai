@@ -674,6 +674,13 @@ Revision log:
   reason: copy games are decided by fights between heroes (the first won fight picks the winner
   22 times in 31), so these switches reach engagement, retreat and the fight itself. No setting
   or surrender arm read above one half (`runs/arm-loss`, `runs/arm-keep`, `runs/arm-surrender`).
+- R56. Section 2, Judgement's price of experience. The bred planner can judge a plan by the Output
+  worth plus a tail that counts the might a hero's levels add for the troops it leads, `stretch`
+  times as much as the army it holds (simulator r50). The default stretch is 5.0. The reason: a
+  level adds about 2% to a hero's troops for the rest of the game and the 14-day horizon cannot
+  see it, so Vanguard skipped the neutral fights Nullkiller2 takes (3 to 12 fights and level 1 to 5
+  at day 28 against 16 to 25 fights and level 4 to 9). `VANGUARD_WORTH=tail` turns it on, and the
+  arena's ladder keeps `output` until a gate says otherwise.
 
 Lookups resolved:
 

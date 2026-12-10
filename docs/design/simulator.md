@@ -157,6 +157,7 @@ Two makers produce it: the live game, and a file saved from a live game.
 | Army worth | One variant: the troops of every captain and seat at the horizon, the number the arena writes (revised, r2) | Other variants |
 | Lead worth | One variant: the fighting strength of the strongest captain at the horizon (r12) | Other variants |
 | Prospect worth | One variant: the Lead worth plus the troops the seat's gold income buys over the days it is given, at the default gold price of army (r20) | Other variants |
+| Tail worth | One variant: an inner worth plus the troops of each living captain times the might its levels added since the morning, times a stretch (r50) | Other variants |
 | Reckoning | The role: the worth of each evening of a played month in, the worth of the month out (r18) | The Worth that priced the evenings |
 | Last evening | One variant: the month is worth its last evening. For a planner told the day it is judged on (r18) | Other variants |
 | Every evening | One variant: the month is worth the mean of its evenings. For a planner with no judged day (r18) | Other variants |
@@ -706,6 +707,12 @@ Revision log:
   - Mapping. `Campaigner::playRound` (`core/src/sim/campaigner.cpp`), `Drill` (`core/include/vanguard/sim/campaigner.h`).
   - Built. The core runs 492 tests, one new in `core/tests/sim/test_campaigner.cpp`.
   - Checked in play. In `runs/p1-smoke4` the general stayed 1762 on all 28 days. The 5% margin changed it 12 times in `runs/p1-smoke` and 14 in `runs/p1-smoke2` when a held none was added. A held none with the 50% margin kept no general for all 28 days in `runs/p1-smoke3`.
+- r50. Section 2, Appraisal. A new variant, the Tail worth, counts the might a level adds past the horizon.
+  - Who feels it. A player who faces Vanguard meets a main hero that reaches level 1 to 5 by day 28 against Nullkiller2's 4 to 9, because the plan skips the neutral fights that cost troops and pay in levels.
+  - The cause. A level adds about 2% to its hero's troops for the rest of the game. The Output worth sees only the army held within 14 days, so a fight that costs 15% of the army and brings two levels scores below staying home.
+  - The rule. `Captain::born` holds the hero's might at the morning, and at a hire. `TailWorth(inner, stretch)` returns the inner worth plus `stretch` times the sum over living captains of `army.total() * (might - born)`. The plugin builds it over the Output worth with `VANGUARD_WORTH=tail`, and `VANGUARD_STRETCH` sets the stretch. The default stretch is 5.0, (84 - 14) / 14, where 84 is the median day of the decided games in `runs/ladder4-r43`: a level pays for the 70 days of a game past the 14-day horizon, in fortnights. `arena/run.py` and `arena/ladder.py` take `--worth tail` and `--stretch`, and the ladder's default worth stays `output`.
+  - Mapping. `Captain` (`core/include/vanguard/sim/position.h`), `TailWorth` (`core/include/vanguard/sim/worth.h`, `core/src/sim/worth.cpp`), `VanguardAI::choosePlanner` (`plugin/VanguardAI.cpp`).
+  - Built. The core runs 494 tests, two new: `Output.TailWorthCreditsMightPastTheHorizon` and `Play.TailWorthTakesAFightThatPaysInLevels`, red before the change.
 
 **Lookups resolved.**
 

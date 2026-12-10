@@ -714,3 +714,29 @@ TEST(Play, AGeneralComesHomeForTheTroopsThatWait)
 	EXPECT_EQ(end.captains[1].army.total(), 40);
 	EXPECT_EQ(end.seats[0].garrison.total(), 0);
 }
+
+TEST(Play, TailWorthTakesAFightThatPaysInLevels)
+{
+	Start start = grass(12, 12);
+	addHero(start, 0, 0);
+	start.heroes[0].gain = 0.02;
+	int guard = addPlace(start, 3, 0);
+	start.places[guard].guard = 600;
+	start.places[guard].guardExperience = 2000;
+	FixedOdds odds(1.0, 0.6);
+	Atlas atlas(start, quiet());
+	Rulebook rules(atlas, odds);
+	Plan fights;
+	fights.targets = {{{atlas.placeNode(guard), false}}};
+	Plan stays;
+	stays.habits.experienceGold = 0.0;
+	const Position took = play(rules, first(atlas, 1), fights, 1);
+	const Position idled = play(rules, first(atlas, 1), stays, 1);
+	ASSERT_EQ(took.won, 1);
+	ASSERT_GT(took.captains[0].level, idled.captains[0].level);
+	ASSERT_LT(took.captains[0].army.total(), idled.captains[0].army.total());
+	const auto output = std::make_shared<const OutputWorth>(14);
+	EXPECT_LT(output->of(rules, took), output->of(rules, idled));
+	const TailWorth tail(output, 5.0);
+	EXPECT_GT(tail.of(rules, took), tail.of(rules, idled));
+}

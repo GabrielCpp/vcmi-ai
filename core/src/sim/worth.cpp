@@ -96,6 +96,21 @@ double OutputWorth::of(const Rulebook & rulebook, const Position & position) con
 	return MusterWorth::mustered(seatsAlone(rulebook, position, days)) - MusterWorth::fallen(rulebook, position);
 }
 
+TailWorth::TailWorth(std::shared_ptr<const Worth> inner, double stretch)
+	: inner(std::move(inner))
+	, stretch(stretch)
+{
+}
+
+double TailWorth::of(const Rulebook & rulebook, const Position & position) const
+{
+	double tail = 0.0;
+	for(const Captain & hero : position.captains)
+		if(hero.alive)
+			tail += static_cast<double>(hero.army.total()) * (hero.might - hero.born);
+	return inner->of(rulebook, position) + stretch * tail;
+}
+
 double LastEvening::of(const std::vector<double> & evenings) const
 {
 	return evenings.empty() ? 0.0 : evenings.back();

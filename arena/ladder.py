@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 RUN = Path(__file__).resolve().parent / "run.py"
-BRED = ["--worth", "output", "--rolling", "--beyond", "likeness"]
+BRED = ["--rolling", "--beyond", "likeness"]
 
 
 def parse_args() -> argparse.Namespace:
@@ -30,6 +30,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--surrender", type=float, default=None, help="the strength ratio below which a nullkiller seat's hero surrenders to an enemy hero")
     parser.add_argument("--tune", default=None, help="Nullkiller2 settings a nullkiller seat overrides, as key=value pairs split by commas")
     parser.add_argument("--profile", default=None, help="the Nullkiller2 settings profile a nullkiller seat plays with")
+    parser.add_argument("--worth", choices=["army", "lead", "prospect", "muster", "output", "tail"], default="output", help="what a bred seat judges a plan by")
+    parser.add_argument("--stretch", type=float, default=None, help="the weight the tail worth gives the might a hero's levels added, by default the plugin's own")
     parser.add_argument("--build", type=Path, default=None, help="the build folder that holds the client and the plugin")
     return parser.parse_args()
 
@@ -62,8 +64,12 @@ def play(args: argparse.Namespace, game: tuple[Path, list[str], str]) -> dict[st
         "--cpu-shares", str(args.cpu_shares),
         "--planner",
         args.planner,
+        "--worth",
+        args.worth,
         *BRED,
     ]
+    if args.stretch is not None:
+        command += ["--stretch", str(args.stretch)]
     if args.profile:
         command += ["--profile", args.profile]
     if args.tune:

@@ -91,6 +91,7 @@ Position first(const Atlas & atlas, uint64_t seed)
 		captain.daily = hero.daily;
 		captain.army = hero.army;
 		captain.might = hero.might;
+		captain.born = hero.might;
 		captain.gain = hero.gain;
 		captain.level = hero.level;
 		captain.experience = hero.experience;

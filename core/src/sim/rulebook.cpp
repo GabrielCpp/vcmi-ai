@@ -1009,6 +1009,7 @@ bool Rulebook::hire(Position & position, int seat) const
 		*offer = Army(rules.hireToken);
 	}
 	hero.might = rules.hireMight;
+	hero.born = rules.hireMight;
 	hero.gain = rules.hireGain;
 	hero.level = 1;
 	position.captains.push_back(hero);

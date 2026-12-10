@@ -2,6 +2,7 @@
 
 #include "vanguard/sim/position.h"
 
+#include <memory>
 #include <vector>
 
 namespace vanguard::sim
@@ -62,6 +63,17 @@ public:
 
 private:
 	int days;
+};
+
+class TailWorth : public Worth
+{
+public:
+	TailWorth(std::shared_ptr<const Worth> inner, double stretch);
+	double of(const Rulebook & rulebook, const Position & position) const override;
+
+private:
+	std::shared_ptr<const Worth> inner;
+	double stretch;
 };
 
 class Reckoning

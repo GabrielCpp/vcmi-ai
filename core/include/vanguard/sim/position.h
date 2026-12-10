@@ -28,6 +28,7 @@ struct Captain
 	int daily = 0;
 	Army army;
 	double might = 1.0;
+	double born = 1.0;
 	double gain = 0.0;
 	int level = 1;
 	int64_t experience = 0;

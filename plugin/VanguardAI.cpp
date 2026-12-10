@@ -42,6 +42,7 @@ namespace
 
 constexpr int BredMonths = 12000;
 constexpr std::chrono::milliseconds BredTime{6000};
+constexpr double BredStretch = 5.0;
 
 class Truth : public vanguard::sim::Beyond
 {
@@ -178,6 +179,13 @@ void VanguardAI::choosePlanner()
 		worth = std::make_shared<vanguard::sim::MusterWorth>(drill.ahead);
 	else if(scored == "output")
 		worth = std::make_shared<vanguard::sim::OutputWorth>(drill.ahead);
+	else if(scored == "tail")
+	{
+		double stretch = BredStretch;
+		if(const char * given = std::getenv("VANGUARD_STRETCH"))
+			stretch = std::max(0.0, std::atof(given));
+		worth = std::make_shared<vanguard::sim::TailWorth>(std::make_shared<vanguard::sim::OutputWorth>(drill.ahead), stretch);
+	}
 	std::shared_ptr<const vanguard::sim::Reckoning> reckoning = std::make_shared<vanguard::sim::LastEvening>();
 	if(!drill.judged)
 		reckoning = std::make_shared<vanguard::sim::EveryEvening>();

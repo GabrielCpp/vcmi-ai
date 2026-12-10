@@ -126,3 +126,16 @@ TEST(Output, AHeroLostCostsTheMusterWhatItsHireCosts)
 	world.position.captains[0].alive = false;
 	EXPECT_DOUBLE_EQ(living - MusterWorth(0).of(world.rules, world.position), 2500 / Habits{}.armyGold);
 }
+
+TEST(Output, TailWorthCreditsMightPastTheHorizon)
+{
+	World world(townStart());
+	World stronger(townStart());
+	const double stretch = 3.0;
+	stronger.position.captains[0].might = 1.1;
+	const auto inner = std::make_shared<const OutputWorth>(Fortnight);
+	const TailWorth tail(inner, stretch);
+	const double army = static_cast<double>(stronger.position.captains[0].army.total());
+	EXPECT_DOUBLE_EQ(tail.of(world.rules, world.position), inner->of(world.rules, world.position));
+	EXPECT_NEAR(tail.of(stronger.rules, stronger.position) - inner->of(stronger.rules, stronger.position), army * 0.1 * stretch, 1e-6);
+}
