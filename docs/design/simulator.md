@@ -147,7 +147,7 @@ Two makers produce it: the live game, and a file saved from a live game.
 | Budget | How long one search may run: a count of months, and a clock when the game sets one (r6) | What is searched |
 | Brief | A plan in the game's own names, object ids and tiles, so it outlives one day's Atlas (r6) | Node numbers |
 | Campaigner | One variant of the planner in the game: breed from yesterday's Brief on today's Start, then give today's orders to the Herald (r6). It keeps yesterday's general unless the bred one scores more than 50% better (r48, r49). It looks and breeds again in the same day when a hero with movement left has seen new land (r23). The orders come from the Land the plan was scored in (r26) | How an order is carried out |
-| Herald | Carrying today's orders out in the game, in order, with a report of each (r6). A hero that arrives where unseen land was in sight gets no further order in that round (r23), and neither does one sent to the edge of the fog (r26). A hero stops for the day before a standing guard it would not dare today (r44). Each round the general first attacks the strongest guard it reaches today at 97% odds (r45), or the strongest hero when the plan names no general (r47) | Why an order was chosen |
+| Herald | Carrying today's orders out in the game, in order, with a report of each (r6). A hero that arrives where unseen land was in sight gets no further order in that round (r23), and neither does one sent to the edge of the fog (r26). A hero stops for the day before a standing guard it would not dare today (r44). Each round the general first attacks the strongest guard it reaches today at the plan's caution, clamped to 80% to 97% (r51), or the strongest hero when the plan names no general (r47) | Why an order was chosen |
 
 **Appraisal**
 
@@ -713,6 +713,12 @@ Revision log:
   - The rule. `Captain::born` holds the hero's might at the morning, and at a hire. `TailWorth(inner, stretch)` returns the inner worth plus `stretch` times the sum over living captains of `army.total() * (might - born)`. The plugin builds it over the Output worth with `VANGUARD_WORTH=tail`, and `VANGUARD_STRETCH` sets the stretch. The default stretch is 5.0, (84 - 14) / 14, where 84 is the median day of the decided games in `runs/ladder4-r43`: a level pays for the 70 days of a game past the 14-day horizon, in fortnights. `arena/run.py` and `arena/ladder.py` take `--worth tail` and `--stretch`, and the ladder's default worth stays `output`.
   - Mapping. `Captain` (`core/include/vanguard/sim/position.h`), `TailWorth` (`core/include/vanguard/sim/worth.h`, `core/src/sim/worth.cpp`), `VanguardAI::choosePlanner` (`plugin/VanguardAI.cpp`).
   - Built. The core runs 494 tests, two new: `Output.TailWorthCreditsMightPastTheHorizon` and `Play.TailWorthTakesAFightThatPaysInLevels`, red before the change.
+- r51. Section 2, Herald. The strike step attacks at the plan's caution, clamped to 80% to 97%, in place of a fixed 97%.
+  - Who feels it. A player who faces Vanguard meets a main hero that passes by guards the plan priced as worth a fight, because the plan breeds `habits.caution` and the hands ignored it.
+  - The cause. `strike` used a constant 97% bar (r45, r47), so the plan the Worth chose was not the plan played.
+  - The rule. `Herald::strike` takes `habits.caution` of the played plan, clamped to [0.80, 0.97], as the odds a guard needs before the general attacks it.
+  - Mapping. `Herald::strike` (`core/src/sim/campaigner.cpp`).
+  - Built. The core runs 495 tests, one new: `Campaigning.StrikesAtThePlannedCaution`, red before the change.
 
 **Lookups resolved.**
 

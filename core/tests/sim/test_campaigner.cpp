@@ -290,6 +290,21 @@ Campaigner campaigner(Start start, std::shared_ptr<const Breeder> breeder)
 	return Campaigner([start] { return start; }, std::move(breeder), std::make_shared<FixedOdds>(1.0), Drill{200, 2, 3, 0, {}, 3, {}});
 }
 
+class SureOf : public Meeting
+{
+public:
+	explicit SureOf(double odds)
+		: odds(odds)
+	{
+	}
+
+	double chance(int64_t, int64_t) const override { return odds; }
+	double loss(int64_t, int64_t) const override { return 0.0; }
+
+private:
+	double odds;
+};
+
 class Led : public Worth
 {
 public:
@@ -576,6 +591,30 @@ TEST(Campaigning, TheGeneralStrikesTheStrongestGuardItBeatsToday)
 
 	ASSERT_FALSE(walks(game).empty());
 	EXPECT_EQ(walks(game).front(), "move 0 4 0");
+}
+
+std::vector<std::string> strikesAt(double caution)
+{
+	auto told = std::make_shared<Told>();
+	Start start = guarded();
+	told->plan.lead = 0;
+	told->plan.habits.caution = caution;
+	Recorder game(start);
+	game.band[0].strength = 1000;
+	game.band[0].movePoints = 1500;
+	game.standing = {Guard{71, {4, 0, 0}, 600}};
+	game.distance = {{{4, 0, 0}, 0.4}};
+	Campaigner planner([start] { return start; }, told, std::make_shared<SureOf>(0.9), Drill{200, 2, 3, 0, {}, 3, {}});
+	planner.takeTurn(game);
+	return walks(game);
+}
+
+TEST(Campaigning, StrikesAtThePlannedCaution)
+{
+	const std::vector<std::string> bold = strikesAt(0.88);
+	const std::vector<std::string> wary = strikesAt(0.95);
+	EXPECT_GT(std::count(bold.begin(), bold.end(), "move 0 4 0"), 0);
+	EXPECT_EQ(std::count(wary.begin(), wary.end(), "move 0 4 0"), 0);
 }
 
 TEST(Campaigning, TheGeneralStrikesNoGuardBeyondToday)

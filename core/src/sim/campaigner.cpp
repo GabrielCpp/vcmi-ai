@@ -12,7 +12,8 @@ namespace vanguard::sim
 namespace
 {
 
-constexpr double StrikeChance = 0.97;
+constexpr double StrikeCeiling = 0.97;
+constexpr double StrikeFloor = 0.80;
 
 struct Index
 {
@@ -246,11 +247,12 @@ private:
 		const auto captain = std::find(heroes.begin(), heroes.end(), chief);
 		if(captain == heroes.end())
 			return;
+		const double bar = std::clamp(caution, StrikeFloor, StrikeCeiling);
 		const std::vector<Guard> standing = game.guards();
 		const Guard * best = nullptr;
 		for(const Guard & guard : standing)
 		{
-			if(meeting.chance(hero->strength, guard.strength) < StrikeChance)
+			if(meeting.chance(hero->strength, guard.strength) < bar)
 				continue;
 			const std::optional<double> days = game.daysTo(chief, guard.tile);
 			if(!days || *days >= 1.0)
