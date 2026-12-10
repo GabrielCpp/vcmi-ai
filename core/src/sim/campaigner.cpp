@@ -106,9 +106,18 @@ public:
 
 	TurnReport carryOut(const std::vector<Order> & orders)
 	{
-		strike();
+		bool struck = false;
 		for(const Order & order : orders)
+		{
+			if(!struck && (std::holds_alternative<Leg>(order) || std::holds_alternative<Venture>(order) || std::holds_alternative<Carry>(order)))
+			{
+				strike();
+				struck = true;
+			}
 			std::visit([this](const auto & each) { give(each); }, order);
+		}
+		if(!struck)
+			strike();
 		answer(true);
 		muster();
 		report.rounds = 1;
@@ -199,6 +208,13 @@ private:
 		report.events.push_back(Spent{recruit, game.recruit(recruit.town, recruit.level, recruit.count)});
 		levied.insert(levy.seat);
 		stale = true;
+		const ObjectId chief = general();
+		const ObjectId town = recruit.town;
+		if(chief != NoObject)
+			game.takeGarrison(chief, town);
+		else
+			for(const Hero & hero : game.heroes())
+				game.takeGarrison(hero.id, town);
 	}
 
 	void give(const Refit & refit)

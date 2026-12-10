@@ -765,6 +765,12 @@ Revision log:
   - The rule. `courier` runs before the plan's targets. When the best errand takes a seat's garrison and that garrison is at least `CourierShare` (a quarter) of the general's army, the captain walks to the seat or carries. A captain that arrives carrying delivers at once, before the general walks on in the same round. `--orders` prints each town's garrison in the morning and the evening.
   - Mapping. `courier`, `Errand::from` and `act` (`core/src/sim/campaign.cpp`), `orders` (`core/tools/vanguard_sim.cpp`).
   - Built. The core runs 519 tests, three new: `Play.ACaptainWithItsOwnTargetsStillCarriesABigGarrisonToTheGeneral` and `Play.ABigGarrisonReachesTheGeneralWithinDays`, red before the change, and `Play.ASmallGarrisonLeavesTheCaptainOnItsTargets`, which guards the threshold.
+- r59. Section 2, Herald (r45, r51). The Herald moves a purchase into the hero standing in the town at the moment of purchase, before the general's strike leaves.
+  - Who feels it. A player who faces Vanguard meets a general that left a town with the troops it had just bought still inside.
+  - The cause. `Rulebook::collect` hands a purchase to the general standing in the seat when the forecast buys. The Herald struck first and levied after, so the general had left when the purchase came.
+  - The rule. `give(Levy)` takes the garrison into the general, or into every hero when the plan names none, right after the recruit. The strike runs before the first hero order, after the purchases.
+  - Mapping. `Herald::give` and `Herald::carryOut` (`core/src/sim/campaigner.cpp`).
+  - Built. The core runs 521 tests, two new: `Herald.ALevyGoesToTheGeneralInTheTownBeforeItStrikes`, red before the change, and `Herald.ALevyGoesToTheHeroInTheTownBeforeItWalksOff`, which was green before: the muster ahead of each leg already covered that case.
 
 **Lookups resolved.**
 

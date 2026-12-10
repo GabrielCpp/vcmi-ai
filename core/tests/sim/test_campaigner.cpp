@@ -786,6 +786,51 @@ TEST(Campaigning, AHiredHeroLeavesItsTroopsForTheGeneral)
 	EXPECT_FALSE(spoke(game, "leave 0 11"));
 }
 
+TEST(Herald, ALevyGoesToTheHeroInTheTownBeforeItWalksOff)
+{
+	auto told = std::make_shared<Told>();
+	Start start = choice();
+	start.heroes[0].tile = {5, 5, 0};
+	const int prize = addPlace(start, 9, 9);
+	start.places[prize].gift.once[Res::Gold] = 100;
+	Atlas atlas(start, quiet());
+	told->plan.builds = {{1}};
+	told->plan.targets = {{Target{atlas.placeNode(prize), false}}};
+	Recorder game(start);
+	Campaigner planner = campaigner(start, told);
+	planner.takeTurn(game);
+
+	const auto taken = std::find(game.said.begin(), game.said.end(), "garrison 0 7");
+	const auto moved = std::find(game.said.begin(), game.said.end(), "move 0 9 9");
+	ASSERT_NE(moved, game.said.end());
+	EXPECT_LT(taken, moved);
+}
+
+TEST(Herald, ALevyGoesToTheGeneralInTheTownBeforeItStrikes)
+{
+	auto told = std::make_shared<Told>();
+	Start start = choice();
+	start.heroes[0].tile = {5, 5, 0};
+	const int guard = addPlace(start, 7, 5);
+	start.places[guard].id = 71;
+	start.places[guard].zone = true;
+	start.places[guard].guard = 600;
+	told->plan.lead = 0;
+	told->plan.builds = {{1}};
+	Recorder game(start);
+	game.band[0].strength = 1000;
+	game.band[0].movePoints = 1500;
+	game.standing = {Guard{71, {7, 5, 0}, 600}};
+	game.distance = {{{7, 5, 0}, 0.4}};
+	Campaigner planner([start] { return start; }, told, std::make_shared<SureOf>(0.9), Drill{200, 2, 3, 0, {}, 3, {}});
+	planner.takeTurn(game);
+
+	const auto taken = std::find(game.said.begin(), game.said.end(), "garrison 0 7");
+	const auto struck = std::find(game.said.begin(), game.said.end(), "move 0 7 5");
+	ASSERT_NE(struck, game.said.end());
+	EXPECT_LT(taken, struck);
+}
+
 TEST(Campaigning, AHeroThatComesHomeLeavesItsTroopsForTheGeneral)
 {
 	auto told = std::make_shared<Told>();

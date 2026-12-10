@@ -697,6 +697,12 @@ Revision log:
   the forecast and the day's orders agree. A hero stops short, or walks to a held town or to the
   nearest spot the enemy cannot reach. Left for S6: a rival that strikes more than once a night,
   joining the general as an answer, and a town's wall.
+- R60. Section 2, Herald. The bred seat's Herald moves a purchase into the hero standing in the town
+  at the moment of purchase, as the forecast assumes, and the general's strike waits until the
+  purchases are given (simulator r59). A captain also carries a seat's garrison to the general before
+  its own targets once the garrison reaches a quarter of the general's army (simulator r58). The
+  reason: on 62 of 411 days in `runs/c1-arm28` the plan expected an empty garrison and the game left
+  the troops behind.
 
 Lookups resolved:
 
