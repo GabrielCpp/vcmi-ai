@@ -497,34 +497,80 @@ int64_t awaited(const Position & position, const Resources & cost)
 	return std::max<int64_t>(0, cost[Res::Gold] - position.income[Res::Gold] * days);
 }
 
-bool stranded(const Position & position, const Resources & cost)
+Resources unearned(const Position & position, const Resources & cost)
 {
+	Resources lack;
 	for(int i = 0; i < ResCount; ++i)
 		if(i != static_cast<int>(Res::Gold) && cost.amount[i] > position.purse.amount[i] && position.income.amount[i] <= 0)
+			lack.amount[i] = cost.amount[i] - position.purse.amount[i];
+	return lack;
+}
+
+bool stranded(const Context & context, const Position & position, const Resources & cost)
+{
+	const Resources & price = context.atlas.start().rules.price;
+	const Resources lack = unearned(position, cost);
+	for(int i = 0; i < ResCount; ++i)
+		if(lack.amount[i] > 0 && price.amount[i] <= 0)
 			return true;
 	return false;
+}
+
+int64_t outlay(const Context & context, const Resources & lack)
+{
+	const Resources & price = context.atlas.start().rules.price;
+	int64_t gold = 0;
+	for(int i = 0; i < ResCount; ++i)
+		gold += lack.amount[i] * price.amount[i];
+	return gold;
+}
+
+void stock(const Context & context, Position & position, const Resources & lack)
+{
+	for(int i = 0; i < ResCount; ++i)
+		if(lack.amount[i] > 0 && context.rulebook.buy(position, static_cast<Res>(i), lack.amount[i]) && context.orders)
+			context.orders->push_back(Buy{static_cast<Res>(i), lack.amount[i]});
+}
+
+int target(const Context & context, const Position & position, int seat)
+{
+	const TownSpec & town = context.atlas.start().towns[seat];
+	if(seat >= static_cast<int>(context.plan.builds.size()))
+		return -1;
+	for(int goal : context.plan.builds[seat])
+	{
+		if(goal < 0 || goal >= static_cast<int>(town.buildings.size()) || position.seats[seat].built[goal])
+			continue;
+		if(context.rulebook.heldElsewhere(position, seat, goal))
+			continue;
+		int index = stepToward(context, position, seat, goal);
+		if(index >= 0 && !stranded(context, position, town.buildings[index].cost))
+			return index;
+	}
+	return -1;
 }
 
 int64_t works(const Context & context, Position & position, int seat)
 {
 	const TownSpec & town = context.atlas.start().towns[seat];
-	if(seat < static_cast<int>(context.plan.builds.size()))
-		for(int goal : context.plan.builds[seat])
-		{
-			if(goal < 0 || goal >= static_cast<int>(town.buildings.size()) || position.seats[seat].built[goal])
-				continue;
-			if(context.rulebook.heldElsewhere(position, seat, goal))
-				continue;
-			int index = stepToward(context, position, seat, goal);
-			if(index < 0 || stranded(position, town.buildings[index].cost))
-				continue;
-			if(raise(context, position, seat, index))
-				return 0;
-			return awaited(position, town.buildings[index].cost);
-		}
-	int index = defaultBuilding(context, position, seat);
+	const int index = target(context, position, seat);
 	if(index >= 0)
-		raise(context, position, seat, index);
+	{
+		if(raise(context, position, seat, index))
+			return 0;
+		const Resources & cost = town.buildings[index].cost;
+		const Resources lack = unearned(position, cost);
+		Resources need = cost;
+		if(const int64_t gold = outlay(context, lack); gold > 0)
+		{
+			need -= lack;
+			need[Res::Gold] = std::max(cost[Res::Gold], context.plan.habits.reserve) + gold;
+		}
+		return awaited(position, need);
+	}
+	const int fallback = defaultBuilding(context, position, seat);
+	if(fallback >= 0)
+		raise(context, position, seat, fallback);
 	return 0;
 }
 
@@ -634,11 +680,24 @@ void act(const Context & context, Position & position)
 void trade(const Context & context, Position & position)
 {
 	const Resources sold = context.rulebook.sell(position);
-	if(!context.orders)
-		return;
-	for(int i = 0; i < ResCount; ++i)
-		if(sold.amount[i] > 0)
-			context.orders->push_back(Sell{static_cast<Res>(i), sold.amount[i]});
+	if(context.orders)
+		for(int i = 0; i < ResCount; ++i)
+			if(sold.amount[i] > 0)
+				context.orders->push_back(Sell{static_cast<Res>(i), sold.amount[i]});
+	const int seats = static_cast<int>(position.seats.size());
+	for(int s = 0; s < seats; ++s)
+	{
+		if(!context.rulebook.holds(position, s))
+			continue;
+		const int index = target(context, position, s);
+		if(index < 0)
+			continue;
+		const Resources & cost = context.atlas.start().towns[s].buildings[index].cost;
+		const Resources lack = unearned(position, cost);
+		const int64_t gold = outlay(context, lack);
+		if(gold > 0 && position.purse[Res::Gold] >= std::max(cost[Res::Gold], context.plan.habits.reserve) + gold)
+			stock(context, position, lack);
+	}
 }
 
 std::vector<int64_t> toil(const Context & context, Position & position)
@@ -652,9 +711,40 @@ std::vector<int64_t> toil(const Context & context, Position & position)
 	return keep;
 }
 
+void provision(const Context & context, Position & position, int seat, int64_t keep)
+{
+	if(!context.rulebook.holds(position, seat))
+		return;
+	const TownSpec & town = context.atlas.start().towns[seat];
+	const Seat & state = position.seats[seat];
+	for(size_t level = 0; level < state.waiting.size(); ++level)
+	{
+		const int dwelling = context.rulebook.dwellingOf(position, seat, static_cast<int>(level));
+		if(dwelling < 0)
+			continue;
+		const Resources & unit = town.buildings[dwelling].unitCost;
+		for(int count = state.waiting[level]; count > 0; --count)
+		{
+			Resources cost;
+			for(int i = 0; i < ResCount; ++i)
+				cost.amount[i] = unit.amount[i] * count;
+			if(stranded(context, position, cost))
+				continue;
+			const Resources lack = unearned(position, cost);
+			const int64_t gold = outlay(context, lack);
+			if(position.purse[Res::Gold] - keep < cost[Res::Gold] + gold)
+				continue;
+			stock(context, position, lack);
+			break;
+		}
+	}
+}
+
 void enlist(const Context & context, Position & position)
 {
 	const int seats = static_cast<int>(position.seats.size());
+	for(int s = 0; s < seats; ++s)
+		provision(context, position, s, kept(context, s));
 	for(int s = 0; s < seats; ++s)
 		levy(context, position, s, kept(context, s));
 	for(int s = 0; s < seats; ++s)

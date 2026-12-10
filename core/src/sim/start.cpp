@@ -359,6 +359,7 @@ void write(const Start & start, std::ostream & out)
 	out << '\n';
 	out << "growth " << start.rules.guardGrowth << '\n';
 	out << "sale " << text(start.rules.sale) << '\n';
+	out << "price " << text(start.rules.price) << '\n';
 
 	out << "size " << ground.size.x << ' ' << ground.size.y << ' ' << ground.size.z << '\n';
 	const auto steps = legend(ground.step);
@@ -537,6 +538,8 @@ Start read(std::istream & in)
 			start.rules.guardGrowth = line.value<int>();
 		else if(key == "sale")
 			start.rules.sale = line.resources();
+		else if(key == "price")
+			start.rules.price = line.resources();
 		else if(key == "tavern")
 		{
 			offered = true;

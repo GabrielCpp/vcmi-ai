@@ -32,6 +32,8 @@ Start sample()
 	start.rules.guardGrowth = 10;
 	start.rules.sale[Res::Wood] = 25;
 	start.rules.sale[Res::Gems] = 50;
+	start.rules.price[Res::Ore] = 4;
+	start.rules.price[Res::Mercury] = 9;
 	start.rules.heroCap = 6;
 
 	start.ground.size = {4, 3, 2};
@@ -207,7 +209,7 @@ TEST(Start, ANameWithASpaceIsWrittenAsOneWord)
 TEST(Start, RefusesAnotherVersion)
 {
 	std::string text = written(sample());
-	replace(text, "vanguard-start 5", "vanguard-start 6");
+	replace(text, "vanguard-start 6", "vanguard-start 7");
 	std::istringstream in(text);
 	EXPECT_THROW(read(in), BadStart);
 }
@@ -277,7 +279,7 @@ TEST(Start, ATextWithNoUsedLineLeavesEveryPlaceFresh)
 TEST(Start, ATextWithNoSideLineLeavesEveryTileOpen)
 {
 	std::string text = written(sample());
-	replace(text, "vanguard-start 5", "vanguard-start 2");
+	replace(text, "vanguard-start 6", "vanguard-start 2");
 	replace(text, "side 2 1 0 253\n", "");
 	std::istringstream in(text);
 	const Start start = read(in);
@@ -298,6 +300,14 @@ TEST(Start, ATextWithNoSaleLineSellsNothing)
 	replace(text, "sale wood:25,gems:50\n", "");
 	std::istringstream in(text);
 	EXPECT_EQ(read(in).rules.sale, Resources{});
+}
+
+TEST(Start, ATextWithNoPriceLineBuysNothing)
+{
+	std::string text = written(sample());
+	replace(text, "price mercury:9,ore:4\n", "");
+	std::istringstream in(text);
+	EXPECT_EQ(read(in).rules.price, Resources{});
 }
 
 TEST(Start, RefusesAGroundThatDoesNotMatchItsSize)
@@ -393,7 +403,7 @@ TEST(Start, KindsComeBackTheSameFromTheirText)
 TEST(Start, AStartOfVersionOneReadsEveryArmyAsOneKind)
 {
 	std::string text = written(sample());
-	replace(text, "vanguard-start 5", "vanguard-start 1");
+	replace(text, "vanguard-start 6", "vanguard-start 1");
 	replaceAll(text, " kind -1", "");
 	replaceAll(text, " lone 0", "");
 	replaceAll(text, "-1:", "");

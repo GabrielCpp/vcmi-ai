@@ -301,6 +301,11 @@ void VanguardAI::takeTurn()
 				logAi->info("Vanguard %s day %d: sells %d of resource %d: %d", playerID.toString(), day,
 					static_cast<int>(sold->sale.amount), static_cast<int>(sold->sale.resource), sold->done ? 1 : 0);
 			}
+			else if(const auto * bought = std::get_if<vanguard::Bought>(&event))
+			{
+				logAi->info("Vanguard %s day %d: buys %d of resource %d: %d", playerID.toString(), day,
+					static_cast<int>(bought->sale.amount), static_cast<int>(bought->sale.resource), bought->done ? 1 : 0);
+			}
 			else
 			{
 				const auto & spent = std::get<vanguard::Spent>(event);

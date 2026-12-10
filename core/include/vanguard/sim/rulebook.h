@@ -30,6 +30,7 @@ public:
 	int64_t refits(const Position & position, int seat, const Army & army, int64_t keep) const;
 	bool hire(Position & position, int seat) const;
 	Resources sell(Position & position) const;
+	bool buy(Position & position, Res resource, int64_t amount) const;
 	bool muster(Position & position, int captain) const;
 	bool leave(Position & position, int captain) const;
 	int seatUnder(const Position & position, int captain) const;
@@ -49,6 +50,7 @@ public:
 	bool canBuild(const Position & position, int seat, int building) const;
 	bool needsMet(const Position & position, int seat, int building) const;
 	bool heldElsewhere(const Position & position, int seat, int building) const;
+	int dwellingOf(const Position & position, int seat, int level) const;
 	int64_t guardAt(const Position & position, Node place) const;
 
 private:
@@ -65,7 +67,6 @@ private:
 	bool visit(Position & position, int captain) const;
 	void give(Position & position, int captain, Node place) const;
 	void earn(Position & position, int captain, int64_t experience) const;
-	int dwellingOf(const Position & position, int seat, int level) const;
 	int64_t buy(Position & position, int seat, int dwelling, int64_t count, int64_t keep) const;
 	int tierOf(int seat, int kind) const;
 	int64_t promote(const Position & position, int seat, const std::vector<Army *> & armies, Resources & purse, int64_t keep, std::vector<int> * done) const;

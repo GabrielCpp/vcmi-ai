@@ -50,6 +50,28 @@ TEST(Rulebook, ASaleTurnsSpareResourcesIntoGold)
 	EXPECT_EQ(world.position.tally.soldGold, 500);
 }
 
+TEST(Rulebook, BuyChargesTheMarketPrice)
+{
+	Start start = choice();
+	start.rules.price[Res::Ore] = 4;
+	start.purse[Res::Ore] = 2;
+	World world(start);
+	EXPECT_TRUE(world.rules.buy(world.position, Res::Ore, 5));
+	EXPECT_EQ(world.position.purse[Res::Ore], 7);
+	EXPECT_EQ(world.position.purse[Res::Gold], 1000 - 5 * 4);
+}
+
+TEST(Rulebook, BuyRefusesWithoutAPriceOrTheGold)
+{
+	Start start = choice();
+	start.rules.price[Res::Ore] = 400;
+	World world(start);
+	EXPECT_FALSE(world.rules.buy(world.position, Res::Ore, 3));
+	EXPECT_FALSE(world.rules.buy(world.position, Res::Wood, 1));
+	EXPECT_EQ(world.position.purse[Res::Gold], 1000);
+	EXPECT_EQ(world.position.purse[Res::Ore], 0);
+}
+
 TEST(Rulebook, ASaleKeepsWhatAnUnbuiltBuildingCosts)
 {
 	Start start = choice();

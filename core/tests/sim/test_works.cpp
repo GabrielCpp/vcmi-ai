@@ -82,6 +82,41 @@ TEST(Works, AGoalShortOfAResourceNobodyEarnsGivesWayToTheNextGoal)
 	EXPECT_TRUE(raises(world, plan, Lair));
 }
 
+TEST(Works, BuysTheOreTheNextBuildingLacks)
+{
+	Start start = hamlet(true);
+	start.towns[0].buildings[Hall].built = false;
+	start.towns[0].buildings[Hall].cost[Res::Ore] = 5;
+	start.rules.price[Res::Ore] = 100;
+	start.purse[Res::Ore] = 3;
+	World world(start);
+	Plan plan;
+	plan.builds = {{Hall, Lair}};
+	const std::vector<Order> orders = today(world.rules, world.position, plan, 3);
+	const auto buy = std::find(orders.begin(), orders.end(), Order{(Buy{Res::Ore, 2})});
+	const auto raise = std::find(orders.begin(), orders.end(), Order{(Raise{0, Hall})});
+	ASSERT_NE(buy, orders.end());
+	ASSERT_NE(raise, orders.end());
+	EXPECT_LT(buy, raise);
+	EXPECT_FALSE(raises(world, plan, Lair));
+}
+
+TEST(Works, BuysNothingWhenTheGoldAboveTheReserveFallsShort)
+{
+	Start start = hamlet(true);
+	start.towns[0].buildings[Hall].built = false;
+	start.towns[0].buildings[Hall].cost[Res::Ore] = 5;
+	start.rules.price[Res::Ore] = 1000;
+	start.purse[Res::Gold] = 2500;
+	start.purse[Res::Ore] = 3;
+	World world(start);
+	Plan plan;
+	plan.builds = {{Hall, Lair}};
+	const std::vector<Order> orders = today(world.rules, world.position, plan, 3);
+	EXPECT_EQ(std::find(orders.begin(), orders.end(), Order{(Buy{Res::Ore, 2})}), orders.end());
+	EXPECT_FALSE(raises(world, plan, Lair));
+}
+
 TEST(Works, AGoalShortOfAnEarnedResourceStillWaits)
 {
 	Start start = hamlet(true);

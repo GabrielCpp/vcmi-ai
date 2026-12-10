@@ -498,6 +498,7 @@ sim::Start survey(CCallback & cb, PlayerColor player, const Foes & foes, bool pa
 	start.rules.heroCap = cb.getSettings().getInteger(EGameSettings::HEROES_PER_PLAYER_ON_MAP_CAP);
 	start.rules.guardGrowth = static_cast<int>(cb.getSettings().getInteger(EGameSettings::CREATURES_WEEKLY_GROWTH_PERCENT));
 	start.rules.sale = game.salePrices();
+	start.rules.price = game.buyPrices();
 	for(const auto & creature : LIBRARY->creh->objects)
 	{
 		if(!creature)

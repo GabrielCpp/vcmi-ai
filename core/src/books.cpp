@@ -63,6 +63,16 @@ bool sell(Resources & purse, const Resources & prices, Res resource, int64_t amo
 	return true;
 }
 
+bool buy(Resources & purse, const Resources & prices, Res resource, int64_t amount)
+{
+	const int64_t price = prices[resource];
+	if(resource == Res::Gold || price <= 0 || amount <= 0 || amount * price > purse[Res::Gold])
+		return false;
+	purse[Res::Gold] -= amount * price;
+	purse[resource] += amount;
+	return true;
+}
+
 bool standsOn(const std::vector<Guard> & guards, ObjectId guard, Tile tile)
 {
 	return std::any_of(guards.begin(), guards.end(), [&](const Guard & g) {

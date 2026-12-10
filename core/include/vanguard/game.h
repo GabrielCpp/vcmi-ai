@@ -37,6 +37,7 @@ public:
 	virtual int upgrade(ObjectId town, ObjectId holder, int slot) = 0;
 	virtual bool hire(ObjectId town) = 0;
 	virtual bool sell(Res resource, int64_t amount) = 0;
+	virtual bool buy(Res resource, int64_t amount) = 0;
 	virtual bool takeGarrison(ObjectId hero, ObjectId town) = 0;
 	virtual bool leaveGarrison(ObjectId hero, ObjectId town) = 0;
 	virtual MoveResult carry(ObjectId hero, ObjectId to) = 0;

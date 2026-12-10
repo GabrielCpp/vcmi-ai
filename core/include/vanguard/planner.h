@@ -33,7 +33,15 @@ struct Sold
 	friend bool operator==(const Sold &, const Sold &) = default;
 };
 
-using Event = std::variant<Spent, Step, Sold>;
+struct Bought
+{
+	Sale sale;
+	bool done = false;
+
+	friend bool operator==(const Bought &, const Bought &) = default;
+};
+
+using Event = std::variant<Spent, Step, Sold, Bought>;
 
 struct TurnReport
 {

@@ -12,7 +12,7 @@
 namespace vanguard::sim
 {
 
-inline constexpr int StartVersion = 5;
+inline constexpr int StartVersion = 6;
 
 enum class Renewal
 {
@@ -134,6 +134,7 @@ struct Rules
 	int heroCap = 8;
 	int guardGrowth = 0;
 	Resources sale;
+	Resources price;
 
 	friend bool operator==(const Rules &, const Rules &) = default;
 };

@@ -78,6 +78,14 @@ struct Sell
 	friend bool operator==(const Sell &, const Sell &) = default;
 };
 
+struct Buy
+{
+	Res resource = Res::Ore;
+	int64_t amount = 0;
+
+	friend bool operator==(const Buy &, const Buy &) = default;
+};
+
 struct Raise
 {
 	int seat = 0;
@@ -134,7 +142,7 @@ struct Carry
 	friend bool operator==(const Carry &, const Carry &) = default;
 };
 
-using Order = std::variant<Sell, Raise, Call, Levy, Refit, Leg, Venture, Carry>;
+using Order = std::variant<Sell, Buy, Raise, Call, Levy, Refit, Leg, Venture, Carry>;
 
 std::vector<Order> today(const Rulebook & rulebook, Position position, const Plan & plan, int lastDay);
 

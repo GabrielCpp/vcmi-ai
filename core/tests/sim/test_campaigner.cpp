@@ -89,6 +89,12 @@ public:
 		return true;
 	}
 
+	bool buy(Res resource, int64_t amount) override
+	{
+		say("buy", {static_cast<int>(resource), static_cast<int>(amount)});
+		return true;
+	}
+
 	bool takeGarrison(ObjectId hero, ObjectId town) override
 	{
 		say("garrison", {hero, town});

@@ -1,5 +1,6 @@
 #include "vanguard/sim/rulebook.h"
 
+#include "vanguard/books.h"
 #include "vanguard/judgement.h"
 
 #include <algorithm>
@@ -841,6 +842,11 @@ Resources Rulebook::sell(Position & position) const
 		position.tally.soldGold += spare * prices.amount[i];
 	}
 	return sold;
+}
+
+bool Rulebook::buy(Position & position, Res resource, int64_t amount) const
+{
+	return books::buy(position.purse, atlas_.start().rules.price, resource, amount);
 }
 
 void Rulebook::collect(Position & position, int seat) const

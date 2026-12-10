@@ -703,7 +703,7 @@ const CGTownInstance * VcmiGame::marketTown() const
 	return nullptr;
 }
 
-vanguard::Resources VcmiGame::salePrices() const
+vanguard::Resources VcmiGame::marketPrices(bool selling) const
 {
 	vanguard::Resources prices;
 	const CGTownInstance * town = marketTown();
@@ -716,10 +716,24 @@ vanguard::Resources VcmiGame::salePrices() const
 	{
 		int given = 0;
 		int got = 0;
-		if(market.getOffer(resource, gold, given, got, EMarketMode::RESOURCE_RESOURCE) && given == 1)
+		if(!market.getOffer(selling ? resource : gold, selling ? gold : resource, given, got, EMarketMode::RESOURCE_RESOURCE))
+			continue;
+		if(selling && given == 1)
 			prices.amount[resource] = got;
+		else if(!selling && got == 1)
+			prices.amount[resource] = given;
 	}
 	return prices;
+}
+
+vanguard::Resources VcmiGame::salePrices() const
+{
+	return marketPrices(true);
+}
+
+vanguard::Resources VcmiGame::buyPrices() const
+{
+	return marketPrices(false);
 }
 
 std::vector<vanguard::Hero> VcmiGame::heroes() const
@@ -1139,6 +1153,24 @@ bool VcmiGame::sell(vanguard::Res resource, int64_t amount)
 	cb.trade(town->id, EMarketMode::RESOURCE_RESOURCE, given, GameResID(EGameResID::GOLD), static_cast<ui32>(amount));
 	settle();
 	return cb.getResourceAmount(given) < before;
+}
+
+bool VcmiGame::buy(vanguard::Res resource, int64_t amount)
+{
+	const CGTownInstance * town = marketTown();
+	if(!town || resource == vanguard::Res::Gold || amount <= 0)
+		return false;
+
+	const int price = static_cast<int>(buyPrices().amount[static_cast<int>(resource)]);
+	const GameResID gold(EGameResID::GOLD);
+	const int before = cb.getResourceAmount(gold);
+	if(price <= 0 || before < amount * price)
+		return false;
+
+	seen.reset();
+	cb.trade(town->id, EMarketMode::RESOURCE_RESOURCE, gold, GameResID(static_cast<int>(resource)), static_cast<ui32>(amount * price));
+	settle();
+	return cb.getResourceAmount(gold) < before;
 }
 
 bool VcmiGame::hire(vanguard::ObjectId townId)

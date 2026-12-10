@@ -745,6 +745,11 @@ Revision log:
   - Mapping. `stranded` and `works` (`core/src/sim/campaign.cpp`).
   - Checked on saved mornings. With `--worth tail --rolling --reckon every` the town of days 6, 7 and 8 held 3525, 4875 and 3725 gold in the morning. The evening held 4050, 4875 and 3525 before the change, with no raise on any of the three days, and 1025, 2375 and 3250 after it, with a raise on each.
   - Built. The core runs 500 tests, two new: `Works.AGoalShortOfAResourceNobodyEarnsGivesWayToTheNextGoal`, red before the change, and `Works.AGoalShortOfAnEarnedResourceStillWaits`.
+- r56. Section 2, Works and Herald. The market buys. A seat that earns none of a resource its next build or its waiting troops lack, and whose market sells it, buys the shortfall with gold.
+  - Who feels it. A player who faces Vanguard sees a town idle on a building that needs a few ore or wood the market sells at 100 to 250 gold a unit.
+  - The rule. `Rules::price` holds the gold a seat pays for one unit of each resource, and the Start text gains a `price` line (version 6, older texts read it as empty). `Rulebook::buy` converts gold at that price. `trade` buys the shortfall of the next build when the purse holds the build's gold, or the reserve, whichever is higher, plus the price of the shortfall. `enlist` buys the shortfall of the most waiting troops the gold above the seat's keep pays for, before the levy. A resource with a price is not unearned, so `works` no longer skips a goal for it, and while the gold falls short the goal waits and keeps that sum back. The new Order `Buy` reaches the game through `Commands::buy` and the report through `Bought`.
+  - Mapping. `trade`, `provision`, `target` and `works` (`core/src/sim/campaign.cpp`), `Rulebook::buy` (`core/src/sim/rulebook.cpp`), `Rules::price` (`core/include/vanguard/sim/start.h`), `VcmiGame::buy` and `VcmiGame::buyPrices` (`plugin/`).
+  - Built. The core runs 505 tests, five new: `Rulebook.BuyChargesTheMarketPrice`, `Rulebook.BuyRefusesWithoutAPriceOrTheGold`, `Works.BuysTheOreTheNextBuildingLacks`, `Works.BuysNothingWhenTheGoldAboveTheReserveFallsShort` and `Start.ATextWithNoPriceLineBuysNothing`. `Rulebook.BuyChargesTheMarketPrice`, `Works.BuysTheOreTheNextBuildingLacks` and `Works.BuysNothingWhenTheGoldAboveTheReserveFallsShort` are red before the change.
 
 **Lookups resolved.**
 

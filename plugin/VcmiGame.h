@@ -38,6 +38,7 @@ public:
 	int day() const override;
 	vanguard::Resources purse() const override;
 	vanguard::Resources salePrices() const override;
+	vanguard::Resources buyPrices() const;
 	std::vector<vanguard::Hero> heroes() const override;
 	std::vector<vanguard::Town> towns() const override;
 	std::vector<vanguard::Prize> prizes() const override;
@@ -54,6 +55,7 @@ public:
 	int upgrade(vanguard::ObjectId town, vanguard::ObjectId holder, int slot) override;
 	bool hire(vanguard::ObjectId town) override;
 	bool sell(vanguard::Res resource, int64_t amount) override;
+	bool buy(vanguard::Res resource, int64_t amount) override;
 	bool takeGarrison(vanguard::ObjectId hero, vanguard::ObjectId town) override;
 	bool leaveGarrison(vanguard::ObjectId hero, vanguard::ObjectId town) override;
 	vanguard::MoveResult carry(vanguard::ObjectId hero, vanguard::ObjectId to) override;
@@ -81,6 +83,7 @@ private:
 	const CGHeroInstance * ourHero(vanguard::ObjectId id) const;
 	const CGTownInstance * ourTown(vanguard::ObjectId id) const;
 	const CGTownInstance * marketTown() const;
+	vanguard::Resources marketPrices(bool selling) const;
 	bool monsterAt(const int3 & at) const;
 	void makeRoomAt(const CGHeroInstance & buyer, const int3 & at);
 	bool atGate(const CGHeroInstance & walker, const CGTownInstance & town) const;

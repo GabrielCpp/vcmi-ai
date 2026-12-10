@@ -151,6 +151,11 @@ private:
 		report.events.push_back(Sold{Sale{sell.resource, sell.amount}, game.sell(sell.resource, sell.amount)});
 	}
 
+	void give(const Buy & buy)
+	{
+		report.events.push_back(Bought{Sale{buy.resource, buy.amount}, game.buy(buy.resource, buy.amount)});
+	}
+
 	void give(const Raise & raise)
 	{
 		const TownSpec & town = start.towns[raise.seat];

@@ -41,6 +41,7 @@ public:
 	int upgrade(ObjectId town, ObjectId holder, int slot) override;
 	bool hire(ObjectId town) override;
 	bool sell(Res resource, int64_t amount) override;
+	bool buy(Res resource, int64_t amount) override;
 	bool takeGarrison(ObjectId hero, ObjectId town) override;
 	bool leaveGarrison(ObjectId hero, ObjectId town) override;
 	MoveResult carry(ObjectId hero, ObjectId to) override;
@@ -433,6 +434,11 @@ bool Sketch::hire(ObjectId)
 bool Sketch::sell(Res resource, int64_t amount)
 {
 	return books::sell(purseNow, prices, resource, amount);
+}
+
+bool Sketch::buy(Res, int64_t)
+{
+	return false;
 }
 
 bool Sketch::takeGarrison(ObjectId id, ObjectId townId)

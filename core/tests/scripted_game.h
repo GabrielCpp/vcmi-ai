@@ -24,6 +24,7 @@ struct ScriptedOptions
 	std::vector<RecruitOption> dwellingRecruits;
 	int64_t dwellingGuard = 0;
 	Resources salePrices;
+	Resources buyPrices;
 	Resources stillToBuild;
 };
 
@@ -38,6 +39,7 @@ struct Command
 		Garrison,
 		Hire,
 		Sell,
+		Buy,
 		Leave
 	};
 
@@ -71,6 +73,7 @@ public:
 	int upgrade(ObjectId town, ObjectId holder, int slot) override;
 	bool hire(ObjectId town) override;
 	bool sell(Res resource, int64_t amount) override;
+	bool buy(Res resource, int64_t amount) override;
 	bool takeGarrison(ObjectId hero, ObjectId town) override;
 	bool leaveGarrison(ObjectId hero, ObjectId town) override;
 	MoveResult carry(ObjectId hero, ObjectId to) override;

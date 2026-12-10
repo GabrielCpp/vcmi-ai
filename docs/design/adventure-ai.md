@@ -686,6 +686,12 @@ Revision log:
   r54). The reason: a town a plan takes counts only for the days left in that span, so at 14 days
   the plan does not pay a fight and a walk for it. On saved mornings with a neutral town in the
   start the kept plan takes it on 0 of 9 mornings at 14 days and 9 of 9 at 42.
+- R58. Section 2, Herald and game port. The bred planner buys a resource at the market when the next
+  building or the waiting troops lack it and no building earns it (simulator r56). The game port
+  gains `Commands::buy`, and the survey reads the gold price of each resource from the market. The
+  reason: a town stood idle for three days with 3.5k to 4.9k gold on a building that lacked two
+  wood (simulator r55), and the market sells wood for gold. A goal that lacks a resource nobody
+  earns or sells passes to the next goal (r55).
 
 Lookups resolved:
 

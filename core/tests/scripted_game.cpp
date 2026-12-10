@@ -484,6 +484,12 @@ bool ScriptedGame::sell(Res resource, int64_t amount)
 	return books::sell(purseNow, options.salePrices, resource, amount);
 }
 
+bool ScriptedGame::buy(Res resource, int64_t amount)
+{
+	commandLog.push_back(Command{Command::Kind::Buy, NoObject, Tile{}, static_cast<int>(resource), static_cast<int>(amount)});
+	return books::buy(purseNow, options.buyPrices, resource, amount);
+}
+
 bool ScriptedGame::takeGarrison(ObjectId id, ObjectId townId)
 {
 	commandLog.push_back(Command{Command::Kind::Garrison, id, Tile{}, townId, 0});
