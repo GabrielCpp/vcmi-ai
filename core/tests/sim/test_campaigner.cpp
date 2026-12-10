@@ -296,7 +296,12 @@ public:
 	double of(const Rulebook &, const Position & position) const override
 	{
 		if(position.lead < 0)
-			return 0.0;
+		{
+			double total = 0.0;
+			for(const Captain & each : position.captains)
+				total += static_cast<double>(each.army.total()) * each.might;
+			return total;
+		}
 		const Captain & captain = position.captains[position.lead];
 		return static_cast<double>(captain.army.total()) * captain.might;
 	}
@@ -320,13 +325,13 @@ Campaigner ledBy(std::shared_ptr<const Breeder> breeder, double boost, std::shar
 	return Campaigner([boost, present] { return rivals(boost, *present); }, std::move(breeder), std::make_shared<FixedOdds>(1.0), Drill{200, 2, 3, 0, {}, 3, {}}, std::make_shared<Bare>(), std::make_shared<Led>());
 }
 
-int leadAfterTwoMornings(double boost, bool firstFalls)
+int leadAfterTwoMornings(double boost, bool firstFalls, int firstLead = 0)
 {
 	auto told = std::make_shared<Told>();
 	auto present = std::make_shared<bool>(true);
 	Campaigner planner = ledBy(told, boost, present);
 	Recorder game(rivals(boost, true));
-	told->plan.lead = 0;
+	told->plan.lead = firstLead;
 	planner.takeTurn(game);
 	*present = !firstFalls;
 	told->plan.lead = firstFalls ? 0 : 1;
@@ -967,10 +972,15 @@ TEST(Campaigning, HoldsTheGeneralAgainstANarrowMargin)
 
 TEST(Campaigning, TakesAFarStrongerGeneral)
 {
-	EXPECT_EQ(leadAfterTwoMornings(1.5, false), 5);
+	EXPECT_EQ(leadAfterTwoMornings(2.0, false), 5);
 }
 
 TEST(Campaigning, NamesANewGeneralWhenTheOldOneFell)
 {
 	EXPECT_EQ(leadAfterTwoMornings(1.02, true), 5);
+}
+
+TEST(Campaigning, AdoptsAGeneralWhenTheCarriedPlanNamedNone)
+{
+	EXPECT_EQ(leadAfterTwoMornings(1.02, false, -1), 5);
 }

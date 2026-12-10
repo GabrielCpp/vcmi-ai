@@ -146,7 +146,7 @@ Two makers produce it: the live game, and a file saved from a live game.
 | Niches | One variant of the breeder: keep the best plan of each kind and breed from all of them (r5) | Other variants |
 | Budget | How long one search may run: a count of months, and a clock when the game sets one (r6) | What is searched |
 | Brief | A plan in the game's own names, object ids and tiles, so it outlives one day's Atlas (r6) | Node numbers |
-| Campaigner | One variant of the planner in the game: breed from yesterday's Brief on today's Start, then give today's orders to the Herald (r6). It keeps yesterday's general unless the bred one scores more than 5% better (r48). It looks and breeds again in the same day when a hero with movement left has seen new land (r23). The orders come from the Land the plan was scored in (r26) | How an order is carried out |
+| Campaigner | One variant of the planner in the game: breed from yesterday's Brief on today's Start, then give today's orders to the Herald (r6). It keeps yesterday's general unless the bred one scores more than 50% better (r48, r49). It looks and breeds again in the same day when a hero with movement left has seen new land (r23). The orders come from the Land the plan was scored in (r26) | How an order is carried out |
 | Herald | Carrying today's orders out in the game, in order, with a report of each (r6). A hero that arrives where unseen land was in sight gets no further order in that round (r23), and neither does one sent to the edge of the fog (r26). A hero stops for the day before a standing guard it would not dare today (r44). Each round the general first attacks the strongest guard it reaches today at 97% odds (r45), or the strongest hero when the plan names no general (r47) | Why an order was chosen |
 
 **Appraisal**
@@ -699,6 +699,13 @@ Revision log:
   - The rule. When the bred plan names another general than the carried one and the carried general is still in the Start, the Campaigner scores a copy of the bred plan with the carried general on the same seeds and lands. The bred plan wins only when its score beats the copy by more than `Drill::leadMargin` (0.05) of the copy's absolute score. A general that fell or left the Start is replaced at once. `Outlook::general` holds the general's hero id, and the plugin logs it in the "bred" line.
   - Mapping. `Campaigner::playRound` (`core/src/sim/campaigner.cpp`), `Drill`, `Outlook` (`core/include/vanguard/sim/campaigner.h`).
   - Built. The core runs 491 tests, three new in `core/tests/sim/test_campaigner.cpp`.
+- r49. Section 2, Campaigner and General. The hold margin rises from 5% to 50%, and a plan that names no general is not held.
+  - Who feels it. A player who faces Vanguard still meets a main army that changes hands every few days after r48, 12 times in the first 27 days of `runs/p1-smoke`.
+  - The cause. On saved mornings of days 2 to 20 (`runs/p1-starts`, `mornings --leads`) the held copy of the bred plan scored 8% to 95% below it on days 6, 14, 15 and 17, because the plan's routes were bred around the new general. On days 4, 11 and 18 a plan with no general beat the held one by 2% to 45%, and a carried plan with no general let any hero in on days 2, 5, 13 and 19. The 5% margin could not hold either kind of swap.
+  - The rule. `Drill::leadMargin` is 0.5. The hold applies only while the carried general is in the Start. A carried plan with no general adopts the bred general at once.
+  - Mapping. `Campaigner::playRound` (`core/src/sim/campaigner.cpp`), `Drill` (`core/include/vanguard/sim/campaigner.h`).
+  - Built. The core runs 492 tests, one new in `core/tests/sim/test_campaigner.cpp`.
+  - Checked in play. In `runs/p1-smoke4` the general stayed 1762 on all 28 days. The 5% margin changed it 12 times in `runs/p1-smoke` and 14 in `runs/p1-smoke2` when a held none was added. A held none with the 50% margin kept no general for all 28 days in `runs/p1-smoke3`.
 
 **Lookups resolved.**
 
