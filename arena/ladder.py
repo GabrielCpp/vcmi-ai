@@ -32,6 +32,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--profile", default=None, help="the Nullkiller2 settings profile a nullkiller seat plays with")
     parser.add_argument("--worth", choices=["army", "lead", "prospect", "muster", "output", "tail"], default="output", help="what a bred seat judges a plan by")
     parser.add_argument("--stretch", type=float, default=None, help="the weight the tail worth gives the might a hero's levels added, by default the plugin's own")
+    parser.add_argument("--alone", type=int, default=None, help="the days the output and tail worths let the towns build and buy alone, by default the plugin's own")
     parser.add_argument("--build", type=Path, default=None, help="the build folder that holds the client and the plugin")
     return parser.parse_args()
 
@@ -70,6 +71,8 @@ def play(args: argparse.Namespace, game: tuple[Path, list[str], str]) -> dict[st
     ]
     if args.stretch is not None:
         command += ["--stretch", str(args.stretch)]
+    if args.alone is not None:
+        command += ["--alone", str(args.alone)]
     if args.profile:
         command += ["--profile", args.profile]
     if args.tune:

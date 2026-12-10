@@ -525,7 +525,7 @@ std::unique_ptr<Reckoning> reckoningNamed(const std::string & name)
 	throw std::runtime_error("unknown reckoning " + name);
 }
 
-std::unique_ptr<Worth> worthNamed(const std::string & name, int days = Drill{}.ahead)
+std::unique_ptr<Worth> worthNamed(const std::string & name, int days = Drill{}.ahead, int alone = Drill{}.ahead, double stretch = 5.0)
 {
 	if(name == "army")
 		return std::make_unique<ArmyWorth>();
@@ -536,7 +536,9 @@ std::unique_ptr<Worth> worthNamed(const std::string & name, int days = Drill{}.a
 	if(name == "muster")
 		return std::make_unique<MusterWorth>(days);
 	if(name == "output")
-		return std::make_unique<OutputWorth>(days);
+		return std::make_unique<OutputWorth>(alone);
+	if(name == "tail")
+		return std::make_unique<TailWorth>(std::make_shared<const OutputWorth>(alone), stretch);
 	throw std::runtime_error("unknown worth " + name);
 }
 
@@ -870,6 +872,9 @@ void aheadLine(const char * label, const Rulebook & rules, const Position & posi
 		for(size_t i = 0; i < at.marks.size() && i < start.places.size(); ++i)
 			if((at.marks[i] & Fallen) && !(marks[i] & Fallen))
 				std::printf(" d%d:%s@%d,%d", at.day, start.places[i].kind.c_str(), start.places[i].tile.x, start.places[i].tile.y);
+		for(size_t i = 0; i < at.marks.size() && i < start.places.size(); ++i)
+			if((at.marks[i] & Ours) && !(marks[i] & Ours) && start.places[i].kind == "town")
+				std::printf(" d%d:TOWN@%d,%d", at.day, start.places[i].tile.x, start.places[i].tile.y);
 		marks = at.marks;
 		if(!trace)
 			return;
@@ -970,7 +975,7 @@ int mornings(const Args & args)
 	drill.ahead = static_cast<int>(args.number("ahead", drill.ahead));
 	if(!args.has("rolling"))
 		drill.judged = static_cast<int>(args.number("judged", 28));
-	const std::unique_ptr<Worth> worth = worthNamed(args.text("worth", "army"), static_cast<int>(args.number("prospect", drill.ahead)));
+	const std::unique_ptr<Worth> worth = worthNamed(args.text("worth", "army"), static_cast<int>(args.number("prospect", drill.ahead)), static_cast<int>(args.number("alone", args.number("prospect", drill.ahead))), args.real("stretch", 5.0));
 	const std::unique_ptr<Reckoning> reckoning = reckoningNamed(args.text("reckon", "last"));
 	const std::unique_ptr<Breeder> breeder = breederNamed(args.text("breeder", "niches"));
 	RatioOdds odds(args.real("sharpness", MeasuredSharpness), args.real("toll", MeasuredToll));

@@ -731,6 +731,13 @@ Revision log:
   - The rule. None changes. No turn passed 18 s, so P5 needs no fix beyond the fields. A later part that widens the month reads the "phases" line to see which phase moved.
   - Mapping. `Campaigner::playRound` (`core/src/sim/campaigner.cpp`), `Outlook` (`core/include/vanguard/sim/campaigner.h`), `plugin/VanguardAI.cpp`.
   - Built. The core runs 497 tests, one new: `Campaigning.ReportsTheTimeOfEachPhase`, red before the change.
+- r54. Section 2, Appraisal. The days the Output and Tail worths let the towns build and buy alone become their own setting, `VANGUARD_ALONE`, with the 14-day look-ahead as its default.
+  - Who feels it. A player who faces Vanguard meets one town until day 28 where Nullkiller2 holds two by day 14, and an army half the size on day 14.
+  - The cause. `OutputWorth(days)` counts a captured town for the days it has left in those 14, so a plan that pays a fight and a walk for a town scores about what staying home scores.
+  - The rule. The plugin passes `VANGUARD_ALONE` days to `OutputWorth` and, through it, to `TailWorth`. Unset, the span is `Drill::ahead`. `arena/run.py` and `arena/ladder.py` take `--alone <days>`, and `vanguard_sim mornings` takes `--alone` and `--worth tail` with `--stretch`. The `--orders` ahead line marks a town a plan takes as `d<day>:TOWN@x,y`.
+  - Mapping. `VanguardAI::choosePlanner` (`plugin/VanguardAI.cpp`), `worthNamed` and `aheadLine` (`core/tools/vanguard_sim.cpp`).
+  - Checked on saved mornings. In `runs/t1-starts-s210` (days 3 to 21, `--worth tail --rolling --reckon every`) the kept plan takes the neutral town on 0 of 9 mornings with 14 days alone, 6 of 9 with 28 and 9 of 9 with 42. The town enters the start on day 13. In the 21 starts of `ppmap_s203_72` and the 28 of `runs/p1-starts` no neutral town is in the start.
+  - Built. The core runs 498 tests, one new: `Capture.ALongerAloneSpanPaysForATakenTown`. At 14 days alone the plan that takes the town scores 370 below staying home. At 42 days it scores 330 above.
 
 **Lookups resolved.**
 

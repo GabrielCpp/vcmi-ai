@@ -681,6 +681,11 @@ Revision log:
   see it, so Vanguard skipped the neutral fights Nullkiller2 takes (3 to 12 fights and level 1 to 5
   at day 28 against 16 to 25 fights and level 4 to 9). `VANGUARD_WORTH=tail` turns it on, and the
   arena's ladder keeps `output` until a gate says otherwise.
+- R57. Section 2, Judgement's span. The days the Output and Tail worths let the towns build and buy
+  alone are their own setting, `VANGUARD_ALONE`, and default to the 14-day look-ahead (simulator
+  r54). The reason: a town a plan takes counts only for the days left in that span, so at 14 days
+  the plan does not pay a fight and a walk for it. On saved mornings with a neutral town in the
+  start the kept plan takes it on 0 of 9 mornings at 14 days and 9 of 9 at 42.
 
 Lookups resolved:
 

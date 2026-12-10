@@ -170,6 +170,9 @@ void VanguardAI::choosePlanner()
 		beyond = std::make_shared<Truth>([this]() { return survey(*cb, playerID, foes, true); });
 	const char * judge = std::getenv("VANGUARD_WORTH");
 	const std::string scored = judge ? judge : "army";
+	int alone = drill.ahead;
+	if(const char * given = std::getenv("VANGUARD_ALONE"))
+		alone = std::max(0, std::atoi(given));
 	std::shared_ptr<const vanguard::sim::Worth> worth = std::make_shared<vanguard::sim::ArmyWorth>();
 	if(scored == "lead")
 		worth = std::make_shared<vanguard::sim::LeadWorth>();
@@ -178,13 +181,13 @@ void VanguardAI::choosePlanner()
 	else if(scored == "muster")
 		worth = std::make_shared<vanguard::sim::MusterWorth>(drill.ahead);
 	else if(scored == "output")
-		worth = std::make_shared<vanguard::sim::OutputWorth>(drill.ahead);
+		worth = std::make_shared<vanguard::sim::OutputWorth>(alone);
 	else if(scored == "tail")
 	{
 		double stretch = BredStretch;
 		if(const char * given = std::getenv("VANGUARD_STRETCH"))
 			stretch = std::max(0.0, std::atof(given));
-		worth = std::make_shared<vanguard::sim::TailWorth>(std::make_shared<vanguard::sim::OutputWorth>(drill.ahead), stretch);
+		worth = std::make_shared<vanguard::sim::TailWorth>(std::make_shared<vanguard::sim::OutputWorth>(alone), stretch);
 	}
 	std::shared_ptr<const vanguard::sim::Reckoning> reckoning = std::make_shared<vanguard::sim::LastEvening>();
 	if(!drill.judged)

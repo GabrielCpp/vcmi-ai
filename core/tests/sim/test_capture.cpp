@@ -1,6 +1,7 @@
 #include "world.h"
 
 #include "vanguard/sim/campaign.h"
+#include "vanguard/sim/worth.h"
 
 #include <sstream>
 
@@ -231,4 +232,36 @@ TEST(Capture, AnOlderTextWithNoHeldWordReadsTheTownAsHeld)
 	text.replace(version, 16, "vanguard-start 4");
 	std::istringstream in(text);
 	EXPECT_TRUE(read(in).towns[0].held);
+}
+
+TEST(Capture, ALongerAloneSpanPaysForATakenTown)
+{
+	Start start = frontier();
+	start.places[0].gift.daily[Res::Gold] = 30;
+	start.towns[0].waiting = {0, 0};
+	start.towns[0].buildings[1].built = false;
+	start.towns[0].buildings[0].daily[Res::Gold] = 60;
+	start.towns[0].garrison = Army(0);
+	start.places[0].guard = 600;
+	const int home = addTown(start, 0, 0);
+	start.towns[home].buildings = start.towns[0].buildings;
+	start.towns[home].buildings[1].built = true;
+	for(BuildingSpec & spec : start.towns[home].buildings)
+		spec.id += 10;
+	start.towns[home].waiting = {0, 0};
+	Atlas atlas(start, quiet());
+	FixedOdds odds(1.0, 0.6);
+	Rulebook rules(atlas, odds);
+	Plan takes;
+	takes.targets = {{{atlas.seatNode(0), false}}};
+	Plan stays;
+	stays.habits.caution = 1.5;
+	const Position took = play(rules, first(atlas, 1), takes, 9);
+	const Position idled = play(rules, first(atlas, 1), stays, 9);
+	ASSERT_TRUE(took.marks[atlas.seatNode(0)] & Ours);
+	ASSERT_FALSE(idled.marks[atlas.seatNode(0)] & Ours);
+	const double short14 = OutputWorth(14).of(rules, took) - OutputWorth(14).of(rules, idled);
+	const double long42 = OutputWorth(42).of(rules, took) - OutputWorth(42).of(rules, idled);
+	EXPECT_LT(short14, 0.0);
+	EXPECT_GT(long42, 0.0);
 }
