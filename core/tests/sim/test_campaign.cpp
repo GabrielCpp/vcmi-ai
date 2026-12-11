@@ -854,6 +854,17 @@ TEST(Play, ACarryTheNightForgotStillGoesOn)
 	EXPECT_GE(end.captains[1].army.total(), 1000 + 500 - 100);
 }
 
+TEST(Play, ACaptainInTheFieldWithABigArmyPassesASmallGarrisonOnItsWay)
+{
+	std::vector<int> prizes;
+	Plan plan;
+	World world = fieldWorld(500, prizes, plan);
+	world.position.seats[0].garrison = Army(100);
+	std::vector<Order> orders = today(world.rules, world.position, plan, 3);
+	EXPECT_NE(std::find(orders.begin(), orders.end(), Order{(Carry{0})}), orders.end());
+	EXPECT_EQ(std::find(orders.begin(), orders.end(), Order{(Leg{0, world.atlas.seatNode(0), false})}), orders.end());
+}
+
 TEST(Play, ASmallArmyInTheFieldLeavesTheCaptainOnItsTargets)
 {
 	std::vector<int> prizes;

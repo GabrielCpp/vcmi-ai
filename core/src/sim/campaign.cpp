@@ -407,7 +407,7 @@ struct Errand
 	int from = -1;
 };
 
-Errand errand(const Context & context, const Position & position, int captain)
+Errand errand(const Context & context, const Position & position, int captain, bool field = false)
 {
 	Errand best;
 	const Rulebook & rulebook = context.rulebook;
@@ -417,7 +417,7 @@ Errand errand(const Context & context, const Position & position, int captain)
 	const Captain & hero = position.captains[captain];
 	const Captain & chief = position.captains[general(position)];
 	const int under = rulebook.seatUnder(position, captain);
-	for(int seat = -1; seat < static_cast<int>(position.seats.size()); ++seat)
+	for(int seat = -1; seat < (field ? 0 : static_cast<int>(position.seats.size())); ++seat)
 	{
 		if(seat >= 0 && (seat == under || !rulebook.holds(position, seat)))
 			continue;
@@ -468,13 +468,20 @@ bool courier(const Context & context, Position & position, int captain)
 	const int lead = general(position);
 	if(lead < 0 || captain == lead)
 		return false;
-	const Errand best = errand(context, position, captain);
+	Errand best = errand(context, position, captain);
 	if(best.score <= 0.0)
 		return false;
 	const double bar = CourierShare * static_cast<double>(position.captains[lead].army.total());
+	const bool own = static_cast<double>(position.captains[captain].army.total()) >= bar;
+	if(best.from >= 0 && best.via != NoNode && own && static_cast<double>(position.seats[best.from].garrison.total()) < bar)
+	{
+		best = errand(context, position, captain, true);
+		if(best.score <= 0.0)
+			return false;
+	}
 	if(best.from < 0)
-		return best.via == NoNode && static_cast<double>(position.captains[captain].army.total()) >= bar && carried(context, position, captain);
-	if(static_cast<double>(position.seats[best.from].garrison.total()) < bar)
+		return best.via == NoNode && own && carried(context, position, captain);
+	if(!own && static_cast<double>(position.seats[best.from].garrison.total()) < bar)
 		return false;
 	if(best.via == NoNode)
 		return carried(context, position, captain);
