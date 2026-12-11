@@ -986,6 +986,42 @@ Plan forced(const Args & args, const Atlas & atlas, Plan plan)
 	return plan;
 }
 
+void landsLine(const Season & season, const Plan & plan)
+{
+	double won = 0.0;
+	double lost = 0.0;
+	double killed = 0.0;
+	for(uint64_t seed : season.seeds)
+	{
+		const Land * land = season.landOf(seed);
+		Position position = land ? land->first : season.first;
+		position.random = seed;
+		const Rulebook & rules = land ? land->rulebook : season.rulebook;
+		const size_t places = rules.atlas().start().places.size();
+		const int won0 = position.won;
+		const int lost0 = position.lost;
+		std::vector<uint8_t> marks = position.marks;
+		double fell = 0.0;
+		const Evening note = [&](const Position & evening)
+		{
+			for(size_t i = 0; i < places; ++i)
+			{
+				const Node node = rules.atlas().placeNode(static_cast<int>(i));
+				const std::string & kind = rules.atlas().start().places[i].kind;
+				if((evening.marks[node] & Fallen) && !(marks[node] & Fallen) && kind != "rival" && kind != "town")
+					fell += static_cast<double>(rules.guardAt(evening, node));
+			}
+			marks = evening.marks;
+		};
+		const Position end = vanguard::sim::play(rules, std::move(position), land ? land->named(plan) : plan, season.lastDay, note);
+		won += end.won - won0;
+		lost += end.lost - lost0;
+		killed += fell;
+	}
+	const double count = std::max<size_t>(1, season.seeds.size());
+	std::printf("  lands won %.2f lost %.2f killed %.0f\n", won / count, lost / count, killed / count);
+}
+
 int mornings(const Args & args)
 {
 	int months = static_cast<int>(args.number("months", 12000));
@@ -1025,6 +1061,8 @@ int mornings(const Args & args)
 		carried = lift(bred.plan, atlas);
 		std::printf("day %d general %d was %d settled %d carried %.0f bred %.0f kept %d:", day, carried.lead, was, before.lead, season.score(before), bred.worth, bred.kept);
 		tally(start, carried.lead);
+		if(args.has("landfights"))
+			landsLine(season, bred.plan);
 		if(args.has("leads"))
 			leads(season, bred.plan, start);
 		if(args.has("orders"))

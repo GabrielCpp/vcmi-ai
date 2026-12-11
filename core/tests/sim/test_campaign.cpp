@@ -545,6 +545,71 @@ TEST(Play, ADefaultCaptainAvoidsAGuardItCannotBeat)
 	EXPECT_EQ(position.purse[Res::Gold], 0);
 }
 
+namespace
+{
+
+Start bareGuardStart()
+{
+	Start start = grass(12, 12);
+	addHero(start, 0, 0);
+	start.heroes[0].gain = 0.05;
+	addHero(start, 11, 11);
+	start.heroes[1].army = Army(20000);
+	start.heroes[1].points = 100;
+	start.heroes[1].daily = 100;
+	int guard = addPlace(start, 2, 0);
+	start.places[guard].guard = 300;
+	start.places[guard].guardExperience = 20;
+	start.heroes[0].points = 300;
+	start.heroes[0].daily = 300;
+	for(int y = 1; y <= 3; ++y)
+	{
+		int chest = addPlace(start, 0, y);
+		start.places[chest].gift.once[Res::Gold] = 15;
+	}
+	return start;
+}
+
+}
+
+TEST(Play, TheGeneralFightsABareGuardThatPaysInLevelsOnTheWholeForce)
+{
+	FixedOdds odds;
+	Atlas atlas(bareGuardStart(), quiet());
+	Rulebook rules(atlas, odds);
+	Plan plan;
+	plan.lead = 0;
+	plan.habits.heroes = 2;
+	const Position position = play(rules, first(atlas, 1), plan, 1);
+	EXPECT_TRUE(position.marks[atlas.placeNode(0)] & Fallen);
+	EXPECT_GE(position.won, 1);
+}
+
+TEST(Play, ACaptainThatIsNotTheGeneralStillSkipsABareGuard)
+{
+	FixedOdds odds;
+	Atlas atlas(bareGuardStart(), quiet());
+	Rulebook rules(atlas, odds);
+	Plan plan;
+	plan.lead = 1;
+	plan.habits.heroes = 2;
+	const Position position = play(rules, first(atlas, 1), plan, 1);
+	EXPECT_FALSE(position.marks[atlas.placeNode(0)] & Fallen);
+}
+
+TEST(Campaign, ExperienceIsPricedAtWhatALevelAddsOnTheWholeForce)
+{
+	FixedOdds odds;
+	Atlas atlas(bareGuardStart(), quiet());
+	Position position = first(atlas, 1);
+	position.lead = 0;
+	Habits habits;
+	EXPECT_DOUBLE_EQ(experiencePrice(atlas, position, 0, habits), LevelPrice * 21000.0 * 0.05 / 1000.0 * habits.armyGold);
+	EXPECT_DOUBLE_EQ(experiencePrice(atlas, position, 1, habits), habits.experienceGold);
+	habits.experienceGold = 50.0;
+	EXPECT_DOUBLE_EQ(experiencePrice(atlas, position, 0, habits), 50.0);
+}
+
 TEST(Play, TheDefaultBuildsIncomeThenDwellingsThenTheirNeeds)
 {
 	Start start = grass(10, 10);

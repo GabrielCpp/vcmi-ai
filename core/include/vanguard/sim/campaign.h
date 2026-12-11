@@ -19,6 +19,7 @@ struct Target
 };
 
 constexpr double CautionFloor = 0.9;
+constexpr double LevelPrice = 5.0;
 
 struct Habits
 {
@@ -35,6 +36,8 @@ struct Habits
 
 	friend bool operator==(const Habits &, const Habits &) = default;
 };
+
+double experiencePrice(const Atlas & atlas, const Position & position, int captain, const Habits & habits);
 
 struct Plan
 {
