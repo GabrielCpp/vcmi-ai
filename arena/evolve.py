@@ -5,10 +5,12 @@ import argparse
 import json
 import math
 import random
+import statistics
 import subprocess
 import sys
 from pathlib import Path
 
+from ladder import score as read_result
 from reading import read_arm
 
 LADDER = Path(__file__).resolve().parent / "ladder.py"
@@ -37,7 +39,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--maps", type=Path, nargs="+", required=True, help="the two-player maps every member plays")
     parser.add_argument("--population", type=int, default=8, help="the members of a generation, the mean included")
     parser.add_argument("--generations", type=int, default=1, help="the generations to run")
-    parser.add_argument("--days", type=int, default=28, help="the day every game stops on and is read on")
+    parser.add_argument("--days", type=int, default=400, help="the day every game stops on, so a game plays to its end by default")
     parser.add_argument("--jobs", type=int, default=4, help="the games a member plays at the same time")
     parser.add_argument("--sigma", type=float, default=0.2, help="the relative size of a sampling step")
     parser.add_argument("--seed", type=int, default=None, help="the seed of the sampling")
@@ -85,13 +87,22 @@ def centre(vectors: list[dict[str, float]]) -> dict[str, float]:
     return clean({key: sum(vector[key] for vector in vectors) / len(vectors) for key in vectors[0]})
 
 
-def fitness(arm: dict[str, object]) -> tuple[float, float]:
+def outcomes(folder: Path) -> list[dict[str, object]]:
+    games = []
+    for sub in sorted(folder.iterdir()):
+        if sub.is_dir() and (sub / "result.json").exists():
+            result = read_result(sub, sub.name, [])
+            decided = result["ended"] not in ("broken", "day limit", "timeout") and not result["capped"]
+            winner = result["winner"] if decided else ""
+            games.append({"name": sub.name, "winner": winner, "days": result["day"], "decided": decided})
+    return games
+
+
+def fitness(arm: dict[str, object], games: list[dict[str, object]]) -> tuple[float, float, float]:
     share = arm["share"]
-    if not arm["games"] or share is None:
-        return (-1.0, 0.0)
-    won = arm["won"] or 0
-    lost = arm["lost"] or 0
-    return (float(share), float(won) - float(lost))
+    wins = sum(1 for game in games if game["winner"] == AI)
+    days = statistics.median(game["days"] for game in games) if games else 0.0
+    return (float(wins), float(days), float(share) if share is not None else 0.0)
 
 
 def play(args: argparse.Namespace, pack: Path, folder: Path) -> None:
@@ -127,12 +138,17 @@ def main() -> int:
             folder.mkdir(exist_ok=True)
             play(args, pack, folder)
             arm = read_arm(folder, args.days, AI)
-            score = fitness(arm)
+            games = outcomes(folder)
+            score = fitness(arm, games)
             scored.append({
                 "member": index,
                 "vector": vector,
-                "fitness": score[0],
+                "fitness": score[2],
                 "tiebreak": score[1],
+                "wins": int(score[0]),
+                "decided": sum(1 for game in games if game["decided"]),
+                "median_days": score[1],
+                "played": [{"name": game["name"], "winner": game["winner"], "days": game["days"]} for game in games],
                 "games": arm["games"],
                 "short": arm["short"],
                 "army": arm["army"],
@@ -143,9 +159,9 @@ def main() -> int:
                 "lost": arm["lost"],
                 "fell": arm["fell"],
             })
-            print(f"g{generation} m{index}: fitness {score[0]:.3f} fights {score[1]:+.1f} games {arm['games']} {json.dumps(vector)}", flush=True)
+            print(f"g{generation} m{index}: wins {score[0]:.0f} days {score[1]:.1f} share {score[2]:.3f} games {arm['games']} {json.dumps(vector)}", flush=True)
         (base / "scores.json").write_text(json.dumps(scored, indent=2) + "\n")
-        ranked = sorted(scored, key=lambda member: (member["fitness"], member["tiebreak"]), reverse=True)
+        ranked = sorted(scored, key=lambda member: (member["wins"], member["median_days"], member["fitness"]), reverse=True)
         best = ranked[:max(1, len(ranked) // 2)]
         mean = centre([member["vector"] for member in best])
         text = json.dumps(mean, indent=2) + "\n"
