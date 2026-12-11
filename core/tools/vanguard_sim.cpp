@@ -1061,7 +1061,9 @@ void chosen(const Args & args, const RatioOdds & odds)
 					++lookouts;
 				const PlaceSpec * place = atlas.place(leg->to);
 				const int seat = atlas.seatAt(leg->to);
-				if((place && place->renewal == Renewal::Owned) || (seat >= 0 && !rules.holds(position, seat)))
+				if((place && place->renewal == Renewal::Owned)
+					|| (place && place->kind == "dwelling" && !(position.marks[leg->to] & Ours))
+					|| (seat >= 0 && !rules.holds(position, seat)))
 					++holdings;
 			}
 			roaming += walks && !carries ? 1 : 0;
