@@ -43,6 +43,7 @@ namespace
 constexpr int BredMonths = 12000;
 constexpr std::chrono::milliseconds BredTime{6000};
 constexpr double BredStretch = 5.0;
+constexpr double BredReveal = 0.0;
 
 class Truth : public vanguard::sim::Beyond
 {
@@ -189,6 +190,11 @@ void VanguardAI::choosePlanner()
 			stretch = std::max(0.0, std::atof(given));
 		worth = std::make_shared<vanguard::sim::TailWorth>(std::make_shared<vanguard::sim::OutputWorth>(alone), stretch, drill.ahead);
 	}
+	double reveal = BredReveal;
+	if(const char * given = std::getenv("VANGUARD_REVEAL"))
+		reveal = std::max(0.0, std::atof(given));
+	if(reveal > 0.0)
+		worth = std::make_shared<vanguard::sim::RevealWorth>(worth, reveal);
 	std::shared_ptr<const vanguard::sim::Reckoning> reckoning = std::make_shared<vanguard::sim::LastEvening>();
 	if(!drill.judged)
 		reckoning = std::make_shared<vanguard::sim::EveryEvening>();
@@ -205,7 +211,7 @@ void VanguardAI::choosePlanner()
 		std::make_shared<vanguard::sim::Niches>(), std::make_shared<vanguard::sim::RatioOdds>(), drill, beyond, worth, reckoning);
 	campaigner = bred.get();
 	planner = std::move(bred);
-	logAi->info("Vanguard %s: bred planner, %d months or %d ms a turn, %s beyond the fog, judged on day %d by %s worth%s", playerID.toString(), drill.months, static_cast<int>(drill.time->count()), past, drill.judged.value_or(0), scored, drill.judged ? "" : " of every evening");
+	logAi->info("Vanguard %s: bred planner, %d months or %d ms a turn, %s beyond the fog, judged on day %d by %s worth%s, reveal price %.1f", playerID.toString(), drill.months, static_cast<int>(drill.time->count()), past, drill.judged.value_or(0), scored, drill.judged ? "" : " of every evening", reveal);
 }
 
 void VanguardAI::yourTurn(QueryID queryID)
