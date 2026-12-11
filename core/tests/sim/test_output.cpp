@@ -141,6 +141,41 @@ TEST(Output, TailWorthCreditsMightPastTheHorizon)
 	EXPECT_NEAR(tail.of(stronger.rules, stronger.position) - inner->of(stronger.rules, stronger.position), army * 0.1 * stretch, 1e-6);
 }
 
+TEST(Output, TailWorthCreditsTheGeneralsLevelsOnEveryTroop)
+{
+	Start start = townStart();
+	addHero(start, 1, 0);
+	World world(start);
+	World stronger(start);
+	const double stretch = 3.0;
+	for(World * each : {&world, &stronger})
+	{
+		each->position.captains[1].army = Army(700);
+		each->position.seats[0].garrison = Army(1000);
+		each->position.lead = 0;
+	}
+	stronger.position.captains[0].might = 1.1;
+	const auto inner = std::make_shared<const OutputWorth>(Fortnight);
+	const TailWorth tail(inner, stretch, Fortnight);
+	const double whole = static_cast<double>(stronger.position.captains[0].army.total() + stronger.position.captains[1].army.total() + 1000);
+	EXPECT_NEAR(tail.of(stronger.rules, stronger.position) - inner->of(stronger.rules, stronger.position), whole * 0.1 * stretch, 1e-6);
+}
+
+TEST(Output, TailWorthCreditsAnotherHerosLevelsOnItsOwnTroops)
+{
+	Start start = townStart();
+	addHero(start, 1, 0);
+	World world(start);
+	const double stretch = 3.0;
+	world.position.captains[1].army = Army(700);
+	world.position.seats[0].garrison = Army(1000);
+	world.position.lead = 0;
+	world.position.captains[1].might = 1.1;
+	const auto inner = std::make_shared<const OutputWorth>(Fortnight);
+	const TailWorth tail(inner, stretch, Fortnight);
+	EXPECT_NEAR(tail.of(world.rules, world.position) - inner->of(world.rules, world.position), 700 * 0.1 * stretch, 1e-6);
+}
+
 TEST(Output, TailWorthCreditsGoldIncomePastTheHorizon)
 {
 	World world(village(true));

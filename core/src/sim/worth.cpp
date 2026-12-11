@@ -107,9 +107,19 @@ TailWorth::TailWorth(std::shared_ptr<const Worth> inner, double stretch, int spa
 double TailWorth::of(const Rulebook & rulebook, const Position & position) const
 {
 	double tail = 0.0;
+	double whole = 0.0;
 	for(const Captain & hero : position.captains)
 		if(hero.alive)
-			tail += static_cast<double>(hero.army.total()) * (hero.might - hero.born) + hero.extra;
+			whole += static_cast<double>(hero.army.total());
+	for(const Seat & seat : position.seats)
+		whole += static_cast<double>(seat.garrison.total());
+	const int chief = general(position);
+	for(int i = 0; i < static_cast<int>(position.captains.size()); ++i)
+	{
+		const Captain & hero = position.captains[i];
+		if(hero.alive)
+			tail += (i == chief ? whole : static_cast<double>(hero.army.total())) * (hero.might - hero.born) + hero.extra;
+	}
 	return inner->of(rulebook, position) + stretch * (tail + static_cast<double>(position.income[Res::Gold] * span) / Habits{}.armyGold);
 }
 
