@@ -36,6 +36,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--reveal", type=float, default=None, help="the gold a bred seat's plan earns per unseen tile it brings into sight, by default the plugin's own")
     parser.add_argument("--stretch", type=float, default=None, help="the weight the tail worth gives the might a hero's levels added, by default the plugin's own")
     parser.add_argument("--alone", type=int, default=None, help="the days the output and tail worths let the towns build and buy alone, by default the plugin's own")
+    parser.add_argument("--general", choices=["strongest", "bred"], default=None, help="who leads a bred plan: the strongest hero, or the hero the breeder names, by default the plugin's own")
     parser.add_argument("--build", type=Path, default=None, help="the build folder that holds the client and the plugin")
     return parser.parse_args()
 
@@ -81,6 +82,8 @@ def play(args: argparse.Namespace, game: tuple[Path, list[str], str]) -> dict[st
         command += ["--reveal", str(args.reveal)]
     if args.alone is not None:
         command += ["--alone", str(args.alone)]
+    if args.general is not None:
+        command += ["--general", args.general]
     if args.profile:
         command += ["--profile", args.profile]
     if args.tune:

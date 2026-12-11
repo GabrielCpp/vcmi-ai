@@ -744,6 +744,7 @@ Revision log:
 - R72. Section 2, Survey. View Air, View Earth and Visions add nothing to the survey (simulator r72). The reason: the
   spells hand the fogged object positions to the AI through a callback that Vanguard does not implement, so a cast
   cannot change what `survey` reads.
+- R73. Section 2, General. Every bred plan is led by the seat's strongest hero, and the plan values that hero's levels on every troop the seat holds (simulator r73). The reason: the breeder named no general on most mornings, so the troops stayed spread and the best hero fought 2 guards a week.
 
 Lookups resolved:
 

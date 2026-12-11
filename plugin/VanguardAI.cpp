@@ -171,6 +171,8 @@ void VanguardAI::choosePlanner()
 		beyond = std::make_shared<vanguard::sim::Likeness>();
 	else if(past == "truth")
 		beyond = std::make_shared<Truth>([this]() { return survey(*cb, playerID, foes, true); });
+	const char * general = std::getenv("VANGUARD_GENERAL");
+	drill.strongestLeads = !general || std::string(general) != "bred";
 	const char * judge = std::getenv("VANGUARD_WORTH");
 	const std::string scored = judge ? judge : "army";
 	int alone = drill.ahead;

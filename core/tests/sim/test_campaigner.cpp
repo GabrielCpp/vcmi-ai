@@ -1231,6 +1231,69 @@ TEST(Campaigning, AdoptsAGeneralWhenTheCarriedPlanNamedNone)
 	EXPECT_EQ(leadAfterTwoMornings(1.02, false, -1), 5);
 }
 
+namespace
+{
+
+Start armed(int first, int second)
+{
+	Start start = grass(21, 1);
+	addHero(start, 2, 0);
+	addHero(start, 4, 0);
+	start.heroes[0].id = 3;
+	start.heroes[1].id = 5;
+	start.heroes[0].army = Army(first);
+	start.heroes[1].army = Army(second);
+	return start;
+}
+
+Campaigner strongestBy(std::shared_ptr<const Breeder> breeder, std::shared_ptr<Start> present)
+{
+	Drill drill{200, 2, 3, 0, {}, 3, {}};
+	drill.strongestLeads = true;
+	return Campaigner([present] { return *present; }, std::move(breeder), std::make_shared<FixedOdds>(1.0), drill);
+}
+
+}
+
+TEST(Campaigning, TheStrongestHeroLeadsWhenThePlanNamesNone)
+{
+	auto told = std::make_shared<Told>();
+	told->plan.lead = -1;
+	auto present = std::make_shared<Start>(armed(100, 900));
+	Campaigner planner = strongestBy(told, present);
+	Recorder game(*present);
+	planner.takeTurn(game);
+	EXPECT_EQ(planner.brief().lead, 5);
+	EXPECT_EQ(planner.outlook().general, 5);
+}
+
+TEST(Campaigning, TheStrongestHeroOverridesAWeakBredGeneral)
+{
+	auto told = std::make_shared<Told>();
+	told->plan.lead = 0;
+	auto present = std::make_shared<Start>(armed(100, 900));
+	Campaigner planner = strongestBy(told, present);
+	Recorder game(*present);
+	planner.takeTurn(game);
+	EXPECT_EQ(planner.brief().lead, 5);
+	EXPECT_EQ(planner.outlook().general, 5);
+}
+
+TEST(Campaigning, AGeneralWithinTheKeepIsNotReplaced)
+{
+	auto told = std::make_shared<Told>();
+	told->plan.lead = -1;
+	auto present = std::make_shared<Start>(armed(1000, 500));
+	Campaigner planner = strongestBy(told, present);
+	Recorder game(*present);
+	planner.takeTurn(game);
+	ASSERT_EQ(planner.brief().lead, 3);
+	*present = armed(1000, 900);
+	told->plan.lead = 1;
+	planner.takeTurn(game);
+	EXPECT_EQ(planner.brief().lead, 3);
+}
+
 TEST(Campaigning, ReportsTheTimeOfEachPhase)
 {
 	using namespace std::chrono;

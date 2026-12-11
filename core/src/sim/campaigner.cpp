@@ -631,8 +631,12 @@ bool Campaigner::playRound(Game & game, int round, TurnReport & report)
 		season.seeds.push_back(static_cast<uint64_t>(day) * 1000 + i);
 	const Plan carriedPlan = settle(carried, atlas);
 	const auto scouted = std::chrono::steady_clock::now();
+	if(drill.strongestLeads)
+		season.lead = leader(season.first, carriedPlan.lead, LeaderKeep);
 	last = breeder->breed(season, carriedPlan, budget, static_cast<uint64_t>(day) + (static_cast<uint64_t>(round) << 32));
-	if(carriedPlan.lead >= 0 && last.plan.lead != carriedPlan.lead && !season.seeds.empty())
+	if(drill.strongestLeads)
+		last.plan.lead = season.lead;
+	else if(carriedPlan.lead >= 0 && last.plan.lead != carriedPlan.lead && !season.seeds.empty())
 	{
 		Plan held = last.plan;
 		held.lead = carriedPlan.lead;

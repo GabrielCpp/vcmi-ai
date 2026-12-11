@@ -1016,7 +1016,11 @@ int mornings(const Args & args)
 			season.lands = {whole.get()};
 		}
 		Plan before = settle(args.has("fresh") ? Brief{} : carried, atlas);
+		if(args.text("general", "bred") == "strongest")
+			season.lead = leader(season.first, before.lead, LeaderKeep);
 		Bred bred = breeder->breed(season, before, months, static_cast<uint64_t>(day));
+		if(season.lead >= 0)
+			bred.plan.lead = season.lead;
 		int was = carried.lead;
 		carried = lift(bred.plan, atlas);
 		std::printf("day %d general %d was %d settled %d carried %.0f bred %.0f kept %d:", day, carried.lead, was, before.lead, season.score(before), bred.worth, bred.kept);

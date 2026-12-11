@@ -58,6 +58,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--reveal", type=float, default=None, help="the gold a bred seat's plan earns per unseen tile it brings into sight, by default the plugin's own")
     parser.add_argument("--stretch", type=float, default=None, help="the weight the tail worth gives a hero's troops times the might its levels added, by default the plugin's own")
     parser.add_argument("--alone", type=int, default=None, help="the days the output and tail worths let the towns build and buy alone, by default the plugin's look-ahead")
+    parser.add_argument("--general", choices=["strongest", "bred"], default=None, help="who leads a bred plan: the strongest hero, or the hero the breeder names, by default the plugin's own")
     parser.add_argument("--rolling", action="store_true", help="let a bred turn look two weeks past today and not end on the last day")
     parser.add_argument("--build", type=Path, default=REPO / "build", help="the build folder that holds the client and the plugin")
     parser.add_argument("--timeout", type=int, default=3600, help="seconds before the game is stopped")
@@ -153,6 +154,8 @@ def command(args: argparse.Namespace, run: Path, map_name: str) -> list[str]:
             docker += ["-e", f"VANGUARD_REVEAL={args.reveal}"]
         if args.alone is not None:
             docker += ["-e", f"VANGUARD_ALONE={args.alone}"]
+        if args.general is not None:
+            docker += ["-e", f"VANGUARD_GENERAL={args.general}"]
         if not args.rolling:
             docker += ["-e", f"VANGUARD_JUDGED_DAY={args.days}"]
     for folder in GAME_FOLDERS:

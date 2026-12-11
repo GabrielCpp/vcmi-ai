@@ -63,6 +63,7 @@ struct Drill
 	std::optional<int> judged;
 	int rounds = 4;
 	double leadMargin = 0.5;
+	bool strongestLeads = false;
 };
 
 int horizon(const Drill & drill, int day);
