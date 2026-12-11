@@ -102,6 +102,40 @@ bool aimed(const Plan & plan, Node node)
 	return false;
 }
 
+bool clear(const Rulebook & rulebook, const Position & position, const Captain & hero, Node target, double caution)
+{
+	const Atlas & atlas = rulebook.atlas();
+	const Meeting & meeting = rulebook.meeting();
+	double remaining = 1.0;
+	auto faces = [&](Node guard)
+	{
+		if(position.marks[guard] & Fallen)
+			return true;
+		const int64_t theirs = rulebook.guardAt(position, guard);
+		const int64_t ours = static_cast<int64_t>(hero.force() * std::max(0.0, remaining));
+		if(meeting.chance(ours, theirs) < caution)
+			return false;
+		remaining -= meeting.loss(ours, theirs);
+		return true;
+	};
+	Node at = hero.at;
+	for(int hops = 0; at != target && hops < atlas.size(); ++hops)
+	{
+		const Node hop = atlas.next(at, target);
+		if(hop == NoNode)
+			return false;
+		if(const Way * way = atlas.way(at, hop))
+			for(const Stop & stop : atlas.stops(*way))
+				if(!faces(stop.guard))
+					return false;
+		if(hop != target)
+			if(const PlaceSpec * place = atlas.place(hop); place && place->guard > 0 && !faces(hop))
+				return false;
+		at = hop;
+	}
+	return true;
+}
+
 void claim(const Rulebook & rulebook, const Position & position, Plan & plan, double caution)
 {
 	const Atlas & atlas = rulebook.atlas();
@@ -122,7 +156,7 @@ void claim(const Rulebook & rulebook, const Position & position, Plan & plan, do
 			const NodeInfo & info = atlas.node(node);
 			const uint8_t marks = position.marks[node];
 			const int walk = atlas.far(hero.at, node);
-			if(walk < 0 || aimed(plan, node))
+			if(walk < 0 || aimed(plan, node) || !clear(rulebook, position, hero, node, caution))
 				continue;
 			const double days = std::max(1.0, static_cast<double>(walk)) / std::max(1, hero.daily);
 			if(info.kind == NodeKind::Lookout)

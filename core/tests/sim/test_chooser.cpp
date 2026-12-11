@@ -433,3 +433,18 @@ TEST(Chooser, LeavesAMineGuardedPastCaution)
 			EXPECT_NE(target.node, field.atlas.placeNode(1));
 	EXPECT_FALSE(legsTo(field.day(plan), field.atlas.placeNode(1)));
 }
+
+TEST(Chooser, LeavesAMineBehindAGuardItCannotPass)
+{
+	Start start = spared(0);
+	for(int y = 1; y < 3; ++y)
+		start.ground.step[start.ground.index({9, y, 0})] = 0;
+	const int monster = addPlace(start, 9, 0);
+	start.places[monster].kind = "monster";
+	start.places[monster].zone = true;
+	start.places[monster].guard = 4000;
+	Field field(start);
+	const Plan plan = field.plan();
+	ASSERT_EQ(plan.targets.size(), 3u);
+	EXPECT_TRUE(plan.targets[2].empty());
+}
