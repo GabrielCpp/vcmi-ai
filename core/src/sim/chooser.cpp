@@ -149,17 +149,10 @@ void claim(const Rulebook & rulebook, const Position & position, Plan & plan, do
 {
 	const Atlas & atlas = rulebook.atlas();
 	const Meeting & meeting = rulebook.meeting();
-	std::vector<int> order;
 	for(int captain = 0; captain < static_cast<int>(position.captains.size()); ++captain)
-		if(captain != plan.lead)
-			order.push_back(captain);
-	if(plan.lead >= 0)
-		order.push_back(plan.lead);
-	for(const int captain : order)
 	{
 		const Captain & hero = position.captains[captain];
-		const bool leads = captain == plan.lead;
-		if(!hero.alive || !plan.targets[captain].empty())
+		if(!hero.alive || captain == plan.lead || !plan.targets[captain].empty())
 			continue;
 		const int64_t force = static_cast<int64_t>(hero.force());
 		Node pick = NoNode;
@@ -176,8 +169,6 @@ void claim(const Rulebook & rulebook, const Position & position, Plan & plan, do
 			const double days = std::max(1.0, static_cast<double>(walk)) / std::max(1, hero.daily);
 			if(info.kind == NodeKind::Lookout)
 			{
-				if(leads)
-					continue;
 				const double seen = info.unseen / days;
 				if(!(marks & Taken) && info.unseen > 0 && seen > widest)
 				{
@@ -211,8 +202,6 @@ void claim(const Rulebook & rulebook, const Position & position, Plan & plan, do
 				best = worth / days;
 			}
 		}
-		if(leads && best <= bestPace(rulebook, position, captain, plan))
-			pick = NoNode;
 		if(pick == NoNode)
 			pick = scout;
 		if(pick != NoNode)
