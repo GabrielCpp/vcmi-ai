@@ -805,6 +805,65 @@ TEST(Play, ACaptainWithItsOwnTargetsStillCarriesABigGarrisonToTheGeneral)
 	EXPECT_TRUE(legged || carried);
 }
 
+namespace
+{
+
+World fieldWorld(int64_t army, std::vector<int> & prizes, Plan & plan)
+{
+	std::vector<int> chiefs;
+	World world(courierStart(prizes, chiefs));
+	world.position.captains[1].army = Army(1000);
+	world.position.captains[0].army = Army(army);
+	world.position.captains[1].points = 0;
+	world.position.captains[1].daily = 0;
+	plan.lead = 1;
+	plan.targets = {{}, {}};
+	for(const int prize : prizes)
+		plan.targets[0].push_back(Target{world.place(prize), false});
+	for(const int prize : chiefs)
+		plan.targets[1].push_back(Target{world.place(prize), false});
+	world.position.lead = plan.lead;
+	return world;
+}
+
+}
+
+TEST(Play, ACaptainInTheFieldWithABigArmyCarriesItToTheGeneralBeforeItsTargets)
+{
+	std::vector<int> prizes;
+	Plan plan;
+	World world = fieldWorld(500, prizes, plan);
+	std::vector<Order> orders = today(world.rules, world.position, plan, 3);
+	EXPECT_NE(std::find(orders.begin(), orders.end(), Order{(Carry{0})}), orders.end());
+}
+
+TEST(Play, ACarryTheNightForgotStillGoesOn)
+{
+	std::vector<int> prizes;
+	Plan plan;
+	World world = fieldWorld(500, prizes, plan);
+	Position evening = oneDay(world.rules, world.position, plan, 3);
+	world.rules.dawn(evening);
+	evening.captains[0].carries = false;
+	evening.captains[0].to = NoNode;
+	evening.captains[0].aim = NoNode;
+	evening.captains[0].gone = 0;
+	std::vector<Order> orders = today(world.rules, evening, plan, 3);
+	EXPECT_NE(std::find(orders.begin(), orders.end(), Order{(Carry{0})}), orders.end());
+	Position end = play(world.rules, evening, plan, 6);
+	EXPECT_GE(end.captains[1].army.total(), 1000 + 500 - 100);
+}
+
+TEST(Play, ASmallArmyInTheFieldLeavesTheCaptainOnItsTargets)
+{
+	std::vector<int> prizes;
+	Plan plan;
+	World world = fieldWorld(200, prizes, plan);
+	std::vector<Order> orders = today(world.rules, world.position, plan, 3);
+	EXPECT_EQ(std::find(orders.begin(), orders.end(), Order{(Carry{0})}), orders.end());
+	EXPECT_EQ(std::find(orders.begin(), orders.end(), Order{(Leg{0, world.atlas.seatNode(0), false})}), orders.end());
+}
+
 TEST(Play, ASmallGarrisonLeavesTheCaptainOnItsTargets)
 {
 	std::vector<int> prizes;

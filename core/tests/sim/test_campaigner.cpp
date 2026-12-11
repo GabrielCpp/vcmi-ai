@@ -898,6 +898,34 @@ TEST(Campaigning, AHeroBesideTheGeneralIsSentToCarryItsTroopsOver)
 	EXPECT_TRUE(stepped);
 }
 
+TEST(Campaigning, AHeroInTheFieldWithABigArmyIsSentToCarryOnAFreshMorning)
+{
+	auto told = std::make_shared<Told>();
+	told->plan.lead = 1;
+	Start start = grass(30, 30);
+	addHero(start, 0, 0);
+	addHero(start, 25, 0);
+	start.heroes[0].id = 7;
+	start.heroes[1].id = 9;
+	start.heroes[0].army = Army(500);
+	start.rules.hireToken = 40;
+	const int prize = addPlace(start, 0, 4);
+	start.places[prize].gift.once[Res::Gold] = 100;
+	Atlas atlas(start, quiet());
+	told->plan.targets = {{Target{atlas.placeNode(prize), false}}, {}};
+	Recorder game(start);
+	Campaigner planner = campaigner(start, told);
+	TurnReport report = planner.takeTurn(game);
+
+	EXPECT_FALSE(spoke(game, "move 7 0 4"));
+	EXPECT_TRUE(spoke(game, "carry 7 9"));
+	bool stepped = false;
+	for(const Event & event : report.events)
+		if(const Step * step = std::get_if<Step>(&event))
+			stepped = stepped || (step->aim.kind == AimKind::Carry && step->aim.hero == 7 && step->aim.target == 9);
+	EXPECT_TRUE(stepped);
+}
+
 TEST(Campaigning, AHiredHeroLeavesItsTroopsForTheGeneral)
 {
 	auto told = std::make_shared<Told>();
@@ -966,6 +994,7 @@ TEST(Campaigning, AHeroThatComesHomeLeavesItsTroopsForTheGeneral)
 	addHero(start, 6, 6);
 	start.purse[Res::Gold] = 0;
 	start.towns[0].id = 11;
+	start.heroes[0].army = Army(200);
 	Atlas atlas(start, quiet());
 	told->plan.lead = 1;
 	told->plan.targets = {{Target{atlas.seatNode(0), false}}};

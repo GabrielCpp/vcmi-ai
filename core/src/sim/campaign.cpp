@@ -469,9 +469,12 @@ bool courier(const Context & context, Position & position, int captain)
 	if(lead < 0 || captain == lead)
 		return false;
 	const Errand best = errand(context, position, captain);
-	if(best.score <= 0.0 || best.from < 0)
+	if(best.score <= 0.0)
 		return false;
-	if(static_cast<double>(position.seats[best.from].garrison.total()) < CourierShare * static_cast<double>(position.captains[lead].army.total()))
+	const double bar = CourierShare * static_cast<double>(position.captains[lead].army.total());
+	if(best.from < 0)
+		return best.via == NoNode && static_cast<double>(position.captains[captain].army.total()) >= bar && carried(context, position, captain);
+	if(static_cast<double>(position.seats[best.from].garrison.total()) < bar)
 		return false;
 	if(best.via == NoNode)
 		return carried(context, position, captain);
