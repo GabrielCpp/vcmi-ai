@@ -125,7 +125,10 @@ Plan choose(const Rulebook & rulebook, const Position & position, int carriedLea
 	plan.lead = leader(position, carriedLead, LeaderKeep);
 	plan.habits.caution = bearing.caution;
 	plan.habits.experienceGold = bearing.experienceGold;
-	plan.habits.heroes = bearing.heroes;
+	int held = 0;
+	for(int seat = 0; seat < static_cast<int>(position.seats.size()); ++seat)
+		held += rulebook.holds(position, seat) ? 1 : 0;
+	plan.habits.heroes = std::min(bearing.heroCap, bearing.heroes + bearing.perTown * std::max(0, held - 1));
 	plan.builds.resize(position.seats.size());
 	for(int seat = 0; seat < static_cast<int>(position.seats.size()); ++seat)
 		if(rulebook.holds(position, seat))

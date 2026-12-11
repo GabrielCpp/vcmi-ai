@@ -18,7 +18,9 @@ struct Bearing
 	double caution = CautionFloor;
 	double strikeBar = StrikeFloor;
 	double experienceGold = 2.0;
-	int heroes = 2;
+	int heroes = 3;
+	int perTown = 1;
+	int heroCap = 8;
 	int rounds = 8;
 	int ahead = 14;
 	std::optional<std::chrono::milliseconds> time = std::chrono::milliseconds(6000);

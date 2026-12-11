@@ -131,6 +131,7 @@ Start hamletOf(bool hallFirst)
 Start busyPair()
 {
 	Start start = townStart();
+	start.purse[Res::Gold] = 1000;
 	start.heroes[0].id = 7;
 	addHero(start, 11, 11);
 	start.heroes[1].id = 9;
@@ -304,4 +305,24 @@ TEST(Chooser, SkipsAGuildItHasLearned)
 {
 	Field field(schooled(true));
 	EXPECT_TRUE(field.plan().targets[0].empty());
+}
+
+TEST(Chooser, HiresAThirdHeroWithGoldToSpare)
+{
+	Start start = townStart();
+	addHero(start, 11, 11);
+	start.purse[Res::Gold] = 10000;
+	Field field(start);
+	const std::vector<Order> orders = field.day(field.plan());
+	EXPECT_GE(indexOf(orders, Order{(Call{0})}), 0);
+}
+
+TEST(Chooser, AllowsAHeroForEachTownHeld)
+{
+	Start start = townStart();
+	const int second = addTown(start, 2, 2);
+	start.towns[0].held = true;
+	start.towns[second].held = true;
+	Field field(start);
+	EXPECT_EQ(field.plan().habits.heroes, 4);
 }
