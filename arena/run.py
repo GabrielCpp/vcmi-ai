@@ -29,6 +29,17 @@ COLUMNS = (
 )
 LOSER = "1"
 DEPS = REPO / "deps"
+PACK_KEYS = {
+    "heroes": "VANGUARD_HEROES",
+    "perTown": "VANGUARD_PER_TOWN",
+    "heroCap": "VANGUARD_HERO_CAP",
+    "caution": "VANGUARD_CAUTION",
+    "strike": "VANGUARD_STRIKE",
+    "experience": "VANGUARD_EXPERIENCE",
+    "claimAhead": "VANGUARD_CLAIM_AHEAD",
+    "lowDwellings": "VANGUARD_LOW_DWELLINGS",
+    "flagFloor": "VANGUARD_FLAG_FLOOR",
+}
 
 
 def parse_args() -> argparse.Namespace:
@@ -60,6 +71,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--alone", type=int, default=None, help="the days the output and tail worths let the towns build and buy alone, by default the plugin's look-ahead")
     parser.add_argument("--general", choices=["strongest", "bred"], default=None, help="who leads a bred plan: the strongest hero, or the hero the breeder names, by default the plugin's own")
     parser.add_argument("--rolling", action="store_true", help="let a bred turn look two weeks past today and not end on the last day")
+    parser.add_argument("--pack", type=Path, default=None, help="a JSON file of chooser settings: " + ", ".join(PACK_KEYS))
     parser.add_argument("--build", type=Path, default=REPO / "build", help="the build folder that holds the client and the plugin")
     parser.add_argument("--timeout", type=int, default=3600, help="seconds before the game is stopped")
     return parser.parse_args()
@@ -108,6 +120,16 @@ def hide_window(path: Path) -> None:
     path.write_text(json.dumps(settings, indent=2) + "\n")
 
 
+def read_pack(path: Path | None) -> dict[str, object]:
+    if path is None:
+        return {}
+    pack = json.loads(path.read_text())
+    unknown = sorted(set(pack) - set(PACK_KEYS))
+    if unknown:
+        raise SystemExit(f"unknown pack keys in {path}: {', '.join(unknown)}")
+    return pack
+
+
 def container_name(run: Path) -> str:
     return f"vcmi-arena-{run.parent.name}-{run.name}"
 
@@ -131,6 +153,8 @@ def command(args: argparse.Namespace, run: Path, map_name: str) -> list[str]:
     if args.starts:
         docker += ["-e", "VANGUARD_START_DIR=/arena/starts"]
     docker += ["-e", f"VANGUARD_PLANNER={args.planner}"]
+    for key, value in read_pack(args.pack).items():
+        docker += ["-e", f"{PACK_KEYS[key]}={value}"]
     if args.profile:
         docker += ["-e", f"VANGUARD_PROFILE={args.profile}"]
     if args.tune:
@@ -241,6 +265,7 @@ def show(seats: list[dict[str, str]]) -> None:
 
 def main() -> int:
     args = parse_args()
+    read_pack(args.pack)
     run, map_name = prepare(args)
     started = time.monotonic()
     container = container_name(run)

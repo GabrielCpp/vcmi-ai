@@ -37,6 +37,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--stretch", type=float, default=None, help="the weight the tail worth gives the might a hero's levels added, by default the plugin's own")
     parser.add_argument("--alone", type=int, default=None, help="the days the output and tail worths let the towns build and buy alone, by default the plugin's own")
     parser.add_argument("--general", choices=["strongest", "bred"], default=None, help="who leads a bred plan: the strongest hero, or the hero the breeder names, by default the plugin's own")
+    parser.add_argument("--pack", type=Path, default=None, help="a JSON file of chooser settings every game plays with")
     parser.add_argument("--build", type=Path, default=None, help="the build folder that holds the client and the plugin")
     return parser.parse_args()
 
@@ -96,6 +97,8 @@ def play(args: argparse.Namespace, game: tuple[Path, list[str], str]) -> dict[st
         command += ["--mod", str(mod)]
     if args.starts:
         command.append("--starts")
+    if args.pack:
+        command += ["--pack", str(args.pack.resolve())]
     if args.build:
         command += ["--build", str(args.build)]
     with (args.out / f"{name}.log").open("w") as log:
