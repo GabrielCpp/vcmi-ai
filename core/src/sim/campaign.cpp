@@ -546,8 +546,12 @@ int defaultBuilding(const Context & context, const Position & position, int seat
 	const TownSpec & town = context.atlas.start().towns[seat];
 	const Seat & state = position.seats[seat];
 	const Rulebook & rulebook = context.rulebook;
-	const bool dwell = context.plan.habits.dwell;
 	int count = static_cast<int>(town.buildings.size());
+	bool incomeLeft = false;
+	for(int i = 0; i < count; ++i)
+		if(!state.built[i] && town.buildings[i].daily[Res::Gold] > 0 && !rulebook.heldElsewhere(position, seat, i))
+			incomeLeft = true;
+	const bool dwell = context.plan.habits.dwell || !incomeLeft;
 
 	int bestIncome = -1;
 	int bestDwelling = -1;
