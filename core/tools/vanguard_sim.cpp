@@ -542,6 +542,13 @@ std::unique_ptr<Worth> worthNamed(const std::string & name, int days = Drill{}.a
 	throw std::runtime_error("unknown worth " + name);
 }
 
+std::unique_ptr<Worth> priced(std::unique_ptr<Worth> inner, double price)
+{
+	if(price <= 0.0)
+		return inner;
+	return std::make_unique<RevealWorth>(std::shared_ptr<const Worth>(std::move(inner)), price);
+}
+
 std::vector<std::unique_ptr<Land>> landsOf(const Args & args, const Atlas & atlas, const Meeting & meeting)
 {
 	std::vector<std::unique_ptr<Land>> lands;
@@ -627,7 +634,7 @@ int breed(const Args & args)
 	Atlas atlas(setup.start);
 	RatioOdds odds;
 	Rulebook rules(atlas, odds);
-	const std::unique_ptr<Worth> chosen = worthNamed(args.text("worth", "army"));
+	const std::unique_ptr<Worth> chosen = priced(worthNamed(args.text("worth", "army")), args.real("reveal", 0.0));
 	const Worth & worth = *chosen;
 	const std::unique_ptr<Reckoning> reckoning = reckoningNamed(args.text("reckon", "last"));
 	Season season{rules, worth, *reckoning, first(atlas, seed), setup.lastDay, seedsFrom(seed, seeds), {}};
@@ -740,7 +747,7 @@ int roll(const Args & args)
 	Atlas atlas(setup.start);
 	RatioOdds odds;
 	Rulebook rules(atlas, odds);
-	const std::unique_ptr<Worth> chosen = worthNamed(args.text("worth", "army"), static_cast<int>(args.number("prospect", Drill{}.ahead)));
+	const std::unique_ptr<Worth> chosen = priced(worthNamed(args.text("worth", "army"), static_cast<int>(args.number("prospect", Drill{}.ahead))), args.real("reveal", 0.0));
 	const Worth & worth = *chosen;
 	const std::unique_ptr<Reckoning> reckoning = reckoningNamed(args.text("reckon", "last"));
 	std::unique_ptr<Breeder> breeder = breederNamed(args.text("breeder", "niches"));
@@ -893,7 +900,7 @@ void aheadLine(const char * label, const Rulebook & rules, const Position & posi
 			std::printf(" %lld", static_cast<long long>(seat.garrison.total()));
 		std::printf(" |");
 	});
-	std::printf(" | day %d won %d lost %d lead %.0f\n", end.day, end.won, end.lost, LeadWorth().of(end));
+	std::printf(" | day %d won %d lost %d lead %.0f revealed %d\n", end.day, end.won, end.lost, LeadWorth().of(end), revealed(rules.atlas(), end));
 }
 
 void orders(const Rulebook & rules, const Season & season, const Plan & plan, bool trace)
@@ -907,6 +914,7 @@ void orders(const Rulebook & rules, const Season & season, const Plan & plan, bo
 	const Habits & habits = plan.habits;
 	std::printf("  habits caution %.2f explore %.1f army %.2f experience %.2f heroes %d learn %d dwell %d\n", habits.caution, habits.explore, habits.armyGold, habits.experienceGold, habits.heroes, habits.learn ? 1 : 0, habits.dwell ? 1 : 0);
 	heroLines("", atlas, plan, given, evening);
+	std::printf("  evening revealed %d\n", revealed(atlas, evening));
 	for(size_t i = 0; i < start.heroes.size() && i < evening.captains.size(); ++i)
 		std::printf("  hero %d evening exposed %d\n", start.heroes[i].id, rules.exposed(evening, evening.captains[i]) ? 1 : 0);
 	for(size_t seat = 0; seat < start.towns.size(); ++seat)
@@ -937,7 +945,9 @@ void orders(const Rulebook & rules, const Season & season, const Plan & plan, bo
 	Position there = land.first;
 	there.random = season.seeds.front();
 	const Plan named = land.named(plan);
-	heroLines("in the land ", land.atlas, named, today(land.rulebook, there, named, season.lastDay), oneDay(land.rulebook, there, named, season.lastDay));
+	const Position landEvening = oneDay(land.rulebook, there, named, season.lastDay);
+	heroLines("in the land ", land.atlas, named, today(land.rulebook, there, named, season.lastDay), landEvening);
+	std::printf("  in the land evening revealed %d\n", revealed(land.atlas, landEvening));
 	aheadLine("in the land ", land.rulebook, there, named, season.lastDay, trace);
 }
 
@@ -984,7 +994,7 @@ int mornings(const Args & args)
 	drill.ahead = static_cast<int>(args.number("ahead", drill.ahead));
 	if(!args.has("rolling"))
 		drill.judged = static_cast<int>(args.number("judged", 28));
-	const std::unique_ptr<Worth> worth = worthNamed(args.text("worth", "army"), static_cast<int>(args.number("prospect", drill.ahead)), static_cast<int>(args.number("alone", args.number("prospect", drill.ahead))), args.real("stretch", 5.0));
+	const std::unique_ptr<Worth> worth = priced(worthNamed(args.text("worth", "army"), static_cast<int>(args.number("prospect", drill.ahead)), static_cast<int>(args.number("alone", args.number("prospect", drill.ahead))), args.real("stretch", 5.0)), args.real("reveal", 0.0));
 	const std::unique_ptr<Reckoning> reckoning = reckoningNamed(args.text("reckon", "last"));
 	const std::unique_ptr<Breeder> breeder = breederNamed(args.text("breeder", "niches"));
 	RatioOdds odds(args.real("sharpness", MeasuredSharpness), args.real("toll", MeasuredToll));
