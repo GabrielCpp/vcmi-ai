@@ -834,6 +834,7 @@ Revision log:
     | 100 | 76 | 74.5 | 293.5 | 5 | 0 | 3159.5 | 9 | 0 | 366 |
   - Result. Passed at the mark: 73.5 at P=25. The plugin price default becomes 25.
   - Rejected. Gating the fix at P=0. The near draw, a `Pool::near` of fog lookouts within a hero's day of walking, because the replay passed without it.
+  - Arm. `runs/f1-arm28`, 36 games to day 28 with `--worth tail` and the price 25. Pass, all: explored median at least 0.36, army share at least 0.64, never-seen share of untaken holdings below 54%. Explored 0.394 and the share 50% passed. The army share 0.53 missed, against 0.73 in `h0-starts28`, 0.71 in `e1-arm28` and 0.58 in `x2-arm28`, and Vanguard lost 2 games. The arm missed, so the exploration track closes.
   - Mapping. `orderFromDefault` (`core/src/sim/campaign.cpp`).
   - Built. The core runs 540 tests. `Play.TheDefaultWalksPastTheLastSeenTile` was red before the change. `Play.TheDefaultLeavesAnUnseenPlaceAlone` held before and after. `Breeding.APlanCanAimAHeroIntoTheFog` turned red with the fix and now breeds from a seed with `habits.explore = 0`.
 
