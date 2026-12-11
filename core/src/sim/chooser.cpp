@@ -16,6 +16,50 @@ bool replaced(const TownSpec & town, const Seat & state, int id)
 	return false;
 }
 
+void defend(const Rulebook & rulebook, const Position & position, const Bearing & bearing, Plan & plan)
+{
+	const Atlas & atlas = rulebook.atlas();
+	const Meeting & meeting = rulebook.meeting();
+	std::vector<uint8_t> sent(position.captains.size(), 0);
+	for(int seat = 0; seat < static_cast<int>(position.seats.size()); ++seat)
+	{
+		if(!rulebook.holds(position, seat))
+			continue;
+		const Node home = atlas.seatNode(seat);
+		const int64_t garrison = position.seats[seat].garrison.total();
+		for(Node rival : atlas.rivals())
+		{
+			if(!(position.marks[rival] & Known) || (position.marks[rival] & Fallen))
+				continue;
+			const int arrives = rulebook.threat(position, rival, home);
+			const int64_t theirs = rulebook.guardAt(position, rival);
+			if(arrives < 0 || meeting.chance(theirs, garrison) < 0.5)
+				continue;
+			int defender = -1;
+			int nearest = 0;
+			for(int captain = 0; captain < static_cast<int>(position.captains.size()); ++captain)
+			{
+				const Captain & hero = position.captains[captain];
+				const int walk = atlas.far(hero.at, home);
+				const int days = (walk + std::max(1, hero.daily) - 1) / std::max(1, hero.daily);
+				if(!hero.alive || walk < 0 || days > arrives || sent[captain])
+					continue;
+				if(meeting.chance(static_cast<int64_t>(hero.force()) + garrison, theirs) < bearing.caution)
+					continue;
+				if(defender < 0 || walk < nearest)
+				{
+					defender = captain;
+					nearest = walk;
+				}
+			}
+			if(defender < 0 || rulebook.seatUnder(position, defender) == seat)
+				continue;
+			plan.targets[defender].insert(plan.targets[defender].begin(), Target{home});
+			sent[defender] = 1;
+			break;
+		}
+	}
+}
 }
 
 std::vector<int> hallChain(const Atlas & atlas, const Position & position, int seat)
@@ -58,6 +102,7 @@ Plan choose(const Rulebook & rulebook, const Position & position, int carriedLea
 		if(rulebook.holds(position, seat))
 			plan.builds[seat] = hallChain(atlas, position, seat);
 	plan.targets.resize(position.captains.size());
+	defend(rulebook, position, bearing, plan);
 	return plan;
 }
 

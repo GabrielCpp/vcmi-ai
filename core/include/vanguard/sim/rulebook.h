@@ -65,6 +65,7 @@ public:
 	int dwellingOf(const Position & position, int seat, int level) const;
 	int64_t guardAt(const Position & position, Node place) const;
 	bool exposed(const Position & position, const Captain & hero) const;
+	int threat(const Position & position, Node rival, Node target) const;
 
 private:
 	const Atlas & atlas_;

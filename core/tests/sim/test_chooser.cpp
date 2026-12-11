@@ -142,6 +142,35 @@ Start busyPair()
 	return start;
 }
 
+Start besieged(int64_t hero)
+{
+	Start start = grass(24, 12);
+	addTown(start, 10, 5);
+	start.towns[0].garrison = Army(200);
+	const int captain = addHero(start, 16, 5);
+	start.heroes[captain].army = Army(hero);
+	start.heroes[captain].daily = 300;
+	start.heroes[captain].points = 300;
+	addRival(start, 1, 5, 2000, 300, 2);
+	const int pile = addPlace(start, 22, 5);
+	start.places[pile].gift.once[Res::Gold] = 1000;
+	return start;
+}
+
+Start raided(bool rival)
+{
+	Start start = grass(30, 3);
+	const int hero = addHero(start, 0, 0);
+	start.heroes[hero].army = Army(1000);
+	start.heroes[hero].daily = 300;
+	start.heroes[hero].points = 300;
+	const int pile = addPlace(start, 3, 0);
+	start.places[pile].gift.once[Res::Gold] = 1000;
+	if(rival)
+		addRival(start, 10, 0, 3000, 800);
+	return start;
+}
+
 }
 
 TEST(Chooser, TakesTheBestValuePerDayFirst)
@@ -214,4 +243,32 @@ TEST(Chooser, TurnMovesEveryHero)
 	for(const Step & step : stepsOf({reports[0]}))
 		moved.insert(step.aim.hero);
 	EXPECT_EQ(moved, (std::set<ObjectId>{7, 9}));
+}
+
+TEST(Chooser, ReturnsToATownARivalWouldTake)
+{
+	Field field(besieged(3000));
+	const Plan plan = field.plan();
+	ASSERT_EQ(plan.targets.size(), 1u);
+	ASSERT_FALSE(plan.targets[0].empty());
+	EXPECT_EQ(plan.targets[0].front().node, field.atlas.seatNode(0));
+	const std::optional<Leg> leg = firstLeg(field.day(plan));
+	ASSERT_TRUE(leg);
+	EXPECT_EQ(leg->to, field.atlas.seatNode(0));
+}
+
+TEST(Chooser, LeavesAHopelessTownAlone)
+{
+	Field field(besieged(500));
+	const Plan plan = field.plan();
+	ASSERT_EQ(plan.targets.size(), 1u);
+	EXPECT_TRUE(plan.targets[0].empty());
+}
+
+TEST(Chooser, DoesNotEndBesideAStrongerRival)
+{
+	Field open(raided(false));
+	EXPECT_TRUE(legsTo(open.day(open.plan()), open.atlas.placeNode(0)));
+	Field watched(raided(true));
+	EXPECT_FALSE(legsTo(watched.day(watched.plan()), watched.atlas.placeNode(0)));
 }

@@ -91,6 +91,17 @@ inline int addPlace(Start & start, int x, int y, int z = 0)
 	return static_cast<int>(start.places.size()) - 1;
 }
 
+inline int addRival(Start & start, int x, int y, int64_t strength, int reach, int age = 0)
+{
+	const int rival = addPlace(start, x, y);
+	start.places[rival].kind = "rival";
+	start.places[rival].owner = Owner::Other;
+	start.places[rival].guard = strength;
+	start.places[rival].reach = reach;
+	start.places[rival].age = age;
+	return rival;
+}
+
 inline int addHero(Start & start, int x, int y, int z = 0)
 {
 	HeroSpec hero;

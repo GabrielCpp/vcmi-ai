@@ -18,16 +18,6 @@ Start field()
 	return start;
 }
 
-int addRival(Start & start, int x, int y, int64_t strength, int reach)
-{
-	int rival = addPlace(start, x, y);
-	start.places[rival].kind = "rival";
-	start.places[rival].owner = Owner::Other;
-	start.places[rival].guard = strength;
-	start.places[rival].reach = reach;
-	return rival;
-}
-
 Start besieged(int64_t garrison)
 {
 	Start start = townStart();

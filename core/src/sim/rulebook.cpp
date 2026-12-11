@@ -202,6 +202,17 @@ bool Rulebook::reaches(const Position & position, Node from, Node to, int budget
 	return walk >= 0 && walk <= budget;
 }
 
+int Rulebook::threat(const Position & position, Node rival, Node target) const
+{
+	if(!reaches(position, rival, target, reachOf(position, rival)))
+		return -1;
+	const int stalk = atlas_.stalk(rival, target);
+	const Way * way = atlas_.way(rival, target);
+	const int walk = stalk >= 0 ? stalk : (way ? way->cost : 0);
+	const int pace = std::max(1, atlas_.place(rival)->reach);
+	return std::max(1, (walk + pace - 1) / pace);
+}
+
 int Rulebook::reachOf(const Position & position, Node rival) const
 {
 	const PlaceSpec & place = *atlas_.place(rival);
