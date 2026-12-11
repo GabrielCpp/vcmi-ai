@@ -149,11 +149,10 @@ void claim(const Rulebook & rulebook, const Position & position, Plan & plan, do
 {
 	const Atlas & atlas = rulebook.atlas();
 	const Meeting & meeting = rulebook.meeting();
-	const int courier = courierOf(position, plan.lead);
 	for(int captain = 0; captain < static_cast<int>(position.captains.size()); ++captain)
 	{
 		const Captain & hero = position.captains[captain];
-		if(!hero.alive || captain == plan.lead || captain == courier || !plan.targets[captain].empty())
+		if(!hero.alive || captain == plan.lead || !plan.targets[captain].empty())
 			continue;
 		const int64_t force = static_cast<int64_t>(hero.force());
 		Node pick = NoNode;

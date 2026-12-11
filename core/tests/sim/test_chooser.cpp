@@ -383,14 +383,14 @@ bool legOf(const std::vector<Order> & orders, int captain, Node node)
 
 }
 
-TEST(Chooser, SendsASpareHeroToAnUnownedMine)
+TEST(Chooser, SendsAHeroToAnUnownedMine)
 {
 	Field field(spared(0));
 	const Plan plan = field.plan();
 	ASSERT_EQ(plan.targets.size(), 3u);
-	ASSERT_FALSE(plan.targets[2].empty());
-	EXPECT_EQ(plan.targets[2].front().node, field.atlas.placeNode(1));
-	EXPECT_TRUE(legOf(field.day(plan), 2, field.atlas.placeNode(1)));
+	ASSERT_FALSE(plan.targets[1].empty());
+	EXPECT_EQ(plan.targets[1].front().node, field.atlas.placeNode(1));
+	EXPECT_TRUE(legOf(field.day(plan), 1, field.atlas.placeNode(1)));
 }
 
 TEST(Chooser, SendsASpareHeroIntoTheFog)
@@ -484,14 +484,14 @@ Start dwelt(int64_t guard, bool stocked, Owner owner = Owner::None)
 
 }
 
-TEST(Chooser, SendsASpareHeroToAnUnownedDwelling)
+TEST(Chooser, SendsAHeroToAnUnownedDwelling)
 {
 	Field field(dwelt(0, true));
 	const Plan plan = field.plan();
 	ASSERT_EQ(plan.targets.size(), 3u);
-	ASSERT_FALSE(plan.targets[2].empty());
-	EXPECT_EQ(plan.targets[2].front().node, field.atlas.placeNode(1));
-	EXPECT_TRUE(legOf(field.day(plan), 2, field.atlas.placeNode(1)));
+	ASSERT_FALSE(plan.targets[1].empty());
+	EXPECT_EQ(plan.targets[1].front().node, field.atlas.placeNode(1));
+	EXPECT_TRUE(legOf(field.day(plan), 1, field.atlas.placeNode(1)));
 }
 
 TEST(Chooser, ClaimsADwellingWithNoStock)
@@ -499,9 +499,9 @@ TEST(Chooser, ClaimsADwellingWithNoStock)
 	Field field(dwelt(0, false));
 	const Plan plan = field.plan();
 	ASSERT_EQ(plan.targets.size(), 3u);
-	ASSERT_FALSE(plan.targets[2].empty());
-	EXPECT_EQ(plan.targets[2].front().node, field.atlas.placeNode(1));
-	EXPECT_TRUE(legOf(field.day(plan), 2, field.atlas.placeNode(1)));
+	ASSERT_FALSE(plan.targets[1].empty());
+	EXPECT_EQ(plan.targets[1].front().node, field.atlas.placeNode(1));
+	EXPECT_TRUE(legOf(field.day(plan), 1, field.atlas.placeNode(1)));
 }
 
 TEST(Chooser, LeavesADwellingGuardedPastCaution)
@@ -521,4 +521,15 @@ TEST(Chooser, SkipsADwellingItOwns)
 	ASSERT_EQ(plan.targets.size(), 3u);
 	for(const Target & target : plan.targets[2])
 		EXPECT_NE(target.node, field.atlas.placeNode(1));
+}
+
+TEST(Chooser, SendsTheCourierToADwellingWhenItHasNoErrand)
+{
+	Start start = dwelt(0, true);
+	start.heroes.pop_back();
+	Field field(start);
+	const Plan plan = field.plan();
+	ASSERT_EQ(plan.targets.size(), 2u);
+	ASSERT_FALSE(plan.targets[1].empty());
+	EXPECT_EQ(plan.targets[1].front().node, field.atlas.placeNode(1));
 }
