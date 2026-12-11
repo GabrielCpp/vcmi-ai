@@ -1,0 +1,48 @@
+#pragma once
+
+#include "vanguard/planner.h"
+#include "vanguard/sim/campaign.h"
+#include "vanguard/sim/campaigner.h"
+#include "vanguard/sim/herald.h"
+
+#include <chrono>
+#include <memory>
+#include <optional>
+#include <vector>
+
+namespace vanguard::sim
+{
+
+struct Bearing
+{
+	double caution = CautionFloor;
+	double strikeBar = StrikeFloor;
+	double experienceGold = 2.0;
+	int heroes = 2;
+	int rounds = 8;
+	int ahead = 14;
+	std::optional<std::chrono::milliseconds> time = std::chrono::milliseconds(6000);
+};
+
+std::vector<int> hallChain(const Atlas & atlas, const Position & position, int seat);
+Plan choose(const Rulebook & rulebook, const Position & position, int carriedLead, const Bearing & bearing);
+
+class Chooser : public Planner
+{
+public:
+	Chooser(Campaigner::Scout scout, std::shared_ptr<const Meeting> meeting, Bearing bearing = {});
+
+	TurnReport takeTurn(Game & game) override;
+	const Plan & lastPlan() const;
+
+private:
+	bool playRound(Game & game, int round, TurnReport & report);
+
+	Campaigner::Scout scout;
+	std::shared_ptr<const Meeting> meeting;
+	Bearing bearing;
+	Plan last;
+	ObjectId lead = NoObject;
+};
+
+}

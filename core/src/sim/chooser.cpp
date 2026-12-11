@@ -1,0 +1,112 @@
+#include "vanguard/sim/chooser.h"
+
+#include <algorithm>
+
+namespace vanguard::sim
+{
+
+namespace
+{
+
+bool replaced(const TownSpec & town, const Seat & state, int id)
+{
+	for(size_t j = 0; j < town.buildings.size(); ++j)
+		if(state.built[j] && town.buildings[j].replaces == id)
+			return true;
+	return false;
+}
+
+}
+
+std::vector<int> hallChain(const Atlas & atlas, const Position & position, int seat)
+{
+	const TownSpec & town = atlas.start().towns[seat];
+	const Seat & state = position.seats[seat];
+	std::vector<int> income;
+	std::vector<int> dwellings;
+	for(int i = 0; i < static_cast<int>(town.buildings.size()); ++i)
+	{
+		const BuildingSpec & spec = town.buildings[i];
+		if(state.built[i] || replaced(town, state, spec.id))
+			continue;
+		if(spec.daily[Res::Gold] > 0)
+			income.push_back(i);
+		else if(spec.level >= 0)
+			dwellings.push_back(i);
+	}
+	std::stable_sort(income.begin(), income.end(), [&](int one, int other) { return town.buildings[one].daily[Res::Gold] < town.buildings[other].daily[Res::Gold]; });
+	std::stable_sort(dwellings.begin(), dwellings.end(), [&](int one, int other)
+	{
+		const BuildingSpec & a = town.buildings[one];
+		const BuildingSpec & b = town.buildings[other];
+		return a.level != b.level ? a.level < b.level : goldValue(a.cost) < goldValue(b.cost);
+	});
+	income.insert(income.end(), dwellings.begin(), dwellings.end());
+	return income;
+}
+
+Plan choose(const Rulebook & rulebook, const Position & position, int carriedLead, const Bearing & bearing)
+{
+	const Atlas & atlas = rulebook.atlas();
+	Plan plan;
+	plan.lead = leader(position, carriedLead, LeaderKeep);
+	plan.habits.caution = bearing.caution;
+	plan.habits.experienceGold = bearing.experienceGold;
+	plan.habits.heroes = bearing.heroes;
+	plan.builds.resize(position.seats.size());
+	for(int seat = 0; seat < static_cast<int>(position.seats.size()); ++seat)
+		if(rulebook.holds(position, seat))
+			plan.builds[seat] = hallChain(atlas, position, seat);
+	plan.targets.resize(position.captains.size());
+	return plan;
+}
+
+Chooser::Chooser(Campaigner::Scout scout, std::shared_ptr<const Meeting> meeting, Bearing bearing)
+	: scout(std::move(scout))
+	, meeting(std::move(meeting))
+	, bearing(bearing)
+{
+}
+
+TurnReport Chooser::takeTurn(Game & game)
+{
+	TurnReport report;
+	const auto began = std::chrono::steady_clock::now();
+	const int rounds = std::max(1, bearing.rounds);
+	for(int round = 0; round < rounds; ++round)
+	{
+		if(!playRound(game, round, report))
+			break;
+		if(bearing.time && std::chrono::steady_clock::now() - began >= *bearing.time)
+			break;
+	}
+	return report;
+}
+
+bool Chooser::playRound(Game & game, int round, TurnReport & report)
+{
+	Atlas atlas(scout());
+	Rulebook rulebook(atlas, *meeting);
+	const Start & start = atlas.start();
+	const int day = start.day;
+	Position position = first(atlas, 0);
+	position.random = static_cast<uint64_t>(day) * 1000;
+	int carried = -1;
+	for(size_t captain = 0; captain < start.heroes.size(); ++captain)
+		if(lead != NoObject && start.heroes[captain].id == lead)
+			carried = static_cast<int>(captain);
+	last = choose(rulebook, position, carried, bearing);
+	lead = last.lead >= 0 && last.lead < static_cast<int>(start.heroes.size()) ? start.heroes[last.lead].id : NoObject;
+	Herald herald(atlas, game, *meeting, last.habits.caution, bearing.strikeBar, last.lead, round + 1 < std::max(1, bearing.rounds));
+	TurnReport done = herald.carryOut(today(rulebook, position, last, day + bearing.ahead));
+	report.events.insert(report.events.end(), done.events.begin(), done.events.end());
+	report.rounds += done.rounds;
+	return herald.sawMore();
+}
+
+const Plan & Chooser::lastPlan() const
+{
+	return last;
+}
+
+}

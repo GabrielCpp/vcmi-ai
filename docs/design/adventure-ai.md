@@ -171,7 +171,7 @@ R19).
 | A hero never gives away its last creature (added, R31). | Regroup |
 | A hero asked to make way is sent to a tile off the walker's route that no other asked hero was sent to (added, R33). | Passage |
 | A walker whose way a hero of ours bars waits on the last tile of its route before that hero (added, R38). | Passage |
-| A general strikes only a guard it outnumbers about two to one (added, R64). | Herald |
+| A general strikes only a guard it outnumbers about two to one, by default, and the bar is a parameter (added, R64, R77). | Herald |
 | The same game state and seed give the same decisions. | Ranking |
 | A sketch never sends a command to the real game (added, R19). | Sketch |
 | A projection plays by the live kingdom's way of deciding and its prices, so no offer has a rule of its own (added, R19). | Projection |
@@ -748,6 +748,7 @@ Revision log:
 - R74. Rejected. Section 2, General. The general would value a fight's experience at what its levels add on every troop the seat holds (simulator r74). The reason: its step rule never took a guard with nothing behind it. The 28-day arm `runs/fight-worth` did worse than r73 alone, `runs/fight-worth-d3`, on every mark (killed 51.7k against 54.2k, top share 0.65 against 0.77, army share 0.57 against 0.70, towns 1 against 1). The rule was removed in the commit that reverts it, and section 2 is as R73 left it.
 - R75. Section 2, General and Herald. Second heroes bring their troops to the general whenever they hold a quarter of its army (simulator r75). The reason: the general held 0.53 of the seat's force in week 3 because a fresh game morning lost the carry flag. The 28-day arm `runs/r75-courier` lifted the general's share in weeks 3 and 4 from 0.53 and 0.54 to 0.68 and 0.63 and left the kills where they were: 52.0k against 54.2k, top share 0.79 against 0.77.
 - R76. Rejected. Section 2, towns. A town whose plan turns dwellings off would still build them once no income building is left to raise (simulator r76). The reason: the breeder turned them off in two thirds of plans and the purse piled up from day 8. The replay of 108 saved mornings forecast +9.4k of army on day 28, but the 28-day arm `runs/r76-income-done` lost income (5175 against 6000 on day 28) and army (41.2k against 44.3k), and the second arm `runs/r76b-income1x` with income credited at 1 times kept the income loss (5000) with 47.6k of army. The rule was removed in the commit that reverts it, and section 2 is as R75 left it.
+- R77. Section 2, Planner and Herald, and section 3, I-strike (R64). A chooser seat plays each round from a Plan made by rule, with no breeder, through the Herald (simulator r77). The Plan names the strongest hero as general, a hall chain then dwellings by level for each held town, and habits with caution 0.9, experience at 2 gold and two heroes. The reason: the bred seats won 0 to 1 of 36 duels against Nullkiller2, and the greedy day that every bred plan starts from needs no breeder to run. The Herald's strike bar is now a parameter. The invariant "A general strikes only a guard it outnumbers about two to one (R64)" holds as the default bar of 0.985 and stays a tunable bar, while a bred seat still clamps its caution to 0.985 to 0.995.
 
 Lookups resolved:
 

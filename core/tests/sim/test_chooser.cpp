@@ -1,0 +1,217 @@
+#include "vanguard/sim/chooser.h"
+
+#include "play.h"
+#include "recorder.h"
+#include "world.h"
+
+#include <chrono>
+#include <optional>
+
+using namespace vanguard;
+using namespace vanguard::sim;
+using namespace vanguard::sim::fixture;
+
+namespace
+{
+
+struct Field
+{
+	Atlas atlas;
+	RatioOdds odds;
+	Rulebook rules;
+	Position position;
+
+	explicit Field(Start start)
+		: atlas(std::move(start), quiet())
+		, rules(atlas, odds)
+		, position(first(atlas, 1))
+	{
+	}
+
+	Plan plan(int carried = -1, const Bearing & bearing = {}) const
+	{
+		return choose(rules, position, carried, bearing);
+	}
+
+	std::vector<Order> day(const Plan & made) const
+	{
+		return today(rules, position, made, 14);
+	}
+};
+
+std::optional<Leg> firstLeg(const std::vector<Order> & orders)
+{
+	for(const Order & order : orders)
+		if(const Leg * leg = std::get_if<Leg>(&order))
+			return *leg;
+	return std::nullopt;
+}
+
+bool legsTo(const std::vector<Order> & orders, Node node)
+{
+	for(const Order & order : orders)
+		if(const Leg * leg = std::get_if<Leg>(&order); leg && leg->to == node)
+			return true;
+	return false;
+}
+
+int indexOf(const std::vector<Order> & orders, const Order & wanted)
+{
+	const auto found = std::find(orders.begin(), orders.end(), wanted);
+	return found == orders.end() ? -1 : static_cast<int>(found - orders.begin());
+}
+
+Start piles()
+{
+	Start start = grass(20, 3);
+	const int hero = addHero(start, 0, 0);
+	start.heroes[hero].daily = 300;
+	start.heroes[hero].points = 300;
+	const int gold[] = {500, 2000, 800};
+	const int tiles[] = {3, 6, 12};
+	for(int i = 0; i < 3; ++i)
+	{
+		const int pile = addPlace(start, tiles[i], 0);
+		start.places[pile].gift.once[Res::Gold] = gold[i];
+	}
+	return start;
+}
+
+Start twoHeroes(int64_t first, int64_t second, int gap)
+{
+	Start start = grass(20, 3);
+	for(const auto & [x, force] : {std::pair{0, first}, std::pair{gap, second}})
+	{
+		const int hero = addHero(start, x, 0);
+		start.heroes[hero].army = Army(force);
+		start.heroes[hero].daily = 300;
+		start.heroes[hero].points = 300;
+	}
+	return start;
+}
+
+Start guardedPrize(int64_t guard)
+{
+	Start start = grass(20, 3);
+	const int hero = addHero(start, 0, 0);
+	start.heroes[hero].army = Army(1500);
+	start.heroes[hero].daily = 300;
+	start.heroes[hero].points = 300;
+	const int prize = addPlace(start, 3, 0);
+	start.places[prize].zone = true;
+	start.places[prize].guard = guard;
+	start.places[prize].gift.once[Res::Gold] = 5000;
+	return start;
+}
+
+Start hamletOf(bool hallFirst)
+{
+	Start start = townStart();
+	start.purse[Res::Gold] = 1200;
+	BuildingSpec hall = building(1, 1000);
+	hall.daily[Res::Gold] = 500;
+	BuildingSpec lair = building(2, 1000);
+	lair.level = 1;
+	lair.growth = 10;
+	lair.unitStrength = 50;
+	lair.unitCost[Res::Gold] = 60;
+	BuildingSpec low = building(3, 1000);
+	low.level = 0;
+	low.growth = 10;
+	low.unitStrength = 30;
+	low.unitCost[Res::Gold] = 40;
+	if(hallFirst)
+		start.towns[0].buildings = {hall, lair, low};
+	else
+		start.towns[0].buildings = {lair, low, hall};
+	start.towns[0].waiting = {0, 0};
+	return start;
+}
+
+Start busyPair()
+{
+	Start start = townStart();
+	start.heroes[0].id = 7;
+	addHero(start, 11, 11);
+	start.heroes[1].id = 9;
+	start.towns[0].id = 11;
+	start.places[addPlace(start, 3, 3)].id = 30;
+	start.places[addPlace(start, 9, 9)].id = 40;
+	start.places[0].gift.once[Res::Gold] = 300;
+	start.places[1].gift.once[Res::Gold] = 300;
+	return start;
+}
+
+}
+
+TEST(Chooser, TakesTheBestValuePerDayFirst)
+{
+	Field field(piles());
+	const std::optional<Leg> leg = firstLeg(field.day(field.plan()));
+	ASSERT_TRUE(leg);
+	EXPECT_EQ(leg->to, field.atlas.placeNode(1));
+}
+
+TEST(Chooser, StrongestHeroLeads)
+{
+	Field field(twoHeroes(10, 30, 9));
+	EXPECT_EQ(field.plan().lead, 1);
+	Field close(twoHeroes(25, 30, 9));
+	EXPECT_EQ(close.plan(0).lead, 0);
+}
+
+TEST(Chooser, SecondHeroCarriesToTheLead)
+{
+	Field field(twoHeroes(1000, 3000, 9));
+	const Plan plan = field.plan();
+	ASSERT_EQ(plan.lead, 1);
+	const std::vector<Order> orders = field.day(plan);
+	EXPECT_GE(indexOf(orders, Order{(Carry{0})}), 0);
+}
+
+TEST(Chooser, FightsAPricedGuardAboveTheBar)
+{
+	Field strong(guardedPrize(1000));
+	EXPECT_TRUE(legsTo(strong.day(strong.plan()), strong.atlas.placeNode(0)));
+	Field weak(guardedPrize(1300));
+	EXPECT_FALSE(legsTo(weak.day(weak.plan()), weak.atlas.placeNode(0)));
+}
+
+TEST(Chooser, BuildsTheHallChainBeforeDwellings)
+{
+	Field field(hamletOf(false));
+	EXPECT_EQ(hallChain(field.atlas, field.position, 0), (std::vector<int>{2, 1, 0}));
+	Field ordered(hamletOf(true));
+	EXPECT_EQ(hallChain(ordered.atlas, ordered.position, 0), (std::vector<int>{0, 2, 1}));
+	const std::vector<Order> orders = ordered.day(ordered.plan());
+	const auto raise = std::find_if(orders.begin(), orders.end(), [](const Order & order) { return std::holds_alternative<Raise>(order); });
+	ASSERT_NE(raise, orders.end());
+	EXPECT_EQ(*raise, Order{(Raise{0, 0})});
+}
+
+TEST(Chooser, SpendsSpareGoldOnTroops)
+{
+	Start start = choice();
+	start.towns[0].buildings[0].built = true;
+	Field field(start);
+	const std::vector<Order> orders = field.day(field.plan());
+	const int raise = indexOf(orders, Order{(Raise{0, 1})});
+	const int levy = indexOf(orders, Order{(Levy{0, 0, 10})});
+	ASSERT_GE(raise, 0);
+	EXPECT_GT(levy, raise);
+}
+
+TEST(Chooser, TurnMovesEveryHero)
+{
+	const Start start = busyPair();
+	Bearing bearing;
+	Chooser chooser([start] { return start; }, std::make_shared<RatioOdds>(), bearing);
+	Recorder game(start);
+	const auto began = std::chrono::steady_clock::now();
+	const std::vector<TurnReport> reports = play(chooser, game, 3);
+	EXPECT_LT(std::chrono::steady_clock::now() - began, *bearing.time * 3);
+	std::set<ObjectId> moved;
+	for(const Step & step : stepsOf({reports[0]}))
+		moved.insert(step.aim.hero);
+	EXPECT_EQ(moved, (std::set<ObjectId>{7, 9}));
+}
