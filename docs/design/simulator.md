@@ -806,6 +806,17 @@ Revision log:
   - The pool. `Pool::fog` holds each lookout with unseen land in sight that is neither Known nor Taken, and for a fog lookout only a frontier one. `changeTargets` draws from it one time in four, and draws no extra die when it is empty. The Brief keys a lookout by `cellOf(tile, gap)`, so a plan keeps its aim when the lifted fog moves the lookout inside its cell.
   - Rejected. Marking fog lookouts Known. Offering every fog lookout, not only the frontier. A share other than one in four before the replay.
   - Replay protocol. The 180 mornings of r61 (days 4, 8, 12, 16 and 20 of the Vanguard seat in `runs/h0-starts28`) with `--rolling --worth tail --reckon every --beyond likeness --months 300 --orders --fresh --reveal P`, medians of the evening revealed in the seen map and in the first land, of the ahead line's revealed, won and lost, and of the turn's processor time. Pass: the land evening median at P=0 at least 1.5 times the median before P4 and P5, with won and lost within 1.
+  - Replayed. The 180 mornings, medians per morning (processor ms is the lands' build and the plan together):
+
+    | build | P | evening seen | evening land | ahead revealed seen | won | lost | ahead revealed land | won land | processor ms |
+    |---|---|---|---|---|---|---|---|---|---|
+    | before P4 and P5 | 0 | 56.5 | 49 | 292 | 5 | 0 | 920 | 8 | 368.5 |
+    | before P4 and P5 | 25 | 59.5 | 45.5 | 293 | 5 | 0 | 1033 | 8 | 365 |
+    | after P4 and P5 | 0 | 64.5 | 49 | 275 | 5 | 0 | 1033 | 9 | 353 |
+    | after P4 and P5 | 25 | 66.5 | 47.5 | 280.5 | 5 | 0 | 1314 | 9 | 355.5 |
+  - Result. Missed. The pass mark was a land evening median at P=0 of 1.5 times 49, which is 73.5, and it stayed 49. Won and lost held. The ahead revealed in the land rose 12% at P=0 and 27% at P=25, so plans do reach into the fog later in the month and not on the first day. The price stays 0 in the plugin: P=25 did not beat P=0 by 10% on the land evening median (47.5 against 49). The plugin ladder did not run.
+  - Counted at P=0 over the 180 mornings (278 hero seats, 210 with targets, 273 targets). Fog lookouts are 100 of the targets, and 77 heroes have one first. Of those 77, `route()` gives no order for 0 because the way's `edgeAt` is 0, and the land holds a way from the hero to the named lookout for only 21: in the other 56 the land has no way (the first drawn land still has unseen tiles in that cell, so its lookout is a fog node too, and the search from the hero reaches no node there within `reach` or finds no stepped path). At P=25: 163 of 343 targets, 104 first, 78 without a way.
+  - Next lever. Why the land has no way to a fog lookout of its own, before any change to the one-in-four share.
   - Mapping. `NodeInfo::fog` and `frontier`, `Cell` and `cellOf` (`core/include/vanguard/sim/atlas.h`), `Atlas::makeLookouts`, `Pool` and `poolFrom` (`core/include/vanguard/sim/breeder.h`), `changeTargets`, `Index` in `core/src/sim/campaigner.cpp`.
   - Built. Tests red before the change: `Atlas.AFogCellGetsALookoutNearItsCentre`, `Atlas.OnlyAFogCellBesideSeenGroundIsAFrontier`, `Lands.AFogLookoutIsNamedByItsCellInTheLand`, `Rulebook.AnUnseenLookoutCanBeAimedAt`, `Pools.AFrontierFogLookoutIsOffered`, `Pools.ASeenLookoutWhoseTwinIsUnknownIsOffered`, `Breeding.APlanCanAimAHeroIntoTheFog` and `Briefs.AFogAimFollowsItsCellAsTheFogLifts`.
 

@@ -709,8 +709,8 @@ Revision log:
   breeder kept plans that walked past holdings in reach.
 - R62. Section 2, Judgement. The bred seat's breeder aims heroes at lookouts in the fog, and a hero
   walks to the last seen tile before it and looks again (simulator r62). The plugin reads
-  `VANGUARD_REVEAL`, the price of an unseen tile, and the reveal price stays 0 until the replay
-  settles it. The reason: no plan named land the seat had not seen, so heroes stopped uncovering
+  `VANGUARD_REVEAL`, the price of an unseen tile, and the reveal price default is 0: the replay did
+  not show a price of 25 beating 0 by 10% on the first evening. The reason: no plan named land the seat had not seen, so heroes stopped uncovering
   land after the first days.
 
 Lookups resolved:
