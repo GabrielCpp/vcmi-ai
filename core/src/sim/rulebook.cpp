@@ -10,6 +10,12 @@
 namespace vanguard::sim
 {
 
+namespace
+{
+
+constexpr int LevelCap = 200;
+constexpr int TavernSlots = 2;
+
 int64_t experienceFor(const std::vector<int64_t> & levels, int level)
 {
 	int known = static_cast<int>(levels.size());
@@ -26,12 +32,6 @@ int64_t experienceFor(const std::vector<int64_t> & levels, int level)
 	}
 	return static_cast<int64_t>(std::llround(total));
 }
-
-namespace
-{
-
-constexpr int LevelCap = 200;
-constexpr int TavernSlots = 2;
 
 int64_t affordable(const Resources & purse, int64_t keep, const Resources & cost)
 {

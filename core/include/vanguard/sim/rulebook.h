@@ -15,8 +15,6 @@ struct Delivery
 	int64_t moved = 0;
 };
 
-int64_t experienceFor(const std::vector<int64_t> & levels, int level);
-
 class Rulebook
 {
 public:

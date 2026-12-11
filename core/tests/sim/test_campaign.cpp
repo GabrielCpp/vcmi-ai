@@ -572,19 +572,6 @@ Start bareGuardStart()
 
 }
 
-TEST(Play, TheGeneralFightsABareGuardThatPaysInLevelsOnTheWholeForce)
-{
-	FixedOdds odds;
-	Atlas atlas(bareGuardStart(), quiet());
-	Rulebook rules(atlas, odds);
-	Plan plan;
-	plan.lead = 0;
-	plan.habits.heroes = 2;
-	const Position position = play(rules, first(atlas, 1), plan, 1);
-	EXPECT_TRUE(position.marks[atlas.placeNode(0)] & Fallen);
-	EXPECT_GE(position.won, 1);
-}
-
 TEST(Play, ACaptainThatIsNotTheGeneralStillSkipsABareGuard)
 {
 	FixedOdds odds;
@@ -595,19 +582,6 @@ TEST(Play, ACaptainThatIsNotTheGeneralStillSkipsABareGuard)
 	plan.habits.heroes = 2;
 	const Position position = play(rules, first(atlas, 1), plan, 1);
 	EXPECT_FALSE(position.marks[atlas.placeNode(0)] & Fallen);
-}
-
-TEST(Campaign, ExperienceIsPricedAtWhatALevelAddsOnTheWholeForce)
-{
-	FixedOdds odds;
-	Atlas atlas(bareGuardStart(), quiet());
-	Position position = first(atlas, 1);
-	position.lead = 0;
-	Habits habits;
-	EXPECT_DOUBLE_EQ(experiencePrice(atlas, position, 0, habits), LevelPrice * 21000.0 * 0.05 / 1000.0 * habits.armyGold);
-	EXPECT_DOUBLE_EQ(experiencePrice(atlas, position, 1, habits), habits.experienceGold);
-	habits.experienceGold = 50.0;
-	EXPECT_DOUBLE_EQ(experiencePrice(atlas, position, 0, habits), 50.0);
 }
 
 TEST(Play, TheDefaultBuildsIncomeThenDwellingsThenTheirNeeds)

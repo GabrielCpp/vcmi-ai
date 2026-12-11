@@ -745,7 +745,7 @@ Revision log:
   spells hand the fogged object positions to the AI through a callback that Vanguard does not implement, so a cast
   cannot change what `survey` reads.
 - R73. Section 2, General. Every bred plan is led by the seat's strongest hero, and the plan values that hero's levels on every troop the seat holds (simulator r73). The reason: the breeder named no general on most mornings, so the troops stayed spread and the best hero fought 2 guards a week.
-- R74. Section 2, General. The general values a fight's experience at what its levels add on every troop the seat holds (simulator r74). The reason: its step rule never took a guard with nothing behind it.
+- R74. Rejected. Section 2, General. The general would value a fight's experience at what its levels add on every troop the seat holds (simulator r74). The reason: its step rule never took a guard with nothing behind it. The 28-day arm `runs/fight-worth` did worse than r73 alone, `runs/fight-worth-d3`, on every mark (killed 51.7k against 54.2k, top share 0.65 against 0.77, army share 0.57 against 0.70, towns 1 against 1). The rule was removed in the commit that reverts it, and section 2 is as R73 left it.
 
 Lookups resolved:
 

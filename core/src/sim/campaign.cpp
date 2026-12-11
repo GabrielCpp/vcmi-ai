@@ -9,16 +9,6 @@
 namespace vanguard::sim
 {
 
-double experiencePrice(const Atlas & atlas, const Position & position, int captain, const Habits & habits)
-{
-	if(captain != general(position))
-		return habits.experienceGold;
-	const Captain & hero = position.captains[captain];
-	const std::vector<int64_t> & levels = atlas.start().rules.levels;
-	const int64_t span = experienceFor(levels, hero.level) - (hero.level > 1 ? experienceFor(levels, hero.level - 1) : 0);
-	return std::max(habits.experienceGold, LevelPrice * ArmyWorth().of(position) * hero.might * hero.gain / std::max(1.0, static_cast<double>(span)) * habits.armyGold);
-}
-
 namespace
 {
 
@@ -254,7 +244,7 @@ Reading read(const Context & context, const Position & position, int captain, No
 		break;
 	}
 	}
-	gain += experience * experiencePrice(context.atlas, position, captain, habits);
+	gain += experience * habits.experienceGold;
 	reading.gain = gain;
 	reading.allowed = true;
 	return reading;
