@@ -11,6 +11,7 @@ namespace
 {
 
 constexpr int ClaimAhead = 14;
+constexpr int LowDwellings = 4;
 constexpr double FlagFloor = 1000.0;
 
 bool replaced(const TownSpec & town, const Seat & state, int id)
@@ -215,7 +216,8 @@ std::vector<int> hallChain(const Atlas & atlas, const Position & position, int s
 	const TownSpec & town = atlas.start().towns[seat];
 	const Seat & state = position.seats[seat];
 	std::vector<int> income;
-	std::vector<int> dwellings;
+	std::vector<int> low;
+	std::vector<int> high;
 	for(int i = 0; i < static_cast<int>(town.buildings.size()); ++i)
 	{
 		const BuildingSpec & spec = town.buildings[i];
@@ -224,17 +226,24 @@ std::vector<int> hallChain(const Atlas & atlas, const Position & position, int s
 		if(spec.daily[Res::Gold] > 0)
 			income.push_back(i);
 		else if(spec.level >= 0)
-			dwellings.push_back(i);
+			(spec.level < LowDwellings ? low : high).push_back(i);
 	}
 	std::stable_sort(income.begin(), income.end(), [&](int one, int other) { return town.buildings[one].daily[Res::Gold] < town.buildings[other].daily[Res::Gold]; });
-	std::stable_sort(dwellings.begin(), dwellings.end(), [&](int one, int other)
+	const auto dwellingOrder = [&](int one, int other)
 	{
 		const BuildingSpec & a = town.buildings[one];
 		const BuildingSpec & b = town.buildings[other];
-		return a.level != b.level ? a.level < b.level : goldValue(a.cost) < goldValue(b.cost);
-	});
-	income.insert(income.end(), dwellings.begin(), dwellings.end());
-	return income;
+		if(a.level != b.level)
+			return a.level < b.level;
+		if((a.replaces >= 0) != (b.replaces >= 0))
+			return a.replaces < 0;
+		return goldValue(a.cost) < goldValue(b.cost);
+	};
+	std::stable_sort(low.begin(), low.end(), dwellingOrder);
+	std::stable_sort(high.begin(), high.end(), dwellingOrder);
+	low.insert(low.end(), income.begin(), income.end());
+	low.insert(low.end(), high.begin(), high.end());
+	return low;
 }
 
 Plan choose(const Rulebook & rulebook, const Position & position, int carriedLead, const Bearing & bearing)
@@ -243,6 +252,7 @@ Plan choose(const Rulebook & rulebook, const Position & position, int carriedLea
 	Plan plan;
 	plan.lead = leader(position, carriedLead, LeaderKeep);
 	plan.habits.caution = bearing.caution;
+	plan.habits.troopsFirst = true;
 	plan.habits.experienceGold = bearing.experienceGold;
 	int held = 0;
 	for(int seat = 0; seat < static_cast<int>(position.seats.size()); ++seat)

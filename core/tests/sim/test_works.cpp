@@ -132,3 +132,51 @@ TEST(Works, AGoalShortOfAnEarnedResourceStillWaits)
 	plan.builds = {{Hall, Lair}};
 	EXPECT_FALSE(raises(world, plan, Lair));
 }
+
+namespace
+{
+
+Start stocked(bool income = false)
+{
+	Start start = hamlet(false);
+	start.towns[0].buildings[Lair].built = true;
+	start.towns[0].buildings[Hall].built = false;
+	start.towns[0].buildings[Hall].daily[Res::Gold] = income ? 500 : 0;
+	start.towns[0].waiting = {10};
+	start.purse[Res::Gold] = 800;
+	return start;
+}
+
+bool levies(const World & world, const Plan & plan)
+{
+	const std::vector<Order> orders = today(world.rules, world.position, plan, 3);
+	return std::any_of(orders.begin(), orders.end(), [](const Order & order) { return std::holds_alternative<Levy>(order); });
+}
+
+}
+
+TEST(Works, RecruitsBeforeSavingForABuilding)
+{
+	World world(stocked());
+	Plan plan;
+	plan.builds = {{Hall}};
+	plan.habits.troopsFirst = true;
+	EXPECT_TRUE(levies(world, plan));
+}
+
+TEST(Works, KeepsSavingWithoutTroopsFirst)
+{
+	World world(stocked());
+	Plan plan;
+	plan.builds = {{Hall}};
+	EXPECT_FALSE(levies(world, plan));
+}
+
+TEST(Works, SavesForAnIncomeBuildingBeforeRecruiting)
+{
+	World world(stocked(true));
+	Plan plan;
+	plan.builds = {{Hall}};
+	plan.habits.troopsFirst = true;
+	EXPECT_FALSE(levies(world, plan));
+}

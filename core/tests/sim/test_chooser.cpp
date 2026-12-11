@@ -224,16 +224,39 @@ TEST(Chooser, FightsAPricedGuardAboveTheBar)
 	EXPECT_FALSE(legsTo(weak.day(weak.plan()), weak.atlas.placeNode(0)));
 }
 
-TEST(Chooser, BuildsTheHallChainBeforeDwellings)
+TEST(Chooser, HallChainBuildsLowDwellingsBeforeTheHall)
 {
 	Field field(hamletOf(false));
-	EXPECT_EQ(hallChain(field.atlas, field.position, 0), (std::vector<int>{2, 1, 0}));
+	EXPECT_EQ(hallChain(field.atlas, field.position, 0), (std::vector<int>{1, 0, 2}));
 	Field ordered(hamletOf(true));
-	EXPECT_EQ(hallChain(ordered.atlas, ordered.position, 0), (std::vector<int>{0, 2, 1}));
+	EXPECT_EQ(hallChain(ordered.atlas, ordered.position, 0), (std::vector<int>{2, 1, 0}));
 	const std::vector<Order> orders = ordered.day(ordered.plan());
 	const auto raise = std::find_if(orders.begin(), orders.end(), [](const Order & order) { return std::holds_alternative<Raise>(order); });
 	ASSERT_NE(raise, orders.end());
-	EXPECT_EQ(*raise, Order{(Raise{0, 0})});
+	EXPECT_EQ(*raise, Order{(Raise{0, 2})});
+}
+
+TEST(Chooser, HallChainPutsHighDwellingsAfterTheHallAndUpgradesAfterTheirBase)
+{
+	Start start = hamletOf(true);
+	BuildingSpec upgrade = building(4, 10);
+	upgrade.level = 0;
+	upgrade.replaces = 3;
+	upgrade.growth = 10;
+	BuildingSpec tall = building(5, 500);
+	tall.level = 5;
+	tall.growth = 2;
+	start.towns[0].buildings.push_back(upgrade);
+	start.towns[0].buildings.push_back(tall);
+	start.towns[0].waiting = {0, 0, 0, 0, 0, 0};
+	Field field(start);
+	EXPECT_EQ(hallChain(field.atlas, field.position, 0), (std::vector<int>{2, 3, 1, 0, 4}));
+}
+
+TEST(Chooser, PlansTroopsFirst)
+{
+	Field field(hamletOf(true));
+	EXPECT_TRUE(field.plan().habits.troopsFirst);
 }
 
 TEST(Chooser, SpendsSpareGoldOnTroops)

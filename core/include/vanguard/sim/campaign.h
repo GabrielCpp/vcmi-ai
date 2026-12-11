@@ -32,6 +32,7 @@ struct Habits
 	bool dwell = true;
 	bool book = true;
 	bool forge = true;
+	bool troopsFirst = false;
 
 	friend bool operator==(const Habits &, const Habits &) = default;
 };

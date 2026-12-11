@@ -715,6 +715,11 @@ int target(const Context & context, const Position & position, int seat)
 	return -1;
 }
 
+int aim(const Context & context, const Position & position, int seat)
+{
+	return context.rulebook.holds(position, seat) ? target(context, position, seat) : -1;
+}
+
 int64_t works(const Context & context, Position & position, int seat)
 {
 	const TownSpec & town = context.atlas.start().towns[seat];
@@ -970,9 +975,7 @@ void trade(const Context & context, Position & position)
 	const int seats = static_cast<int>(position.seats.size());
 	for(int s = 0; s < seats; ++s)
 	{
-		if(!context.rulebook.holds(position, s))
-			continue;
-		const int index = target(context, position, s);
+		const int index = aim(context, position, s);
 		if(index < 0)
 			continue;
 		const Resources & cost = context.atlas.start().towns[s].buildings[index].cost;
@@ -1034,6 +1037,22 @@ void enlist(const Context & context, Position & position)
 		refit(context, position, s, kept(context, s));
 }
 
+std::vector<int64_t> saving(const Context & context, const Position & position)
+{
+	const int seats = static_cast<int>(position.seats.size());
+	std::vector<int64_t> keep(seats, context.plan.habits.reserve);
+	for(int s = 0; s < seats; ++s)
+	{
+		const int index = aim(context, position, s);
+		if(index < 0)
+			continue;
+		const BuildingSpec & spec = context.atlas.start().towns[s].buildings[index];
+		if(spec.daily[Res::Gold] > 0)
+			keep[s] = std::max(keep[s], awaited(position, spec.cost));
+	}
+	return keep;
+}
+
 void study(const Context & context, Position & position)
 {
 	const int lead = general(position);
@@ -1082,6 +1101,11 @@ void day(Context & context, Position & position)
 	const Habits & habits = context.plan.habits;
 	const Rules & rules = context.atlas.start().rules;
 	const int seats = static_cast<int>(position.seats.size());
+	if(habits.troopsFirst)
+	{
+		context.keep = saving(context, position);
+		enlist(context, position);
+	}
 	std::vector<int64_t> keep = toil(context, position);
 	const int hired = static_cast<int>(position.captains.size()) - static_cast<int>(context.atlas.start().heroes.size());
 	const int weeks = (position.day - context.atlas.start().day) / 7;
