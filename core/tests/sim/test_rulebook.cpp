@@ -1519,3 +1519,46 @@ TEST(Rulebook, AVisitToAGuildTownTeachesAHeroWithABook)
 	world.travel(0, world.atlas.seatNode(0));
 	EXPECT_TRUE(world.position.captains[0].casts);
 }
+
+namespace
+{
+
+Start forgeStart()
+{
+	Start start = arena();
+	const int seat = addTown(start, 6, 6);
+	start.towns[seat].machines = {Machine{"ballista", 2500, 300.0}, Machine{"firstAidTent", 750, 100.0}};
+	start.heroes[0].tile = start.towns[seat].tile;
+	const int monster = addPlace(start, 9, 6);
+	start.places[monster].guard = 500;
+	start.purse[Res::Gold] = 5000;
+	return start;
+}
+
+}
+
+TEST(Rulebook, AMachineAddsToTheFight)
+{
+	World world(forgeStart());
+	const int64_t gold = world.position.purse[Res::Gold];
+	ASSERT_TRUE(world.rules.forge(world.position, 0, 0, 0));
+	EXPECT_EQ(world.position.purse[Res::Gold], gold - 2500);
+	EXPECT_DOUBLE_EQ(world.position.captains[0].extra, 300.0);
+	world.travel(0, world.place(0));
+	EXPECT_EQ(world.position.clash.ours, 1300);
+}
+
+TEST(Rulebook, AMachineIsBoughtOnceAndOnlyWhereTheHeroStands)
+{
+	World world(forgeStart());
+	ASSERT_TRUE(world.rules.forge(world.position, 0, 0, 1));
+	EXPECT_FALSE(world.rules.forge(world.position, 0, 0, 1));
+	EXPECT_FALSE(world.rules.forge(world.position, 0, 0, 5));
+	World away(forgeStart());
+	away.position.captains[0].at = away.place(0);
+	EXPECT_FALSE(away.rules.forge(away.position, 0, 0, 0));
+	Start poor = forgeStart();
+	poor.purse[Res::Gold] = 2000;
+	World broke(poor);
+	EXPECT_FALSE(broke.rules.forge(broke.position, 0, 0, 0));
+}

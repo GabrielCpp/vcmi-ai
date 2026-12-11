@@ -83,6 +83,32 @@ std::string text(const std::vector<GuildSpell> & spells)
 	return out;
 }
 
+std::string text(const std::vector<Machine> & machines)
+{
+	std::string out;
+	for(const Machine & machine : machines)
+	{
+		if(!out.empty())
+			out += ',';
+		std::ostringstream strength;
+		strength << std::setprecision(17) << machine.strength;
+		out += (machine.key.empty() ? "-" : machine.key) + "@" + std::to_string(machine.cost) + "@" + strength.str();
+	}
+	return out;
+}
+
+std::string text(const std::vector<std::string> & names)
+{
+	std::string out;
+	for(const std::string & name : names)
+	{
+		if(!out.empty())
+			out += ',';
+		out += name.empty() ? "-" : name;
+	}
+	return out;
+}
+
 void writeKinds(std::ostream & out, const char * key, const std::vector<int64_t> & values)
 {
 	out << key;
@@ -240,20 +266,44 @@ public:
 		return out;
 	}
 
-	std::vector<GuildSpell> guildSpells()
+	std::vector<std::string> names()
 	{
-		std::vector<GuildSpell> out;
+		std::vector<std::string> out;
 		std::istringstream parts(word());
 		for(std::string part; std::getline(parts, part, ',');)
+			out.push_back(part);
+		return out;
+	}
+
+	std::vector<std::vector<std::string>> records(size_t size, const char * what)
+	{
+		std::vector<std::vector<std::string>> out;
+		for(const std::string & part : names())
 		{
 			std::vector<std::string> fields;
 			std::istringstream cut(part);
 			for(std::string field; std::getline(cut, field, '@');)
 				fields.push_back(field);
-			if(fields.size() != 4)
-				fail("a guild spell needs key@level@combat@adventure");
-			out.push_back(GuildSpell{fields[0], static_cast<int>(number(fields[1])), number(fields[2]) != 0, number(fields[3]) != 0});
+			if(fields.size() != size)
+				fail(std::string("a ") + what);
+			out.push_back(std::move(fields));
 		}
+		return out;
+	}
+
+	std::vector<Machine> machines()
+	{
+		std::vector<Machine> out;
+		for(const auto & f : records(3, "machine needs key@cost@strength"))
+			out.push_back(Machine{f[0], number(f[1]), std::stod(f[2])});
+		return out;
+	}
+
+	std::vector<GuildSpell> guildSpells()
+	{
+		std::vector<GuildSpell> out;
+		for(const auto & f : records(4, "guild spell needs key@level@combat@adventure"))
+			out.push_back(GuildSpell{f[0], static_cast<int>(number(f[1])), number(f[2]) != 0, number(f[3]) != 0});
 		return out;
 	}
 
@@ -502,6 +552,8 @@ void write(const Start & start, std::ostream & out)
 			out << " castmight " << hero.castMight;
 		if(!hero.spells.empty())
 			out << " spells " << text(hero.spells);
+		if(!hero.machines.empty())
+			out << " machines " << text(hero.machines);
 		out << text(hero.strides) << '\n';
 	}
 
@@ -516,6 +568,8 @@ void write(const Start & start, std::ostream & out)
 		out << '\n';
 		if(!town.spells.empty())
 			out << "spells " << town.id << ' ' << text(town.spells) << '\n';
+		if(!town.machines.empty())
+			out << "machines " << town.id << ' ' << text(town.machines) << '\n';
 		for(const BuildingSpec & building : town.buildings)
 		{
 			out << "building " << town.id << ' ' << building.id << ' ' << word(building.name)
@@ -764,6 +818,8 @@ Start read(std::istream & in)
 					hero.castMight = line.value<double>();
 				else if(more == "spells")
 					hero.spells = line.spells();
+				else if(more == "machines")
+					hero.machines = line.names();
 				else if(more == "strides")
 					hero.strides = line.strides(more);
 				else
@@ -788,6 +844,11 @@ Start read(std::istream & in)
 		{
 			TownSpec & town = byId(start.towns, line.value<int>(), line);
 			town.spells = line.guildSpells();
+		}
+		else if(key == "machines")
+		{
+			TownSpec & town = byId(start.towns, line.value<int>(), line);
+			town.machines = line.machines();
 		}
 		else if(key == "building")
 		{

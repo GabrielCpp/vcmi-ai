@@ -41,7 +41,8 @@ struct Command
 		Sell,
 		Buy,
 		Leave,
-		Study
+		Study,
+		Forge
 	};
 
 	Kind kind = Kind::Move;
@@ -74,6 +75,7 @@ public:
 	int upgrade(ObjectId town, ObjectId holder, int slot) override;
 	bool hire(ObjectId town) override;
 	bool buySpellbook(ObjectId hero) override;
+	bool buyWarMachine(ObjectId hero, const std::string & machine) override;
 	bool sell(Res resource, int64_t amount) override;
 	bool buy(Res resource, int64_t amount) override;
 	bool takeGarrison(ObjectId hero, ObjectId town) override;

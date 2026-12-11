@@ -728,6 +728,9 @@ Revision log:
 - R66. Section 2, Herald, Judgement and Breeder. The general buys a spellbook in a guild town and
   learns the guild's spells (simulator r66). The reason: R65 let a plan see the guild, and the book
   is how a guild turns into a stronger fight. Habits gain `book`.
+- R67. Section 2, Herald, Judgement and Breeder. The general buys war machines at a blacksmith town
+  (simulator r67). The reason: no plan could see the blacksmith, so no general took a ballista into
+  a fight. Habits gain `forge`.
 
 Lookups resolved:
 

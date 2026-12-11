@@ -80,7 +80,7 @@ void reshape(std::vector<Gene> & genes, Dice & dice, const Gene * fresh)
 
 void nudgeHabits(Habits & habits, const Rules & rules, Dice & dice)
 {
-	switch(dice.below(9))
+	switch(dice.below(10))
 	{
 	case 0:
 		habits.caution = std::clamp(habits.caution + dice.between(-0.2, 0.2), CautionFloor, 0.999);
@@ -105,6 +105,9 @@ void nudgeHabits(Habits & habits, const Rules & rules, Dice & dice)
 		break;
 	case 7:
 		habits.book = !habits.book;
+		break;
+	case 8:
+		habits.forge = !habits.forge;
 		break;
 	default:
 		habits.learn = !habits.learn;

@@ -153,7 +153,7 @@ Reading read(const Context & context, const Position & position, int captain, No
 	if(spent(context, position, captain, node))
 		return reading;
 
-	int64_t ours = static_cast<int64_t>(static_cast<double>(hero.army.total()) * hero.might);
+	int64_t ours = static_cast<int64_t>(hero.force());
 	double experience = 0.0;
 	if(way)
 		for(const Stop & stop : context.atlas.stops(*way))
@@ -220,7 +220,7 @@ Reading read(const Context & context, const Position & position, int captain, No
 bool dares(const Context & context, const Position & position, int captain)
 {
 	const Captain & hero = position.captains[captain];
-	const double whole = static_cast<double>(hero.army.total()) * hero.might;
+	const double whole = hero.force();
 	double lossShare = 0.0;
 	double experience = 0.0;
 	auto faces = [&](Node guard)
@@ -872,6 +872,35 @@ void study(const Context & context, Position & position)
 		context.orders->push_back(Study{lead, seat});
 }
 
+void forge(const Context & context, Position & position)
+{
+	const int lead = general(position);
+	if(lead < 0 || !context.plan.habits.forge)
+		return;
+	const int seat = context.rulebook.seatUnder(position, lead);
+	if(seat < 0)
+		return;
+	const std::vector<Machine> & machines = context.atlas.start().towns[seat].machines;
+	for(;;)
+	{
+		int best = -1;
+		for(int i = 0; i < static_cast<int>(machines.size()); ++i)
+		{
+			const Captain & hero = position.captains[lead];
+			if(std::find(hero.machines.begin(), hero.machines.end(), machines[i].key) != hero.machines.end())
+				continue;
+			if(position.purse[Res::Gold] - kept(context, seat) < machines[i].cost)
+				continue;
+			if(best < 0 || machines[i].strength > machines[best].strength)
+				best = i;
+		}
+		if(best < 0 || !context.rulebook.forge(position, lead, seat, best))
+			return;
+		if(context.orders)
+			context.orders->push_back(Forge{lead, seat, machines[best].key});
+	}
+}
+
 void day(Context & context, Position & position)
 {
 	const Habits & habits = context.plan.habits;
@@ -889,6 +918,7 @@ void day(Context & context, Position & position)
 		}
 	context.keep = std::move(keep);
 	study(context, position);
+	forge(context, position);
 	enlist(context, position);
 	context.rulebook.rally(position);
 	act(context, position);

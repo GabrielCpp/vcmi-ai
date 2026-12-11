@@ -101,6 +101,12 @@ public:
 		return true;
 	}
 
+	bool buyWarMachine(ObjectId hero, const std::string & machine) override
+	{
+		say("machine " + machine, {hero});
+		return true;
+	}
+
 	bool takeGarrison(ObjectId hero, ObjectId town) override
 	{
 		say("garrison", {hero, town});
@@ -576,6 +582,22 @@ TEST(Orders, StudyBecomesABuySpellbookCall)
 
 	EXPECT_TRUE(spoke(game, "book " + std::to_string(start.heroes[0].id)));
 	EXPECT_NE(std::find(report.events.begin(), report.events.end(), Event{(Spent{vanguard::Study{start.heroes[0].id}, 1})}), report.events.end());
+}
+
+TEST(Orders, ForgeBecomesABuyWarMachineCall)
+{
+	auto told = std::make_shared<Told>();
+	told->plan.lead = 0;
+	Start start = choice();
+	start.purse[Res::Gold] = 5000;
+	start.towns[0].machines = {Machine{"ballista", 900, 300.0}};
+	start.heroes[0].tile = start.towns[0].tile;
+	Recorder game(start);
+	Campaigner planner = campaigner(start, told);
+	TurnReport report = planner.takeTurn(game);
+
+	EXPECT_TRUE(spoke(game, "machine ballista " + std::to_string(start.heroes[0].id)));
+	EXPECT_NE(std::find(report.events.begin(), report.events.end(), Event{(Spent{vanguard::Forge{start.heroes[0].id, "ballista"}, 1})}), report.events.end());
 }
 
 TEST(Campaigning, ATurnSellsTheSpareAtTheMarket)

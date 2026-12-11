@@ -3,6 +3,7 @@
 #include "types.h"
 
 #include <optional>
+#include <string>
 #include <vector>
 
 namespace vanguard
@@ -42,6 +43,7 @@ public:
 	virtual bool leaveGarrison(ObjectId hero, ObjectId town) = 0;
 	virtual MoveResult carry(ObjectId hero, ObjectId to) = 0;
 	virtual bool buySpellbook(ObjectId hero) = 0;
+	virtual bool buyWarMachine(ObjectId hero, const std::string & machine) = 0;
 };
 
 class Game : public View, public Commands

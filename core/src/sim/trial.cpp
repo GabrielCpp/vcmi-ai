@@ -119,7 +119,7 @@ private:
 		fight.day = position.day;
 		fight.captain = captain;
 		fight.army = hero.army.total();
-		fight.might = static_cast<int64_t>(static_cast<double>(hero.army.total()) * hero.might);
+		fight.might = static_cast<int64_t>(hero.force());
 		fight.from = hero.at;
 		fight.to = hero.to;
 		bool moved = rules.march(position, captain);

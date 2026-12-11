@@ -95,6 +95,12 @@ int gainOf(const CGHeroInstance & hero, SecondarySkill skill, BonusType type, co
 
 }
 
+const std::array<ArtifactID, 3> & warMachines()
+{
+	static const std::array<ArtifactID, 3> machines{ArtifactID(ArtifactID::BALLISTA), ArtifactID(ArtifactID::AMMO_CART), ArtifactID(ArtifactID::FIRST_AID_TENT)};
+	return machines;
+}
+
 double castMightOf(const CGHeroInstance & hero)
 {
 	const auto held = [&](PrimarySkill skill)

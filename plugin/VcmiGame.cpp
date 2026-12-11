@@ -1209,6 +1209,28 @@ bool VcmiGame::buySpellbook(vanguard::ObjectId heroId)
 	return after && after->hasSpellbook();
 }
 
+bool VcmiGame::buyWarMachine(vanguard::ObjectId heroId, const std::string & machine)
+{
+	const CGHeroInstance * hero = ourHero(heroId);
+	const CGTownInstance * town = hero ? hero->getVisitedTown() : nullptr;
+	if(!town)
+		return false;
+	for(const ArtifactID & id : warMachines())
+	{
+		const CArtifact * art = id.toArtifact();
+		if(art->getJsonKey() != machine || hero->hasArt(id) || !town->isWarMachineAvailable(id))
+			continue;
+		if(cb.getResourceAmount(GameResID(EGameResID::GOLD)) < static_cast<int>(art->getPrice()))
+			return false;
+		seen.reset();
+		cb.buyArtifact(hero, id);
+		settle();
+		const CGHeroInstance * after = ourHero(heroId);
+		return after && after->hasArt(id);
+	}
+	return false;
+}
+
 bool VcmiGame::takeGarrison(vanguard::ObjectId heroId, vanguard::ObjectId townId)
 {
 	const CGTownInstance * town = ourTown(townId);

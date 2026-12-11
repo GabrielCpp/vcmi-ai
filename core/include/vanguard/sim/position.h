@@ -38,11 +38,15 @@ struct Captain
 	bool book = false;
 	int guildCap = 2;
 	std::vector<KnownSpell> spells;
+	std::vector<std::string> machines;
+	double extra = 0.0;
 	double castMight = 1.0;
 	bool casts = false;
 	bool learn = false;
 	bool carries = false;
 	bool alive = true;
+
+	double force() const { return static_cast<double>(army.total()) * might + extra; }
 
 	friend bool operator==(const Captain &, const Captain &) = default;
 };

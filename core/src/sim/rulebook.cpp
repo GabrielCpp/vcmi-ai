@@ -156,7 +156,7 @@ bool Rulebook::fight(Position & position, int captain, Node guard) const
 {
 	Captain & hero = position.captains[captain];
 	const PlaceSpec & place = *atlas_.place(guard);
-	int64_t ours = static_cast<int64_t>(static_cast<double>(hero.army.total()) * hero.might);
+	int64_t ours = static_cast<int64_t>(hero.force());
 	int64_t theirs = guardAt(position, guard);
 	uint64_t draw = splitmix(position.random);
 	Result result = meeting_.meet(ours, theirs, draw);
@@ -497,6 +497,25 @@ bool Rulebook::bindBook(Position & position, int captain) const
 	position.purse -= cost;
 	position.captains[captain].book = true;
 	study(position, captain);
+	return true;
+}
+
+bool Rulebook::forge(Position & position, int captain, int seat, int machine) const
+{
+	const TownSpec & town = atlas_.start().towns[seat];
+	if(seatUnder(position, captain) != seat || machine < 0 || machine >= static_cast<int>(town.machines.size()))
+		return false;
+	Captain & hero = position.captains[captain];
+	const Machine & wanted = town.machines[machine];
+	if(std::find(hero.machines.begin(), hero.machines.end(), wanted.key) != hero.machines.end())
+		return false;
+	Resources cost;
+	cost[Res::Gold] = wanted.cost;
+	if(!position.purse.covers(cost))
+		return false;
+	position.purse -= cost;
+	hero.machines.push_back(wanted.key);
+	hero.extra += wanted.strength;
 	return true;
 }
 

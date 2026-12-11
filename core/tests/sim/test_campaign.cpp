@@ -1105,3 +1105,20 @@ TEST(Campaign, TheGeneralBuysNoBookWhenItsSpellsDoNotPay)
 	for(const Order & order : today(broke.rules, broke.position, plan, 3))
 		EXPECT_FALSE(std::holds_alternative<Study>(order));
 }
+
+TEST(Campaign, TheGeneralForgesABallistaBeforeABorderlineFight)
+{
+	Start start = townStart();
+	start.towns[0].machines = {Machine{"ballista", 2500, 300.0}};
+	start.heroes[0].tile = start.towns[0].tile;
+	World world(start);
+	Plan plan;
+	plan.lead = 0;
+	const std::vector<Order> orders = today(world.rules, world.position, plan, 3);
+	EXPECT_NE(std::find(orders.begin(), orders.end(), Order{(Forge{0, 0, "ballista"})}), orders.end());
+	const Position end = oneDay(world.rules, world.position, plan, 3);
+	EXPECT_DOUBLE_EQ(end.captains[0].extra, 300.0);
+	plan.habits.forge = false;
+	for(const Order & order : today(world.rules, world.position, plan, 3))
+		EXPECT_FALSE(std::holds_alternative<Forge>(order));
+}

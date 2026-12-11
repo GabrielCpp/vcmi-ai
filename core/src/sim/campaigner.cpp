@@ -199,7 +199,12 @@ private:
 				stale = true;
 			}
 			if(done || last)
-				report.events.push_back(Spent{Hire{town}, done ? 1 : 0});
+			{
+				Spent hired;
+				hired.purchase = Hire{town};
+				hired.done = done ? 1 : 0;
+				report.events.push_back(std::move(hired));
+			}
 			return done;
 		});
 	}
@@ -225,6 +230,15 @@ private:
 			return;
 		const ObjectId hero = heroes[study.captain];
 		report.events.push_back(Spent{vanguard::Study{hero}, game.buySpellbook(hero) ? 1 : 0});
+		stale = true;
+	}
+
+	void give(const Forge & forge)
+	{
+		if(!marches(forge.captain))
+			return;
+		const ObjectId hero = heroes[forge.captain];
+		report.events.push_back(Spent{vanguard::Forge{hero, forge.machine}, game.buyWarMachine(hero, forge.machine) ? 1 : 0});
 		stale = true;
 	}
 

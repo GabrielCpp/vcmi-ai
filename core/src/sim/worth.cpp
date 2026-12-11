@@ -36,7 +36,7 @@ double LeadWorth::of(const Position & position) const
 	double best = 0.0;
 	for(const Captain & hero : position.captains)
 		if(hero.alive)
-			best = std::max(best, static_cast<double>(hero.army.total()) * hero.might);
+			best = std::max(best, hero.force());
 	return best;
 }
 
@@ -75,7 +75,7 @@ double MusterWorth::mustered(const Position & position)
 	double total = 0.0;
 	for(const Captain & hero : position.captains)
 		if(hero.alive)
-			total += static_cast<double>(hero.army.total()) * hero.might;
+			total += hero.force();
 	for(const Seat & seat : position.seats)
 		total += static_cast<double>(seat.garrison.total());
 	return total;
@@ -109,7 +109,7 @@ double TailWorth::of(const Rulebook & rulebook, const Position & position) const
 	double tail = 0.0;
 	for(const Captain & hero : position.captains)
 		if(hero.alive)
-			tail += static_cast<double>(hero.army.total()) * (hero.might - hero.born);
+			tail += static_cast<double>(hero.army.total()) * (hero.might - hero.born) + hero.extra;
 	return inner->of(rulebook, position) + stretch * (tail + static_cast<double>(position.income[Res::Gold] * span) / Habits{}.armyGold);
 }
 

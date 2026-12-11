@@ -2,6 +2,8 @@
 
 #include "vanguard/foresight.h"
 
+#include <array>
+
 #include "lib/constants/EntityIdentifiers.h"
 
 VCMI_LIB_NAMESPACE_BEGIN
@@ -11,6 +13,7 @@ VCMI_LIB_NAMESPACE_END
 vanguard::Traits traitsOf(const CGHeroInstance & hero);
 int64_t strengthOf(const CGHeroInstance & hero);
 double mightPerArmy(const CGHeroInstance & hero);
+const std::array<ArtifactID, 3> & warMachines();
 double castMightOf(const CGHeroInstance & hero);
 bool castsOf(const CGHeroInstance & hero);
 double levelGainOf(const CGHeroInstance & hero);

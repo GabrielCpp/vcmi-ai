@@ -39,6 +39,7 @@ public:
 	bool teaches(const Position & position, int captain) const;
 	void study(Position & position, int captain) const;
 	bool bindBook(Position & position, int captain) const;
+	bool forge(Position & position, int captain, int seat, int machine) const;
 	int grows(const Position & position, int seat, int level) const;
 	int64_t sells(const Position & position, int seat, int weeks) const;
 	void rally(Position & position) const;

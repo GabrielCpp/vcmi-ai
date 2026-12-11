@@ -46,6 +46,7 @@ public:
 	bool leaveGarrison(ObjectId hero, ObjectId town) override;
 	MoveResult carry(ObjectId hero, ObjectId to) override;
 	bool buySpellbook(ObjectId hero) override;
+	bool buyWarMachine(ObjectId hero, const std::string & machine) override;
 
 	void endDay();
 	int64_t strength() const;
@@ -433,6 +434,11 @@ bool Sketch::hire(ObjectId)
 }
 
 bool Sketch::buySpellbook(ObjectId)
+{
+	return false;
+}
+
+bool Sketch::buyWarMachine(ObjectId, const std::string &)
 {
 	return false;
 }

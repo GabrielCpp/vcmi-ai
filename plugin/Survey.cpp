@@ -231,6 +231,15 @@ sim::TownSpec townSpecOf(CCallback & cb, const CGTownInstance & town, bool held)
 			}
 		}
 
+	if(held)
+		for(const ArtifactID & id : warMachines())
+			if(town.isWarMachineAvailable(id))
+			{
+				const CArtifact * art = id.toArtifact();
+				const CCreature * creature = art->getWarMachine().toCreature();
+				out.machines.push_back(sim::Machine{art->getJsonKey(), static_cast<int64_t>(art->getPrice()), static_cast<double>(creature->getAIValue())});
+			}
+
 	for(const auto & offer : town.creatures)
 		out.waiting.push_back(static_cast<int>(offer.first));
 	return out;
@@ -277,6 +286,9 @@ sim::HeroSpec heroSpecOf(const CGHeroInstance & hero)
 	out.guildCap = hero.maxSpellLevel();
 	out.castMight = castMightOf(hero);
 	out.casts = castsOf(hero);
+	for(const ArtifactID & id : warMachines())
+		if(hero.hasArt(id))
+			out.machines.push_back(id.toArtifact()->getJsonKey());
 	if(out.book)
 		for(const SpellID & id : hero.getSpellsInSpellbook())
 		{

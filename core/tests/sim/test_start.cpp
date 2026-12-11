@@ -131,6 +131,7 @@ Start sample()
 	hero.manaDaily = 3;
 	hero.book = true;
 	hero.guildCap = 3;
+	hero.machines = {"ballista"};
 	hero.spells = {KnownSpell{"townPortal", 16, 2}, KnownSpell{"fly", 20, 1}};
 	hero.castMight = 1.0750000000000002;
 	hero.casts = true;
@@ -142,6 +143,7 @@ Start sample()
 	town.garrison = Army(300);
 	town.builtToday = true;
 	town.guild = 2;
+	town.machines = {Machine{"ballista", 2500, 1357.5}, Machine{"ammoCart", 1000, 80.0}};
 	town.spells = {GuildSpell{"magicArrow", 1, true, false}, GuildSpell{"townPortal", 3, false, true}};
 	BuildingSpec hall;
 	hall.id = 10;
@@ -216,6 +218,9 @@ TEST(Start, AnOlderTextKnowsNoManaNoBookAndNoGuild)
 	ASSERT_NE(guild, std::string::npos);
 	text.erase(guild, text.find('\n', guild) + 1 - guild);
 	replace(text, "bookcost 700\n", "");
+	const size_t machines = text.find("machines 5 ");
+	ASSERT_NE(machines, std::string::npos);
+	text.erase(machines, text.find('\n', machines) + 1 - machines);
 	std::istringstream in(text);
 	const Start start = read(in);
 	EXPECT_EQ(start.heroes[0].manaCap, 0);
@@ -225,6 +230,8 @@ TEST(Start, AnOlderTextKnowsNoManaNoBookAndNoGuild)
 	EXPECT_EQ(start.heroes[0].strides, (std::vector<int>{1500, 1560, 1630}));
 	EXPECT_EQ(start.towns[0].guild, 0);
 	EXPECT_TRUE(start.towns[0].spells.empty());
+	EXPECT_TRUE(start.towns[0].machines.empty());
+	EXPECT_TRUE(start.heroes[0].machines.empty());
 	EXPECT_EQ(start.rules.bookCost, 500);
 	EXPECT_EQ(start.towns[0].buildings[2].guild, 0);
 }

@@ -103,6 +103,12 @@ Position first(const Atlas & atlas, uint64_t seed)
 		captain.spells = hero.spells;
 		captain.castMight = hero.castMight;
 		captain.casts = hero.casts;
+		captain.machines = hero.machines;
+		for(const std::string & key : hero.machines)
+			for(const TownSpec & town : start.towns)
+				for(const Machine & machine : town.machines)
+					if(machine.key == key)
+						captain.extra += machine.strength;
 		position.captains.push_back(captain);
 	}
 	return position;

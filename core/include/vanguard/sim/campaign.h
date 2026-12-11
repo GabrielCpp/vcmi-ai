@@ -3,6 +3,7 @@
 #include "vanguard/sim/rulebook.h"
 
 #include <functional>
+#include <string>
 #include <variant>
 #include <vector>
 
@@ -30,6 +31,7 @@ struct Habits
 	bool learn = false;
 	bool dwell = true;
 	bool book = true;
+	bool forge = true;
 
 	friend bool operator==(const Habits &, const Habits &) = default;
 };
@@ -153,7 +155,16 @@ struct Study
 	friend bool operator==(const Study &, const Study &) = default;
 };
 
-using Order = std::variant<Sell, Buy, Raise, Call, Levy, Refit, Leg, Venture, Carry, Study>;
+struct Forge
+{
+	int captain = 0;
+	int seat = 0;
+	std::string machine;
+
+	friend bool operator==(const Forge &, const Forge &) = default;
+};
+
+using Order = std::variant<Sell, Buy, Raise, Call, Levy, Refit, Leg, Venture, Carry, Study, Forge>;
 
 std::vector<Order> today(const Rulebook & rulebook, Position position, const Plan & plan, int lastDay);
 

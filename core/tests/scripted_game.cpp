@@ -484,6 +484,12 @@ bool ScriptedGame::buySpellbook(ObjectId id)
 	return true;
 }
 
+bool ScriptedGame::buyWarMachine(ObjectId id, const std::string &)
+{
+	commandLog.push_back(Command{Command::Kind::Forge, id, Tile{}, 0, 0});
+	return true;
+}
+
 bool ScriptedGame::sell(Res resource, int64_t amount)
 {
 	commandLog.push_back(Command{Command::Kind::Sell, NoObject, Tile{}, static_cast<int>(resource), static_cast<int>(amount)});

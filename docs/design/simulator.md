@@ -972,3 +972,11 @@ Ordered by the cost of being wrong.
   - Format. `StartVersion` is 8. The `bookcost` line and the `spells` line under a town are written only when not at their default.
   - Built. Red before the change: `Rulebook.ABookBoughtInAGuildTownTeachesItsSpells`, `Rulebook.GuildCapBoundsTheLevelLearned`, `Rulebook.TheFirstCombatSpellRaisesMight`, `Campaign.TheGeneralBuysABookWhenItsSpellsPay` and `Orders.StudyBecomesABuySpellbookCall`. `Campaign.TheGeneralBuysNoBookWhenItsSpellsDoNotPay` held before and after.
   - Mapping. `Commands::buySpellbook` calls `buyArtifact(hero, SPELLBOOK)` while the hero visits the town, and `townSpecOf` reads the guild's offered spells.
+
+- r67. Section 2, Rulebook, Campaign, Herald and Habits. The general buys war machines at a blacksmith town.
+  - Who feels it. A player who faces Vanguard meets a general that fights its guards and heroes without a ballista or a first aid tent, though the town forges them for a few hundred gold.
+  - The rule. `TownSpec.machines` lists the machines its blacksmith sells with price and strength, and `HeroSpec.machines` the ones a hero holds. `Captain.extra` sums the strength of its machines and `Captain::force` is its army times its might plus `extra`. Every fight, strike check, worth and trial reads `force`. `Rulebook::forge` charges the price and adds the strength to a captain that stands in the town. `day()` forges for the general, strongest first, while the purse covers the price above the savings the plan keeps and `Habits.forge` holds. The order is `Forge`.
+  - Breeder. `nudgeHabits` flips `forge` as one of ten moves.
+  - Format. `StartVersion` is 9. The `machines` lines are written only when a town or hero has any.
+  - Built. Red before the change: `Rulebook.AMachineAddsToTheFight`, `Campaign.TheGeneralForgesABallistaBeforeABorderlineFight` and `Orders.ForgeBecomesABuyWarMachineCall`. `Rulebook.AMachineIsBoughtOnceAndOnlyWhereTheHeroStands` held before and after.
+  - Mapping. `Commands::buyWarMachine` calls `buyArtifact(hero, machine)` while the hero visits the town. `townSpecOf` reads `isWarMachineAvailable`, `getPrice` and the machine creature's AI value for the ballista, the ammo cart and the first aid tent.
