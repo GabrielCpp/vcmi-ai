@@ -83,7 +83,7 @@ void nudgeHabits(Habits & habits, const Rules & rules, Dice & dice)
 	switch(dice.below(8))
 	{
 	case 0:
-		habits.caution = std::clamp(habits.caution + dice.between(-0.2, 0.2), 0.5, 0.999);
+		habits.caution = std::clamp(habits.caution + dice.between(-0.2, 0.2), CautionFloor, 0.999);
 		break;
 	case 1:
 		habits.explore *= std::exp(dice.between(-1.0, 1.0));

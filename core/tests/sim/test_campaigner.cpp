@@ -653,6 +653,23 @@ TEST(Campaigning, TheGeneralStrikesTheStrongestGuardItBeatsToday)
 	EXPECT_EQ(walks(game).front(), "move 0 4 0");
 }
 
+TEST(Campaigning, TheGeneralStrikesOnlyAGuardItOutnumbersTwoToOne)
+{
+	auto told = std::make_shared<Told>();
+	Start start = guarded();
+	told->plan.lead = 0;
+	Recorder game(start);
+	game.band[0].strength = 1000;
+	game.band[0].movePoints = 1500;
+	game.standing = {Guard{70, {3, 0, 0}, 400}, Guard{71, {4, 0, 0}, 600}};
+	game.distance = {{{3, 0, 0}, 0.2}, {{4, 0, 0}, 0.4}};
+	Campaigner planner([start] { return start; }, told, std::make_shared<RatioOdds>(), Drill{200, 2, 3, 0, {}, 3, {}});
+	planner.takeTurn(game);
+
+	ASSERT_FALSE(walks(game).empty());
+	EXPECT_EQ(walks(game).front(), "move 0 3 0");
+}
+
 TEST(Campaigning, TheGeneralStrikesNoGuardInAStrongerRivalsReach)
 {
 	auto told = std::make_shared<Told>();
@@ -691,15 +708,15 @@ std::vector<std::string> strikesAt(double caution)
 	game.band[0].movePoints = 1500;
 	game.standing = {Guard{71, {4, 0, 0}, 600}};
 	game.distance = {{{4, 0, 0}, 0.4}};
-	Campaigner planner([start] { return start; }, told, std::make_shared<SureOf>(0.9), Drill{200, 2, 3, 0, {}, 3, {}});
+	Campaigner planner([start] { return start; }, told, std::make_shared<SureOf>(0.99), Drill{200, 2, 3, 0, {}, 3, {}});
 	planner.takeTurn(game);
 	return walks(game);
 }
 
 TEST(Campaigning, StrikesAtThePlannedCaution)
 {
-	const std::vector<std::string> bold = strikesAt(0.88);
-	const std::vector<std::string> wary = strikesAt(0.95);
+	const std::vector<std::string> bold = strikesAt(0.985);
+	const std::vector<std::string> wary = strikesAt(0.995);
 	EXPECT_GT(std::count(bold.begin(), bold.end(), "move 0 4 0"), 0);
 	EXPECT_EQ(std::count(wary.begin(), wary.end(), "move 0 4 0"), 0);
 }
@@ -874,7 +891,7 @@ TEST(Herald, ALevyGoesToTheGeneralInTheTownBeforeItStrikes)
 	game.band[0].movePoints = 1500;
 	game.standing = {Guard{71, {7, 5, 0}, 600}};
 	game.distance = {{{7, 5, 0}, 0.4}};
-	Campaigner planner([start] { return start; }, told, std::make_shared<SureOf>(0.9), Drill{200, 2, 3, 0, {}, 3, {}});
+	Campaigner planner([start] { return start; }, told, std::make_shared<SureOf>(0.99), Drill{200, 2, 3, 0, {}, 3, {}});
 	planner.takeTurn(game);
 
 	const auto taken = std::find(game.said.begin(), game.said.end(), "garrison 0 7");

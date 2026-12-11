@@ -12,8 +12,8 @@ namespace vanguard::sim
 namespace
 {
 
-constexpr double StrikeCeiling = 0.97;
-constexpr double StrikeFloor = 0.80;
+constexpr double StrikeCeiling = 0.995;
+constexpr double StrikeFloor = 0.985;
 
 struct Index
 {

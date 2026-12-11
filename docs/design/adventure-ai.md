@@ -171,6 +171,7 @@ R19).
 | A hero never gives away its last creature (added, R31). | Regroup |
 | A hero asked to make way is sent to a tile off the walker's route that no other asked hero was sent to (added, R33). | Passage |
 | A walker whose way a hero of ours bars waits on the last tile of its route before that hero (added, R38). | Passage |
+| A general strikes only a guard it outnumbers about two to one (added, R64). | Herald |
 | The same game state and seed give the same decisions. | Ranking |
 | A sketch never sends a command to the real game (added, R19). | Sketch |
 | A projection plays by the live kingdom's way of deciding and its prices, so no offer has a rule of its own (added, R19). | Projection |
@@ -716,6 +717,10 @@ Revision log:
   it has not seen (simulator r63), and the reveal price default becomes 25. The replay put the land
   evening median at 73.5 at a price of 25, against 56.5 at 0. The reason: the default explorer
   skipped every place that was not seen, so a hero with no aim stopped at the edge of sight.
+- R64. Section 3 and section 2, Judgement. A general strikes only a guard it outnumbers about two to
+  one, and bred caution never falls below 0.9 (simulator r64). The reason: 27% of the bred seat's
+  guard fights started below 1.5:1 and cost 38.5% of the army brought, so its heroes earned half
+  of Nullkiller2's experience.
 
 Lookups resolved:
 

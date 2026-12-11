@@ -135,7 +135,7 @@ Two makers produce it: the live game, and a file saved from a live game.
 | Plan | The orders of a month, read leniently: an order that cannot be done is skipped. A build is a goal the seat reaches through the buildings it needs (revised, r5) | The Rulebook's rules |
 | Default | What a captain or seat does when its orders run out | The plan |
 | General | The one captain a plan names to carry the army. A plan may name none (r12) | Troop counts |
-| Breeder | The role: a better plan from scored plans | The Rulebook |
+| Breeder | The role: a better plan from scored plans. Its habit moves breed caution within 0.9 to 0.999 (r64) | The Rulebook |
 | Season | The start, the last day, the seeds and the lands a plan is scored on, as one mean worth. It asks the Reckoning what each played month is worth (r5, revised r7, r18) | How a plan is changed |
 | Land | One land that holds more than the seat has seen, and a plan's nodes renamed into it (r7) | How the land was imagined |
 | Beyond | The role: lands past the fog from the land a seat has seen (r7) | The Season |
@@ -147,7 +147,7 @@ Two makers produce it: the live game, and a file saved from a live game.
 | Budget | How long one search may run: a count of months, and a clock when the game sets one (r6) | What is searched |
 | Brief | A plan in the game's own names, object ids and tiles, so it outlives one day's Atlas (r6). A lookout is keyed by its cell, so an aim at a fog lookout follows the cell as the fog lifts (r62) | Node numbers |
 | Campaigner | One variant of the planner in the game: breed from yesterday's Brief on today's Start, then give today's orders to the Herald (r6). It keeps yesterday's general unless the bred one scores more than 50% better (r48, r49). It looks and breeds again in the same day when a hero with movement left has seen new land (r23). The orders come from the Land the plan was scored in (r26) | How an order is carried out |
-| Herald | Carrying today's orders out in the game, in order, with a report of each (r6). A hero that arrives where unseen land was in sight gets no further order in that round (r23), and neither does one sent to the edge of the fog (r26). A hero stops for the day before a standing guard it would not dare today (r44). Each round the general first attacks the strongest guard it reaches today at the plan's caution, clamped to 80% to 97% (r51), and skips a guard that would leave it where a stronger rival reaches it (r57), or the strongest hero when the plan names no general (r47) | Why an order was chosen |
+| Herald | Carrying today's orders out in the game, in order, with a report of each (r6). A hero that arrives where unseen land was in sight gets no further order in that round (r23), and neither does one sent to the edge of the fog (r26). A hero stops for the day before a standing guard it would not dare today (r44). Each round the general first attacks the strongest guard it reaches today at the plan's caution, clamped to 98.5% to 99.5%, about 2:1 or better (r51, r64), and skips a guard that would leave it where a stronger rival reaches it (r57), or the strongest hero when the plan names no general (r47) | Why an order was chosen |
 
 **Appraisal**
 
@@ -837,6 +837,13 @@ Revision log:
   - Arm. `runs/f1-arm28`, 36 games to day 28 with `--worth tail` and the price 25. Pass, all: explored median at least 0.36, army share at least 0.64, never-seen share of untaken holdings below 54%. Explored 0.394 and the share 50% passed. The army share 0.53 missed, against 0.73 in `h0-starts28`, 0.71 in `e1-arm28` and 0.58 in `x2-arm28`, and Vanguard lost 2 games. The arm missed, so the exploration track closes.
   - Mapping. `orderFromDefault` (`core/src/sim/campaign.cpp`).
   - Built. The core runs 540 tests. `Play.TheDefaultWalksPastTheLastSeenTile` was red before the change. `Play.TheDefaultLeavesAnUnseenPlaceAlone` held before and after. `Breeding.APlanCanAimAHeroIntoTheFog` turned red with the fix and now breeds from a seed with `habits.explore = 0`.
+
+- r64. Section 2, Herald and Breeder. The general strikes only a guard it outnumbers about two to one, and bred caution never falls below 0.9.
+  - Who feels it. A player who faces Vanguard meets a main hero that wins fights it should have declined. In `runs/f1-arm28`, 27% of Vanguard's guard fights start below 1.5:1, against 2.4% for Nullkiller2, and they cost 38.5% of the army brought. Vanguard loses 0.36 of troops per value killed, against 0.25. Its heroes earn half the experience (6.1k against 12k), and its best hero is level 4 against 6.5. Spells and war machines are ruled out: neither seat fought with a war machine, and BattleAI cast spells in a similar share of fights for both.
+  - The cause. The strike bar clamped the plan's caution to 0.80 to 0.97, which is a 1.26:1 to 1.8:1 fight, and the general takes the strongest guard that passes, so it fights at the bar again and again. The breeder let caution fall to 0.5, so plan routes and the halt check accepted an even fight.
+  - The rule. `StrikeFloor` is 0.985 and `StrikeCeiling` is 0.995, a ratio of 2.0 to 2.42 at the measured odds. `CautionFloor` is 0.9, the `Habits` default, and `nudgeHabits` clamps to it. Caution is not clamped where it is used.
+  - Built. Tests red before the change: `Campaigning.TheGeneralStrikesOnlyAGuardItOutnumbersTwoToOne`, `Campaigning.StrikesAtThePlannedCaution` (now 0.985 against 0.995) and `Breeding.NoBredPlanFallsBelowTheCautionFloor`.
+  - Mapping. `StrikeFloor`, `StrikeCeiling` (`core/src/sim/campaigner.cpp`), `CautionFloor` (`core/include/vanguard/sim/campaign.h`), `nudgeHabits` (`core/src/sim/breeder.cpp`), `arena/battles.py`.
 
 **Lookups resolved.**
 

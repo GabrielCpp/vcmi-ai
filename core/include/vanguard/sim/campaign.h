@@ -17,9 +17,11 @@ struct Target
 	friend bool operator==(const Target &, const Target &) = default;
 };
 
+constexpr double CautionFloor = 0.9;
+
 struct Habits
 {
-	double caution = 0.9;
+	double caution = CautionFloor;
 	double explore = 15.0;
 	double armyGold = 0.7;
 	double experienceGold = 1.0;

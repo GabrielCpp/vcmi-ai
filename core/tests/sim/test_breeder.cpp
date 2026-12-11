@@ -247,3 +247,13 @@ TEST(Breeding, APlanCanAimAHeroIntoTheFog)
 			aimed = aimed || (target.node >= 0 && world.atlas.node(target.node).kind == NodeKind::Lookout && world.atlas.node(target.node).fog);
 	EXPECT_TRUE(aimed);
 }
+
+TEST(Breeding, NoBredPlanFallsBelowTheCautionFloor)
+{
+	Bench bench(choice());
+	for(int seed = 1; seed <= 20; ++seed)
+	{
+		Bred bred = Evolution().breed(bench.season, Plan{}, 2000, seed);
+		EXPECT_GE(bred.plan.habits.caution, CautionFloor);
+	}
+}
