@@ -712,6 +712,10 @@ Revision log:
   `VANGUARD_REVEAL`, the price of an unseen tile, and the reveal price default is 0: the replay did
   not show a price of 25 beating 0 by 10% on the first evening. The reason: no plan named land the seat had not seen, so heroes stopped uncovering
   land after the first days.
+- R63. Section 2, Judgement. The bred seat's default hero walks past the last seen tile to a lookout
+  it has not seen (simulator r63), and the reveal price default becomes 25. The replay put the land
+  evening median at 73.5 at a price of 25, against 56.5 at 0. The reason: the default explorer
+  skipped every place that was not seen, so a hero with no aim stopped at the edge of sight.
 
 Lookups resolved:
 

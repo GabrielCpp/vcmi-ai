@@ -92,7 +92,7 @@ Two makers produce it: the live game, and a file saved from a live game.
 | Gift | What a visit gives, stated as data: resources, income, army, experience, a skill point | The place kinds that carry it |
 | Renewal | When a place can give again: never, once per hero, each week, or while owned | The gift |
 | Way | The cost between two places and the guards whose ground it crosses. It takes no step the game forbids (r17). It names the last tile of its path the seat has seen (r26) | The traveller's pace |
-| Lookout | A place with nothing on it, from which unseen land comes into sight. A cell with no stepped tile and only unseen ones gets a fog lookout with no ways, flagged frontier when a cell beside it holds a lookout on stepped ground (r62) | Gifts |
+| Lookout | A place with nothing on it, from which unseen land comes into sight. A cell with no stepped tile and only unseen ones gets a fog lookout with no ways, flagged frontier when a cell beside it holds a lookout on stepped ground (r62). The default explorer may walk to one that is not Known (r63) | Gifts |
 | Sightline | Which places come into sight from a place | The Position |
 
 **Position**
@@ -174,7 +174,7 @@ Two makers produce it: the live game, and a file saved from a live game.
 
 - **I1. A month repeats.** The same Start, plan and seed give the same final Position, bit for bit. Owner: Rulebook. Upheld by Odds, which draws only from the seed it is handed.
 - **I2. The Atlas never changes during a month.** Every change lives in the Position. Owner: Atlas. This is what makes a Position cheap to copy.
-- **I3. A player acts only on what it has seen.** An order to an unseen place is skipped. The one exception is an aim at a lookout, which needs no Known mark: it carries no gift, so the aim reads nothing past the fog, and the hero walks to the last seen tile and looks again (r62). Owner: Plan.
+- **I3. A player acts only on what it has seen.** An order to an unseen place is skipped. The one exception is an aim at a lookout, which needs no Known mark: it carries no gift, so the aim reads nothing past the fog, and the hero walks to the last seen tile and looks again (r62). The one exception is an aim or a default order at a lookout (r63). Owner: Plan.
 - **I4. Nothing is gained twice.** A spent place gives nothing until its renewal says so. Owner: Visit.
 - **I5. One Rulebook.** The planner in the game and the offline tools link the same library. Owner: the build.
 - **I6. The simulated month stays near the real one.** Owner: Trial. Section 5b sets the band.
@@ -819,6 +819,23 @@ Revision log:
   - Next lever. Why the land has no way to a fog lookout of its own, before any change to the one-in-four share.
   - Mapping. `NodeInfo::fog` and `frontier`, `Cell` and `cellOf` (`core/include/vanguard/sim/atlas.h`), `Atlas::makeLookouts`, `Pool` and `poolFrom` (`core/include/vanguard/sim/breeder.h`), `changeTargets`, `Index` in `core/src/sim/campaigner.cpp`.
   - Built. Tests red before the change: `Atlas.AFogCellGetsALookoutNearItsCentre`, `Atlas.OnlyAFogCellBesideSeenGroundIsAFrontier`, `Lands.AFogLookoutIsNamedByItsCellInTheLand`, `Rulebook.AnUnseenLookoutCanBeAimedAt`, `Pools.AFrontierFogLookoutIsOffered`, `Pools.ASeenLookoutWhoseTwinIsUnknownIsOffered`, `Breeding.APlanCanAimAHeroIntoTheFog` and `Briefs.AFogAimFollowsItsCellAsTheFogLifts`.
+
+- r63. Section 2, Lookout, and section 3, I3. The default explorer may pick a lookout it has not seen.
+  - Who feels it. A player who faces Vanguard meets a seat whose default hero stops at the last seen tile, so a day spent on seen ground uncovers nothing.
+  - The correction to r62. The count of 56 heroes with no way tested one direct `Atlas::way`, capped at 3,000 points. `Atlas::next` chains ways and reaches all 77 fog aims. Fog aims sit a median 4,116 points (2.5 days) away.
+  - The cause. `orderFromDefault` skipped every node without Known, and a lookout past the seen edge in a likeness land is never Known, so a hero with no target stopped at the edge. At P=0 the worth has no term for land seen, so a plan had no reason to correct it.
+  - The rule. In the loop over `ways(hero.at)`, `orderFromDefault` accepts a node that is not Known when it is a Lookout. The `nearest()` fallback stays Known-only.
+  - Replayed. The 180 mornings of r62 with the same protocol, medians per morning. Pass: land evening at P=25 at least 73.5, and seen and land won and lost within 1 of 5, 0, 9, 0. The best single aim reaches 186 on the land evening, so the median stays far under the bound.
+
+    | P | evening seen | evening land | ahead revealed seen | won | lost | ahead revealed land | won land | lost land | processor ms |
+    |---|---|---|---|---|---|---|---|---|---|
+    | 0 | 63 | 56.5 | 278.5 | 5 | 0 | 2391.5 | 8.5 | 0 | 365 |
+    | 25 | 70 | 73.5 | 280.5 | 5 | 0 | 2865 | 9 | 0 | 366.5 |
+    | 100 | 76 | 74.5 | 293.5 | 5 | 0 | 3159.5 | 9 | 0 | 366 |
+  - Result. Passed at the mark: 73.5 at P=25. The plugin price default becomes 25.
+  - Rejected. Gating the fix at P=0. The near draw, a `Pool::near` of fog lookouts within a hero's day of walking, because the replay passed without it.
+  - Mapping. `orderFromDefault` (`core/src/sim/campaign.cpp`).
+  - Built. The core runs 540 tests. `Play.TheDefaultWalksPastTheLastSeenTile` was red before the change. `Play.TheDefaultLeavesAnUnseenPlaceAlone` held before and after. `Breeding.APlanCanAimAHeroIntoTheFog` turned red with the fix and now breeds from a seed with `habits.explore = 0`.
 
 **Lookups resolved.**
 

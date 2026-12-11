@@ -43,7 +43,7 @@ namespace
 constexpr int BredMonths = 12000;
 constexpr std::chrono::milliseconds BredTime{6000};
 constexpr double BredStretch = 5.0;
-constexpr double BredReveal = 0.0;
+constexpr double BredReveal = 25.0;
 
 class Truth : public vanguard::sim::Beyond
 {

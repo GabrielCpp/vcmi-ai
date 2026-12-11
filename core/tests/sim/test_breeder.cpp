@@ -238,7 +238,9 @@ TEST(Breeding, APlanCanAimAHeroIntoTheFog)
 	RevealWorth worth(std::make_shared<ArmyWorth>(), 100);
 	LastEvening reckoning;
 	Season season{world.rules, worth, reckoning, world.position, 6, {1, 2}, {&land}};
-	Bred bred = Evolution().breed(season, Plan{}, 300, 1);
+	Plan seed;
+	seed.habits.explore = 0;
+	Bred bred = Evolution().breed(season, seed, 300, 1);
 	bool aimed = false;
 	for(const std::vector<Target> & targets : bred.plan.targets)
 		for(const Target & target : targets)

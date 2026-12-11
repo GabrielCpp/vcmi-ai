@@ -370,7 +370,7 @@ bool orderFromDefault(const Context & context, Position & position, int captain)
 	double bestScore = 0.0;
 	for(const Way & way : context.atlas.ways(hero.at))
 	{
-		if(!(position.marks[way.to] & Known) || claimed(context, position, captain, way.to))
+		if((!(position.marks[way.to] & Known) && context.atlas.node(way.to).kind != NodeKind::Lookout) || claimed(context, position, captain, way.to))
 			continue;
 		Reading reading = read(context, position, captain, way.to, &way);
 		if(!reading.allowed)

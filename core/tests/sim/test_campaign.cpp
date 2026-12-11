@@ -412,6 +412,38 @@ TEST(Play, AFogLookoutWithNoWayIsPassedOver)
 	EXPECT_EQ(position.purse[Res::Gold], 100);
 }
 
+TEST(Play, TheDefaultWalksPastTheLastSeenTile)
+{
+	Start start = grass(21, 7);
+	fogFrom(start, 7, 100);
+	addHero(start, 0, 3);
+	FixedOdds odds;
+	Atlas atlas(start, gapped(7));
+	Rulebook rules(atlas, odds);
+	Node lookout = lookoutAt(atlas, {10, 3, 0});
+	ASSERT_NE(lookout, NoNode);
+	Position position = play(rules, first(atlas, 1), Plan{}, 1);
+	EXPECT_TRUE(position.marks[lookout] & Taken);
+}
+
+TEST(Play, TheDefaultLeavesAnUnseenPlaceAlone)
+{
+	Start start = grass(21, 7);
+	fogFrom(start, 7, 100);
+	addHero(start, 0, 3);
+	int hidden = addPlace(start, 9, 3);
+	start.places[hidden].seen = false;
+	start.places[hidden].gift.once[Res::Gold] = 100;
+	FixedOdds odds;
+	Atlas atlas(start, gapped(7));
+	Rulebook rules(atlas, odds);
+	Plan plan;
+	plan.habits.explore = 0;
+	Position position = play(rules, first(atlas, 1), plan, 1);
+	EXPECT_FALSE(position.marks[atlas.placeNode(hidden)] & Taken);
+	EXPECT_EQ(position.purse[Res::Gold], first(atlas, 1).purse[Res::Gold]);
+}
+
 TEST(Play, AnImpossibleEntryIsSkipped)
 {
 	Start start = grass(12, 12);
