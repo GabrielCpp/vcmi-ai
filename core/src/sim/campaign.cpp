@@ -1057,11 +1057,16 @@ std::vector<int64_t> saving(const Context & context, const Position & position)
 		for(int index : targets(context, position, s, 2))
 		{
 			const BuildingSpec & spec = context.atlas.start().towns[s].buildings[index];
-			if(spec.daily[Res::Gold] > 0)
-			{
+			if(spec.daily[Res::Gold] <= 0)
+				continue;
+			Resources lacking;
+			for(int i = 0; i < ResCount; ++i)
+				if(i != static_cast<int>(Res::Gold))
+					lacking.amount[i] = std::max<int64_t>(0, spec.cost.amount[i] - position.purse.amount[i]);
+			const int64_t need = spec.cost[Res::Gold] + outlay(context, lacking);
+			if(position.purse[Res::Gold] + position.income[Res::Gold] >= need)
 				keep[s] = std::max(keep[s], awaited(position, spec.cost));
-				break;
-			}
+			break;
 		}
 	}
 	return keep;

@@ -174,7 +174,9 @@ TEST(Works, KeepsSavingWithoutTroopsFirst)
 
 TEST(Works, SavesForAnIncomeBuildingBeforeRecruiting)
 {
-	World world(stocked(true));
+	Start start = stocked(true);
+	start.purse[Res::Gold] = 1000;
+	World world(start);
 	Plan plan;
 	plan.builds = {{Hall}};
 	plan.habits.troopsFirst = true;
@@ -184,6 +186,7 @@ TEST(Works, SavesForAnIncomeBuildingBeforeRecruiting)
 TEST(Works, SavesForAnIncomeBuildingTwoTargetsAhead)
 {
 	Start start = stocked(true);
+	start.purse[Res::Gold] = 1000;
 	BuildingSpec second = building(3, 1000);
 	second.level = 0;
 	second.growth = 10;
@@ -194,4 +197,13 @@ TEST(Works, SavesForAnIncomeBuildingTwoTargetsAhead)
 	plan.builds = {{2, Hall}};
 	plan.habits.troopsFirst = true;
 	EXPECT_FALSE(levies(world, plan));
+}
+
+TEST(Works, BuysTroopsOnADayFarFromAnIncomeBuilding)
+{
+	World world(stocked(true));
+	Plan plan;
+	plan.builds = {{Hall}};
+	plan.habits.troopsFirst = true;
+	EXPECT_TRUE(levies(world, plan));
 }
