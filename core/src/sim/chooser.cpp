@@ -1,5 +1,7 @@
 #include "vanguard/sim/chooser.h"
 
+#include "vanguard/judgement.h"
+
 #include <algorithm>
 
 namespace vanguard::sim
@@ -7,6 +9,8 @@ namespace vanguard::sim
 
 namespace
 {
+
+constexpr int ClaimAhead = 14;
 
 bool replaced(const TownSpec & town, const Seat & state, int id)
 {
@@ -89,6 +93,77 @@ void study(const Rulebook & rulebook, const Position & position, Plan & plan)
 			plan.targets[captain].push_back(Target{atlas.seatNode(pick)});
 	}
 }
+bool aimed(const Plan & plan, Node node)
+{
+	for(const std::vector<Target> & targets : plan.targets)
+		for(const Target & target : targets)
+			if(target.node == node)
+				return true;
+	return false;
+}
+
+void claim(const Rulebook & rulebook, const Position & position, Plan & plan, double caution)
+{
+	const Atlas & atlas = rulebook.atlas();
+	const Meeting & meeting = rulebook.meeting();
+	const int courier = courierOf(position, plan.lead);
+	for(int captain = 0; captain < static_cast<int>(position.captains.size()); ++captain)
+	{
+		const Captain & hero = position.captains[captain];
+		if(!hero.alive || captain == plan.lead || captain == courier || !plan.targets[captain].empty())
+			continue;
+		const int64_t force = static_cast<int64_t>(hero.force());
+		Node pick = NoNode;
+		double best = 0.0;
+		Node scout = NoNode;
+		double widest = 0.0;
+		for(Node node = 0; node < atlas.size(); ++node)
+		{
+			const NodeInfo & info = atlas.node(node);
+			const uint8_t marks = position.marks[node];
+			const int walk = atlas.far(hero.at, node);
+			if(walk < 0 || aimed(plan, node))
+				continue;
+			const double days = std::max(1.0, static_cast<double>(walk)) / std::max(1, hero.daily);
+			if(info.kind == NodeKind::Lookout)
+			{
+				const double seen = info.unseen / days;
+				if(!(marks & Taken) && info.unseen > 0 && seen > widest)
+				{
+					scout = node;
+					widest = seen;
+				}
+				continue;
+			}
+			if(!(marks & Known))
+				continue;
+			const PlaceSpec * place = atlas.place(node);
+			const int seat = info.kind == NodeKind::Seat ? info.spec : atlas.seatAt(node);
+			double worth = 0.0;
+			if(seat >= 0)
+			{
+				if(rulebook.holds(position, seat))
+					continue;
+				worth = static_cast<double>(rulebook.sells(position, seat, ClaimAhead / 7)) * plan.habits.armyGold;
+			}
+			if(place && place->renewal == Renewal::Owned && !(marks & Ours))
+				worth += static_cast<double>(goldValue(place->gift.daily)) * ClaimAhead;
+			else if(seat < 0)
+				continue;
+			if(place && place->guard > 0 && !(marks & Fallen) && meeting.chance(force, rulebook.guardAt(position, node)) < caution)
+				continue;
+			if(worth / days > best)
+			{
+				pick = node;
+				best = worth / days;
+			}
+		}
+		if(pick == NoNode)
+			pick = scout;
+		if(pick != NoNode)
+			plan.targets[captain].push_back(Target{pick});
+	}
+}
 }
 
 std::vector<int> hallChain(const Atlas & atlas, const Position & position, int seat)
@@ -136,6 +211,7 @@ Plan choose(const Rulebook & rulebook, const Position & position, int carriedLea
 	plan.targets.resize(position.captains.size());
 	defend(rulebook, position, bearing, plan);
 	study(rulebook, position, plan);
+	claim(rulebook, position, plan, bearing.caution);
 	return plan;
 }
 

@@ -123,6 +123,19 @@ int general(const Position & position)
 	return position.lead;
 }
 
+int courierOf(const Position & position, int lead)
+{
+	int best = -1;
+	for(int captain = 0; captain < static_cast<int>(position.captains.size()); ++captain)
+	{
+		const Captain & hero = position.captains[captain];
+		if(!hero.alive || captain == lead)
+			continue;
+		if(best < 0 || hero.army.total() > position.captains[best].army.total())
+			best = captain;
+	}
+	return best;
+}
 
 int leader(const Position & position, int carried, double keep)
 {

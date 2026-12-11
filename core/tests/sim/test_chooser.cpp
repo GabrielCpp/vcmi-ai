@@ -348,3 +348,88 @@ TEST(Chooser, OnlyOneCourierServesTheLead)
 	EXPECT_LT(indexOf(orders, Order{(Carry{2})}), 0);
 	EXPECT_TRUE(legsTo(orders, field.atlas.placeNode(pile)));
 }
+
+namespace
+{
+
+Start spared(int64_t guard)
+{
+	Start start = grass(30, 3);
+	const std::pair<int, int64_t> heroes[] = {{0, 3000}, {1, 1000}, {6, 400}};
+	for(const auto & [x, force] : heroes)
+	{
+		const int hero = addHero(start, x, 0);
+		start.heroes[hero].army = Army(force);
+		start.heroes[hero].daily = 300;
+		start.heroes[hero].points = 300;
+	}
+	const int pile = addPlace(start, 2, 2);
+	start.places[pile].gift.once[Res::Gold] = 300;
+	const int mine = addPlace(start, 12, 0);
+	start.places[mine].kind = "mine";
+	start.places[mine].renewal = Renewal::Owned;
+	start.places[mine].gift.daily[Res::Gold] = 1000;
+	start.places[mine].guard = guard;
+	return start;
+}
+
+bool legOf(const std::vector<Order> & orders, int captain, Node node)
+{
+	for(const Order & order : orders)
+		if(const Leg * leg = std::get_if<Leg>(&order); leg && leg->captain == captain && leg->to == node)
+			return true;
+	return false;
+}
+
+}
+
+TEST(Chooser, SendsASpareHeroToAnUnownedMine)
+{
+	Field field(spared(0));
+	const Plan plan = field.plan();
+	ASSERT_EQ(plan.targets.size(), 3u);
+	ASSERT_FALSE(plan.targets[2].empty());
+	EXPECT_EQ(plan.targets[2].front().node, field.atlas.placeNode(1));
+	EXPECT_TRUE(legOf(field.day(plan), 2, field.atlas.placeNode(1)));
+}
+
+TEST(Chooser, SendsASpareHeroIntoTheFog)
+{
+	Start start = grass(40, 3);
+	fogFrom(start, 20, 100);
+	const std::pair<int, int64_t> heroes[] = {{0, 3000}, {1, 1000}, {6, 400}};
+	for(const auto & [x, force] : heroes)
+	{
+		const int hero = addHero(start, x, 0);
+		start.heroes[hero].army = Army(force);
+		start.heroes[hero].daily = 300;
+		start.heroes[hero].points = 300;
+	}
+	Atlas atlas(start, gapped(6));
+	const Node fog = fogLookout(atlas);
+	ASSERT_NE(fog, NoNode);
+	RatioOdds odds;
+	Rulebook rules(atlas, odds);
+	const Position position = first(atlas, 1);
+	const Plan plan = choose(rules, position, -1, Bearing{});
+	ASSERT_EQ(plan.targets.size(), 3u);
+	ASSERT_FALSE(plan.targets[2].empty());
+	EXPECT_EQ(atlas.node(plan.targets[2].front().node).kind, NodeKind::Lookout);
+	bool moves = false;
+	for(const Order & order : today(rules, position, plan, 14))
+	{
+		const Venture * venture = std::get_if<Venture>(&order);
+		moves = moves || (venture && venture->captain == 2);
+	}
+	EXPECT_TRUE(moves);
+}
+
+TEST(Chooser, LeavesAMineGuardedPastCaution)
+{
+	Field field(spared(4000));
+	const Plan plan = field.plan();
+	for(const std::vector<Target> & targets : plan.targets)
+		for(const Target & target : targets)
+			EXPECT_NE(target.node, field.atlas.placeNode(1));
+	EXPECT_FALSE(legsTo(field.day(plan), field.atlas.placeNode(1)));
+}
