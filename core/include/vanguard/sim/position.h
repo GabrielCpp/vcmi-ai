@@ -44,6 +44,7 @@ struct Captain
 	bool casts = false;
 	int doors = 0;
 	bool flying = false;
+	bool afloat = false;
 	bool learn = false;
 	bool carries = false;
 	bool alive = true;

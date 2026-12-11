@@ -107,7 +107,7 @@ def read_game(sub: Path) -> dict[str, dict[str, int]] | None:
                 continue
             knows = KNOWS.search(line)
             if knows:
-                for name in knows.group(3).split(","):
+                for name in knows.group(3).replace("core:", "").split(","):
                     if name in SPELLS:
                         known.setdefault(name, set()).add(int(knows.group(2)))
                 continue

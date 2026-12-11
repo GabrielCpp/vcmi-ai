@@ -495,3 +495,23 @@ TEST(Atlas, WithinFindsNodesAcrossABlock)
 	EXPECT_FALSE(has(past));
 	EXPECT_EQ(std::find(found.begin(), found.end(), atlas.campNode(0)), found.end());
 }
+
+TEST(Atlas, WaterWaysOpenOnlyToAWaterWalker)
+{
+	Start start = strait();
+	addHero(start, 0, 1);
+	const int dry = addPlace(start, 3, 1);
+	const int across = addPlace(start, 10, 1);
+	Atlas atlas(start, quiet());
+	const Way * near = atlas.way(atlas.campNode(0), atlas.placeNode(dry));
+	const Way * far = atlas.way(atlas.campNode(0), atlas.placeNode(across));
+	ASSERT_NE(near, nullptr);
+	ASSERT_NE(far, nullptr);
+	EXPECT_FALSE(near->wet);
+	EXPECT_TRUE(far->wet);
+	EXPECT_FALSE(atlas.shore(atlas.campNode(0)));
+	Start none = start;
+	none.ground.water.clear();
+	Atlas land(none, quiet());
+	EXPECT_FALSE(land.way(land.campNode(0), land.placeNode(across))->wet);
+}

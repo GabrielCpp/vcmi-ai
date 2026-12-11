@@ -295,7 +295,7 @@ sim::HeroSpec heroSpecOf(const CGHeroInstance & hero)
 		{
 			const CSpell * spell = id.toSpell();
 			if(spell->isAdventure())
-				out.spells.push_back(sim::KnownSpell{spell->getJsonKey(), static_cast<int>(hero.getSpellCost(spell)), static_cast<int>(hero.getSpellSchoolLevel(spell))});
+				out.spells.push_back(sim::KnownSpell{spell->getJsonKey().substr(spell->getJsonKey().find(':') + 1), static_cast<int>(hero.getSpellCost(spell)), static_cast<int>(hero.getSpellSchoolLevel(spell))});
 		}
 	return out;
 }
@@ -626,8 +626,14 @@ sim::Start survey(CCallback & cb, PlayerColor player, const Foes & foes, bool pa
 
 				const TerrainTile & tile = map.getTile(pos);
 				const TerrainType * terrain = tile.getTerrain();
-				if(terrain->isWater() || !terrain->isPassable() || (tile.blocked() && !tile.visitable()) || closed(tile))
+				if(!terrain->isPassable() || (tile.blocked() && !tile.visitable()) || closed(tile))
 					continue;
+				if(terrain->isWater())
+				{
+					if(ground.water.empty())
+						ground.water.assign(tiles, 0);
+					ground.water[index] = 1;
+				}
 				ground.step[index] = static_cast<uint16_t>(terrain->moveCost);
 				if(tile.hasRoad())
 					ground.road[index] = tile.getRoad()->movementCost;
@@ -642,6 +648,10 @@ sim::Start survey(CCallback & cb, PlayerColor player, const Foes & foes, bool pa
 			}
 		}
 	}
+
+	for(const auto & instance : map.objects)
+		if(instance && instance->ID == Obj::BOAT && instance->getOwner() == player)
+			++start.rules.boats;
 
 	const Reader reader{cb, player, foes, game, heroes};
 	std::vector<sim::PlaceSpec> rivals;

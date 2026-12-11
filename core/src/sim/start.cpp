@@ -493,6 +493,8 @@ void write(const Start & start, std::ostream & out)
 		out << "portalexpert " << start.rules.portalExpert.needed << ' ' << start.rules.portalExpert.taken << '\n';
 	if(start.rules.door != SpellCost{0, 300})
 		out << "door " << start.rules.door.needed << ' ' << start.rules.door.taken << '\n';
+	if(start.rules.boats != 0)
+		out << "boats " << start.rules.boats << '\n';
 	if(start.rules.doorExpert != SpellCost{0, 200})
 		out << "doorexpert " << start.rules.doorExpert.needed << ' ' << start.rules.doorExpert.taken << '\n';
 	out << "growth " << start.rules.guardGrowth << '\n';
@@ -527,6 +529,14 @@ void write(const Start & start, std::ostream & out)
 			for(int x = 0; x < ground.size.x; ++x)
 				if(ground.sides[ground.index({x, y, z})] != EverySide)
 					out << "side " << x << ' ' << y << ' ' << z << ' ' << static_cast<int>(ground.sides[ground.index({x, y, z})]) << '\n';
+
+	if(!ground.water.empty() && ground.water.size() != tiles)
+		throw BadStart("the ground does not match its size");
+	for(int z = 0; z < ground.size.z; ++z)
+		for(int y = 0; y < ground.size.y; ++y)
+			for(int x = 0; x < ground.size.x; ++x)
+				if(ground.wet(ground.index({x, y, z})))
+					out << "water " << x << ' ' << y << ' ' << z << '\n';
 
 	for(const PlaceSpec & place : start.places)
 	{
@@ -709,6 +719,17 @@ Start read(std::istream & in)
 		{
 			start.rules.door.needed = line.value<int>();
 			start.rules.door.taken = line.value<int>();
+		}
+		else if(key == "boats")
+			start.rules.boats = line.value<int>();
+		else if(key == "water")
+		{
+			const Tile at = line.tile();
+			if(!start.ground.holds(at))
+				line.fail("a water tile is off the map");
+			if(start.ground.water.empty())
+				start.ground.water.assign(start.ground.step.size(), 0);
+			start.ground.water[start.ground.index(at)] = 1;
 		}
 		else if(key == "doorexpert")
 		{

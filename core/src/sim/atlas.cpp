@@ -107,7 +107,9 @@ Atlas::Atlas(Start start, AtlasOptions options)
 	for(Node from = 0; from < size(); ++from)
 	{
 		wayStart_[from] = static_cast<int>(ways_.size());
-		search(from, scratch);
+		search(from, scratch, false);
+		if(!start_.ground.water.empty())
+			search(from, scratch, true);
 		std::sort(ways_.begin() + wayStart_[from], ways_.end(), [](const Way & a, const Way & b)
 		{
 			return a.cost != b.cost ? a.cost < b.cost : a.to < b.to;
@@ -149,7 +151,7 @@ Atlas::Atlas(Start start, AtlasOptions options)
 				continue;
 			for(const Way & way : ways(here))
 			{
-				if(way.stopCount > 0)
+				if(way.stopCount > 0 || way.wet)
 					continue;
 				const int total = cost + way.cost;
 				if(walk[way.to] < 0 || total < walk[way.to])
@@ -238,6 +240,22 @@ std::vector<Node> Atlas::within(Node node, int rangeX, int rangeY) const
 			found.push_back(other);
 	}
 	return found;
+}
+
+bool Atlas::shore(Node node) const
+{
+	if(node < 0 || node >= size())
+		return false;
+	const Ground & ground = start_.ground;
+	const Tile at = nodes_[node].tile;
+	for(int dy = -1; dy <= 1; ++dy)
+		for(int dx = -1; dx <= 1; ++dx)
+		{
+			const Tile near{at.x + dx, at.y + dy, at.z};
+			if(ground.holds(near) && ground.wet(ground.index(near)))
+				return true;
+		}
+	return false;
 }
 
 const Way * Atlas::way(Node from, Node to) const
@@ -498,12 +516,19 @@ void Atlas::makeSight(Scratch & scratch)
 	aroundStart_[size()] = static_cast<int>(around_.size());
 }
 
-void Atlas::search(Node from, Scratch & scratch)
+void Atlas::search(Node from, Scratch & scratch, bool wet)
 {
 	const Ground & ground = start_.ground;
 	const int source = static_cast<int>(ground.index(nodes_[from].tile));
-	if(ground.step[source] == 0)
+	if(ground.step[source] == 0 || (!wet && ground.wet(static_cast<size_t>(source))))
 		return;
+	std::vector<char> dry;
+	if(wet)
+	{
+		dry.assign(nodes_.size(), 0);
+		for(size_t i = static_cast<size_t>(wayStart_[from]); i < ways_.size(); ++i)
+			dry[ways_[i].to] = 1;
+	}
 	const int sight = start_.rules.sight;
 	using Entry = std::pair<int, int>;
 	std::priority_queue<Entry, std::vector<Entry>, std::greater<Entry>> heap;
@@ -545,7 +570,7 @@ void Atlas::search(Node from, Scratch & scratch)
 				if(nx < 0 || ny < 0 || nx >= scratch.width || ny >= scratch.height)
 					continue;
 				int next = (z * scratch.height + ny) * scratch.width + nx;
-				if(ground.step[next] == 0 || !ground.joins(static_cast<size_t>(here), static_cast<size_t>(next), dx, dy))
+				if(ground.step[next] == 0 || (!wet && ground.wet(static_cast<size_t>(next))) || !ground.joins(static_cast<size_t>(here), static_cast<size_t>(next), dx, dy))
 					continue;
 				int cost = ground.road[here] > 0 && ground.road[next] > 0 ? ground.road[here] : ground.step[here];
 				if(dx != 0 && dy != 0)
@@ -575,7 +600,7 @@ void Atlas::search(Node from, Scratch & scratch)
 	for(int index : scratch.touched)
 	{
 		Node to = scratch.nodeAt[index];
-		if(index == source || to == NoNode || to == from)
+		if(index == source || to == NoNode || to == from || (wet && dry[to]))
 			continue;
 		path.clear();
 		for(int at = index; at != -1; at = scratch.parent[at])
@@ -585,6 +610,7 @@ void Atlas::search(Node from, Scratch & scratch)
 		Way way;
 		way.to = to;
 		way.cost = scratch.real[index];
+		way.wet = wet;
 		const Tile here = nodes_[from].tile;
 		const Tile there = nodes_[to].tile;
 		way.flight = here.z == there.z ? std::min(way.cost, std::max(std::abs(here.x - there.x), std::abs(here.y - there.y)) * FlightStep) : way.cost;

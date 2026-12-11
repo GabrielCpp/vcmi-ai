@@ -1226,3 +1226,21 @@ TEST(Campaign, TheGeneralFliesWhenFlightSavesADay)
 	ASSERT_NE(leg, orders.end());
 	EXPECT_LT(cast, leg);
 }
+
+TEST(Campaign, TheGeneralWalksTheWaterBeforeALegAcrossIt)
+{
+	Start start = strait();
+	const int hero = addHero(start, 4, 1);
+	bless(start, hero, 20, std::vector<KnownSpell>{KnownSpell{"waterWalk", 5, 1}});
+	const int prize = addPlace(start, 10, 1);
+	start.places[prize].gift.once[Res::Gold] = 500;
+	World world(start);
+	Plan plan;
+	plan.targets = {{Target{world.place(prize), false}}};
+	const std::vector<Order> orders = today(world.rules, world.position, plan, 3);
+	const auto cast = std::find(orders.begin(), orders.end(), Order{(Cast{0, "waterWalk", NoNode})});
+	const auto leg = std::find(orders.begin(), orders.end(), Order{(Leg{0, world.place(prize), false})});
+	ASSERT_NE(cast, orders.end());
+	ASSERT_NE(leg, orders.end());
+	EXPECT_LT(cast, leg);
+}

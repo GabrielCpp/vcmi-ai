@@ -61,6 +61,7 @@ struct Way
 	Node to = NoNode;
 	int cost = 0;
 	int flight = 0;
+	bool wet = false;
 	int firstStop = 0;
 	int stopCount = 0;
 	int firstSight = 0;
@@ -93,6 +94,7 @@ public:
 	std::span<const Node> rivals() const;
 	std::span<const int> merchants() const;
 	std::vector<Node> within(Node node, int rangeX, int rangeY) const;
+	bool shore(Node node) const;
 	std::span<const Way> ways(Node from) const;
 	const Way * way(Node from, Node to) const;
 	std::span<const Stop> stops(const Way & way) const;
@@ -137,7 +139,7 @@ private:
 	void makeNodes(Scratch & scratch);
 	void makeLookouts(Scratch & scratch);
 	void makeSight(Scratch & scratch);
-	void search(Node from, Scratch & scratch);
+	void search(Node from, Scratch & scratch, bool wet);
 	Node chain(Node from, Node goal, const std::function<bool(Node)> * wanted, Node & first, int * walk = nullptr) const;
 };
 

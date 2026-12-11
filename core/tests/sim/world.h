@@ -111,6 +111,15 @@ inline void bless(Start & start, int hero, int mana, std::vector<KnownSpell> spe
 	start.heroes[hero].spells = std::move(spells);
 }
 
+inline Start strait()
+{
+	Start start = grass(14, 3);
+	start.ground.water.assign(42, 0);
+	for(int y = 0; y < 3; ++y)
+		start.ground.water[start.ground.index({5, y, 0})] = 1;
+	return start;
+}
+
 inline Start corridor()
 {
 	Start start = grass(11, 2);

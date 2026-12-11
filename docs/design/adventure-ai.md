@@ -35,7 +35,7 @@ without it. No choice has a rule of its own that says when to take it.
 Out of scope:
 
 - Battle play. Our AI hands battles to an existing battle AI.
-- Water travel and the underground, until the land game is won.
+- The underground, until the land game is won.
 - Team play with allies.
 - Delivery through the mod list, and the proposal to VCMI upstream.
 - Campaigns and scripted maps.
@@ -739,6 +739,8 @@ Revision log:
   gains the `Cast` order and `Commands` the `cast` call.
 - R70. Section 2, Herald and Judgement. The general casts Dimension Door and Fly (simulator r70). The
   reason: a guard or a long detour stopped a general that held a spell to skip it.
+- R71. Section 2, Herald and Judgement. The general casts Water Walk and Summon Boat (simulator r71). The reason: a general
+  that held either spell turned back at a shore. Water leaves the out-of-scope list.
 
 Lookups resolved:
 

@@ -349,6 +349,21 @@ void flyAhead(const Context & context, Position & position, int captain)
 		context.orders->push_back(Cast{captain, "fly", NoNode});
 }
 
+void floatAhead(const Context & context, Position & position, int captain)
+{
+	const Captain & hero = position.captains[captain];
+	if(hero.afloat || hero.to == NoNode || hero.gone > 0)
+		return;
+	const Way * leg = context.atlas.way(hero.at, hero.to);
+	if(!leg || !leg->wet)
+		return;
+	const bool walked = context.rulebook.waterWalk(position, captain);
+	if(!walked && !context.rulebook.boat(position, captain))
+		return;
+	if(context.orders)
+		context.orders->push_back(Cast{captain, walked ? "waterWalk" : "summonBoat", NoNode});
+}
+
 bool orderFromPlan(const Context & context, Position & position, int captain)
 {
 	if(captain >= static_cast<int>(context.plan.targets.size()))
@@ -891,6 +906,7 @@ void act(const Context & context, Position & position)
 					}
 				}
 			}
+			floatAhead(context, position, i);
 			flyAhead(context, position, i);
 			if(context.orders && hero.gone == 0 && hero.carries)
 				context.orders->push_back(Carry{i});

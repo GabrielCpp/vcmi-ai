@@ -620,18 +620,55 @@ bool Rulebook::door(Position & position, int captain, Node to) const
 	return true;
 }
 
-bool Rulebook::fly(Position & position, int captain) const
+namespace
+{
+
+const KnownSpell * spellOf(const Captain & hero, const char * key)
+{
+	const auto known = std::find_if(hero.spells.begin(), hero.spells.end(), [&](const KnownSpell & spell) { return spell.key == key; });
+	return known == hero.spells.end() ? nullptr : &*known;
+}
+
+Captain * caster(Position & position, int captain, const char * key)
 {
 	if(captain < 0 || captain >= static_cast<int>(position.captains.size()))
-		return false;
+		return nullptr;
 	Captain & hero = position.captains[captain];
-	if(!hero.alive || !hero.book || hero.flying || hero.points <= 0)
+	const KnownSpell * known = spellOf(hero, key);
+	if(!hero.alive || !hero.book || !known || hero.mana < known->mana)
+		return nullptr;
+	return &hero;
+}
+
+}
+
+bool Rulebook::fly(Position & position, int captain) const
+{
+	Captain * hero = caster(position, captain, "fly");
+	if(!hero || hero->flying || hero->points <= 0)
 		return false;
-	const auto known = std::find_if(hero.spells.begin(), hero.spells.end(), [](const KnownSpell & spell) { return spell.key == "fly"; });
-	if(known == hero.spells.end() || hero.mana < known->mana)
+	hero->mana -= spellOf(*hero, "fly")->mana;
+	hero->flying = true;
+	return true;
+}
+
+bool Rulebook::waterWalk(Position & position, int captain) const
+{
+	Captain * hero = caster(position, captain, "waterWalk");
+	if(!hero || hero->afloat || hero->gone > 0)
 		return false;
-	hero.mana -= known->mana;
-	hero.flying = true;
+	hero->mana -= spellOf(*hero, "waterWalk")->mana;
+	hero->afloat = true;
+	return true;
+}
+
+bool Rulebook::boat(Position & position, int captain) const
+{
+	Captain * hero = caster(position, captain, "summonBoat");
+	if(!hero || hero->afloat || hero->gone > 0 || atlas_.start().rules.boats <= 0 || !atlas_.shore(hero->at))
+		return false;
+	hero->mana -= spellOf(*hero, "summonBoat")->mana;
+	hero->afloat = true;
 	return true;
 }
 
@@ -639,8 +676,8 @@ int Rulebook::cost(const Captain & hero, const Way & way) const
 {
 	if(!hero.flying)
 		return way.cost;
-	const auto known = std::find_if(hero.spells.begin(), hero.spells.end(), [](const KnownSpell & spell) { return spell.key == "fly"; });
-	const int mastery = known == hero.spells.end() ? 1 : known->mastery;
+	const KnownSpell * known = spellOf(hero, "fly");
+	const int mastery = known ? known->mastery : 1;
 	const int penalty = mastery >= 3 ? 0 : mastery == 2 ? 20 : 40;
 	return std::min(way.cost, way.flight * (100 + penalty) / 100);
 }
@@ -868,7 +905,7 @@ bool Rulebook::march(Position & position, int index) const
 	if(!hero.alive || hero.to == NoNode || hero.points <= 0)
 		return false;
 	const Way * way = atlas_.way(hero.at, hero.to);
-	if(!way)
+	if(!way || (way->wet && !hero.afloat && !hero.flying))
 	{
 		hero.to = NoNode;
 		hero.aim = NoNode;
@@ -1262,6 +1299,7 @@ void Rulebook::dawn(Position & position) const
 		hero.mana = std::min(hero.manaCap, hero.mana + hero.manaDaily);
 		hero.doors = 0;
 		hero.flying = false;
+		hero.afloat = false;
 		if(const int seat = seatUnder(position, static_cast<int>(captain)); seat >= 0 && guildOf(position, seat) > 0)
 			hero.mana = hero.manaCap;
 	}

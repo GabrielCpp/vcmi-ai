@@ -37,7 +37,7 @@ The root need is link 4: a month that plays in milliseconds and repeats exactly.
 
 - Playing a battle. The battle AI owns it. The simulator draws its result.
 - Other players in the simulated month. The first simulator grows one kingdom alone (A2).
-- Water, teleports and the underground link, until a slice names them.
+- Teleports and the underground link, until a slice names them.
 - Adventure spells and artifact sets. They enter later as new gifts and new ways.
 
 ## 1b. Claims
@@ -1006,3 +1006,12 @@ Ordered by the cost of being wrong.
   - Format. `StartVersion` is 12. The `door` and `doorexpert` lines are written only when they differ from 0 300 and 0 200.
   - Built. Red before the change, as a build that did not compile with the tests in place: `Atlas.WithinFindsNodesAcrossABlock`, `Rulebook.DoorJumpsPastAGuard`, `Rulebook.ADoorHasARangeAndACountPerDay`, `Rulebook.FlightCutsTheWay`, `Campaign.TheGeneralDoorsPastAGuardItWouldLose` and `Campaign.TheGeneralFliesWhenFlightSavesADay`.
   - Mapping. `Commands::cast` is the same call as for Town Portal. The Herald casts Fly before the first move order and `cast` waits for the game to answer. A failed Fly does not halt the hero. A failed Door does.
+
+- r71. Section 2, Start, Atlas, Rulebook, Campaign, Herald. The general casts Water Walk and Summon Boat.
+  - Who feels it. A player on a map with water meets a general that stops at a shore, though its spellbook holds the spell that crosses.
+  - The rule. `Ground.water` marks water tiles, and `Rules.boats` counts the boats the seat owns. The Atlas runs a second search over water for each node and keeps only the ways to nodes that no dry way reaches. Those ways carry `Way.wet`. A map with no water makes no second search. `Rulebook::march` turns back a captain on a wet way unless `Captain.afloat` or `Captain.flying` holds. `Rulebook::waterWalk` sets `afloat` until dawn for the cost of the spell. `Rulebook::boat` does the same for Summon Boat, and needs a boat on the map and a captain at a node beside water, which `Atlas::shore` reads. The campaign casts one of them before the first leg of a wet way, Water Walk first. The order is `Cast`, with no node.
+  - Not built. A boat that stays on the map and carries the general along the water, and a hero that starts a day afloat. Rivals' reach ignores wet ways.
+  - Breeder. No new move.
+  - Format. `StartVersion` is 13. `water X Y Z` lines and `boats N` are written only when present.
+  - Built. Red before the change, with the march check removed: `Rulebook.ABoatCarriesTheGeneralAcross`. Green with it, plus `Atlas.WaterWaysOpenOnlyToAWaterWalker`, `Rulebook.ABoatNeedsAShoreAndABoatOnTheMap`, `Rulebook.WaterWalkLetsTheGeneralCrossAndAnotherSpellDoesNot` and `Campaign.TheGeneralWalksTheWaterBeforeALegAcrossIt`.
+  - Mapping. `Survey` marks water tiles and counts boats the seat owns. `Commands::cast` carries both spells.

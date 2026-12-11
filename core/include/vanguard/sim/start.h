@@ -12,7 +12,7 @@
 namespace vanguard::sim
 {
 
-inline constexpr int StartVersion = 12;
+inline constexpr int StartVersion = 13;
 
 enum class Renewal
 {
@@ -196,6 +196,7 @@ struct Rules
 	SpellCost portalExpert{200, 200};
 	SpellCost door{0, 300};
 	SpellCost doorExpert{0, 200};
+	int boats = 0;
 	int guardGrowth = 0;
 	Resources sale;
 	Resources price;
@@ -218,6 +219,12 @@ struct Ground
 	std::vector<uint16_t> road;
 	std::vector<uint8_t> seen;
 	std::vector<uint8_t> sides;
+	std::vector<uint8_t> water;
+
+	bool wet(size_t index) const
+	{
+		return index < water.size() && water[index] != 0;
+	}
 
 	size_t index(Tile at) const
 	{

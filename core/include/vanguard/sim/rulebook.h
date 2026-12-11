@@ -44,6 +44,8 @@ public:
 	bool portal(Position & position, int captain, int seat) const;
 	bool door(Position & position, int captain, Node to) const;
 	bool fly(Position & position, int captain) const;
+	bool waterWalk(Position & position, int captain) const;
+	bool boat(Position & position, int captain) const;
 	int cost(const Captain & hero, const Way & way) const;
 	int grows(const Position & position, int seat, int level) const;
 	int64_t sells(const Position & position, int seat, int weeks) const;

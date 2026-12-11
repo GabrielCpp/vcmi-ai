@@ -40,6 +40,7 @@ Start sample()
 	start.rules.portalExpert = SpellCost{150, 150};
 	start.rules.door = SpellCost{10, 250};
 	start.rules.doorExpert = SpellCost{5, 120};
+	start.rules.boats = 2;
 
 	start.ground.size = {4, 3, 2};
 	start.ground.step.assign(24, 100);
@@ -52,6 +53,8 @@ Start sample()
 	start.ground.step[start.ground.index({3, 2, 1})] = 125;
 	start.ground.road[start.ground.index({0, 0, 0})] = 75;
 	start.ground.road[start.ground.index({0, 1, 0})] = 50;
+	start.ground.water.assign(24, 0);
+	start.ground.water[start.ground.index({2, 1, 0})] = 1;
 	start.ground.seen[start.ground.index({0, 0, 0})] = 1;
 	start.ground.seen[start.ground.index({3, 2, 1})] = 1;
 
@@ -227,6 +230,8 @@ TEST(Start, AnOlderTextKnowsNoManaNoBookAndNoGuild)
 	replace(text, "portalexpert 150 150\n", "");
 	replace(text, "door 10 250\n", "");
 	replace(text, "doorexpert 5 120\n", "");
+	replace(text, "boats 2\n", "");
+	replace(text, "water 2 1 0\n", "");
 	const size_t machines = text.find("machines 5 ");
 	ASSERT_NE(machines, std::string::npos);
 	text.erase(machines, text.find('\n', machines) + 1 - machines);
@@ -250,6 +255,8 @@ TEST(Start, AnOlderTextKnowsNoManaNoBookAndNoGuild)
 	EXPECT_EQ(start.rules.portalExpert, (SpellCost{200, 200}));
 	EXPECT_EQ(start.rules.door, (SpellCost{0, 300}));
 	EXPECT_EQ(start.rules.doorExpert, (SpellCost{0, 200}));
+	EXPECT_EQ(start.rules.boats, 0);
+	EXPECT_TRUE(start.ground.water.empty());
 	EXPECT_EQ(start.towns[0].buildings[2].guild, 0);
 }
 

@@ -1736,3 +1736,59 @@ TEST(Rulebook, FlightCutsTheWay)
 	world.rules.dawn(world.position);
 	EXPECT_FALSE(world.position.captains[0].flying);
 }
+
+namespace
+{
+
+Start channel(bool boats, const std::string & spell)
+{
+	Start start = strait();
+	const int hero = addHero(start, 4, 1);
+	bless(start, hero, 20, std::vector<KnownSpell>{KnownSpell{spell, 5, 1}});
+	start.heroes[0].points = 3000;
+	start.heroes[0].daily = 3000;
+	start.rules.boats = boats ? 1 : 0;
+	const int far = addPlace(start, 10, 1);
+	start.places[far].gift.once[Res::Gold] = 100;
+	return start;
+}
+
+}
+
+TEST(Rulebook, ABoatCarriesTheGeneralAcross)
+{
+	World world(channel(true, "summonBoat"));
+	const Node far = world.place(0);
+	ASSERT_TRUE(world.rules.go(world.position, 0, far, false));
+	EXPECT_FALSE(world.rules.march(world.position, 0));
+	ASSERT_TRUE(world.rules.go(world.position, 0, far, false));
+	ASSERT_TRUE(world.rules.boat(world.position, 0));
+	EXPECT_EQ(world.position.captains[0].mana, 15);
+	EXPECT_TRUE(world.rules.march(world.position, 0));
+	EXPECT_EQ(world.position.captains[0].at, far);
+	world.rules.dawn(world.position);
+	EXPECT_FALSE(world.position.captains[0].afloat);
+}
+
+TEST(Rulebook, ABoatNeedsAShoreAndABoatOnTheMap)
+{
+	World bare(channel(false, "summonBoat"));
+	EXPECT_FALSE(bare.rules.boat(bare.position, 0));
+	Start inland = channel(true, "summonBoat");
+	inland.heroes[0].tile = {0, 1, 0};
+	World far(inland);
+	EXPECT_FALSE(far.rules.boat(far.position, 0));
+}
+
+TEST(Rulebook, WaterWalkLetsTheGeneralCrossAndAnotherSpellDoesNot)
+{
+	World walker(channel(false, "waterWalk"));
+	const Node far = walker.place(0);
+	ASSERT_TRUE(walker.rules.waterWalk(walker.position, 0));
+	ASSERT_TRUE(walker.rules.go(walker.position, 0, far, false));
+	EXPECT_TRUE(walker.rules.march(walker.position, 0));
+	EXPECT_EQ(walker.position.captains[0].at, far);
+	World other(channel(false, "fly"));
+	EXPECT_FALSE(other.rules.waterWalk(other.position, 0));
+	EXPECT_FALSE(other.rules.boat(other.position, 0));
+}
