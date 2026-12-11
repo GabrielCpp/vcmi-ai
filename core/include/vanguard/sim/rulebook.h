@@ -35,6 +35,7 @@ public:
 	bool leave(Position & position, int captain) const;
 	int seatUnder(const Position & position, int captain) const;
 	bool holds(const Position & position, int seat) const;
+	int guildOf(const Position & position, int seat) const;
 	int grows(const Position & position, int seat, int level) const;
 	int64_t sells(const Position & position, int seat, int weeks) const;
 	void rally(Position & position) const;

@@ -29,6 +29,7 @@
 #include "lib/mapObjects/MiscObjects.h"
 #include "lib/mapping/CMap.h"
 #include "lib/mapping/TerrainTile.h"
+#include "lib/spells/CSpellHandler.h"
 
 namespace sim = vanguard::sim;
 
@@ -155,6 +156,9 @@ sim::BuildingSpec buildingOf(const CGTownInstance & town, const CBuilding & buil
 		}
 	}
 
+	if(building.bid.getNum() >= BuildingID::MAGES_GUILD_1 && building.bid.getNum() <= BuildingID::MAGES_GUILD_5)
+		out.guild = building.bid.getMagesGuildLevel();
+
 	if(building.bid == BuildingID::CITADEL)
 		out.fort = FortPercent;
 	else if(building.bid == BuildingID::CASTLE)
@@ -194,6 +198,7 @@ sim::TownSpec townSpecOf(CCallback & cb, const CGTownInstance & town, bool held)
 	out.id = town.id.getNum();
 	out.tile = tileOf(town.visitablePos());
 	out.held = held;
+	out.guild = held ? static_cast<int>(town.mageGuildLevel()) : 0;
 	if(held)
 	{
 		out.garrison = armyOf(town);
@@ -252,6 +257,20 @@ sim::HeroSpec heroSpecOf(const CGHeroInstance & hero)
 	out.points = static_cast<int>(hero.movementPointsRemaining());
 	out.daily = hero.movementPointsLimit(true);
 	out.strides = stridesOf(hero);
+	out.mana = static_cast<int>(hero.mana);
+	out.manaCap = static_cast<int>(hero.manaLimit());
+	out.manaDaily = static_cast<int>(hero.manaRegain());
+	out.book = hero.hasSpellbook();
+	out.guildCap = hero.maxSpellLevel();
+	out.castMight = castMightOf(hero);
+	out.casts = castsOf(hero);
+	if(out.book)
+		for(const SpellID & id : hero.getSpellsInSpellbook())
+		{
+			const CSpell * spell = id.toSpell();
+			if(spell->isAdventure())
+				out.spells.push_back(sim::KnownSpell{spell->getJsonKey(), static_cast<int>(hero.getSpellCost(spell)), static_cast<int>(hero.getSpellSchoolLevel(spell))});
+		}
 	return out;
 }
 

@@ -32,6 +32,14 @@ struct Captain
 	double gain = 0.0;
 	int level = 1;
 	int64_t experience = 0;
+	int mana = 0;
+	int manaCap = 0;
+	int manaDaily = 0;
+	bool book = false;
+	int guildCap = 2;
+	std::vector<KnownSpell> spells;
+	double castMight = 1.0;
+	bool casts = false;
 	bool learn = false;
 	bool carries = false;
 	bool alive = true;

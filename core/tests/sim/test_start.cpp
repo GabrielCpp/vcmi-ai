@@ -125,6 +125,14 @@ Start sample()
 	hero.points = 900;
 	hero.daily = 1630;
 	hero.strides = {1500, 1560, 1630};
+	hero.mana = 14;
+	hero.manaCap = 50;
+	hero.manaDaily = 3;
+	hero.book = true;
+	hero.guildCap = 3;
+	hero.spells = {KnownSpell{"townPortal", 16, 2}, KnownSpell{"fly", 20, 1}};
+	hero.castMight = 1.0750000000000002;
+	hero.casts = true;
 	start.heroes.push_back(hero);
 
 	TownSpec town;
@@ -132,6 +140,7 @@ Start sample()
 	town.tile = {0, 1, 0};
 	town.garrison = Army(300);
 	town.builtToday = true;
+	town.guild = 2;
 	BuildingSpec hall;
 	hall.id = 10;
 	hall.name = "villageHall";
@@ -153,6 +162,11 @@ Start sample()
 	lair.hordeGrowth = 4;
 	lair.needs = {30, 10};
 	town.buildings.push_back(lair);
+	BuildingSpec guild;
+	guild.id = 11;
+	guild.name = "mageGuild3";
+	guild.guild = 3;
+	town.buildings.push_back(guild);
 	town.waiting = {14, 0, 3};
 	start.towns.push_back(town);
 
@@ -188,6 +202,25 @@ TEST(Start, ComesBackTheSameFromItsText)
 	EXPECT_EQ(through(start), start);
 }
 
+TEST(Start, AnOlderTextKnowsNoManaNoBookAndNoGuild)
+{
+	std::string text = written(sample());
+	const size_t mana = text.find(" mana ");
+	ASSERT_NE(mana, std::string::npos);
+	text.erase(mana, text.find(" strides", mana) - mana);
+	replace(text, " guild 2\n", "\n");
+	replace(text, " guild 3 needs", " needs");
+	std::istringstream in(text);
+	const Start start = read(in);
+	EXPECT_EQ(start.heroes[0].manaCap, 0);
+	EXPECT_FALSE(start.heroes[0].book);
+	EXPECT_EQ(start.heroes[0].guildCap, 2);
+	EXPECT_TRUE(start.heroes[0].spells.empty());
+	EXPECT_EQ(start.heroes[0].strides, (std::vector<int>{1500, 1560, 1630}));
+	EXPECT_EQ(start.towns[0].guild, 0);
+	EXPECT_EQ(start.towns[0].buildings[2].guild, 0);
+}
+
 TEST(Start, AnEmptyStartComesBackTheSame)
 {
 	EXPECT_EQ(through(Start{}), Start{});
@@ -209,7 +242,7 @@ TEST(Start, ANameWithASpaceIsWrittenAsOneWord)
 TEST(Start, RefusesAnotherVersion)
 {
 	std::string text = written(sample());
-	replace(text, "vanguard-start 6", "vanguard-start 7");
+	replace(text, "vanguard-start " + std::to_string(StartVersion), "vanguard-start " + std::to_string(StartVersion + 1));
 	std::istringstream in(text);
 	EXPECT_THROW(read(in), BadStart);
 }
@@ -279,7 +312,7 @@ TEST(Start, ATextWithNoUsedLineLeavesEveryPlaceFresh)
 TEST(Start, ATextWithNoSideLineLeavesEveryTileOpen)
 {
 	std::string text = written(sample());
-	replace(text, "vanguard-start 6", "vanguard-start 2");
+	replace(text, "vanguard-start " + std::to_string(StartVersion), "vanguard-start 2");
 	replace(text, "side 2 1 0 253\n", "");
 	std::istringstream in(text);
 	const Start start = read(in);
@@ -403,7 +436,7 @@ TEST(Start, KindsComeBackTheSameFromTheirText)
 TEST(Start, AStartOfVersionOneReadsEveryArmyAsOneKind)
 {
 	std::string text = written(sample());
-	replace(text, "vanguard-start 6", "vanguard-start 1");
+	replace(text, "vanguard-start " + std::to_string(StartVersion), "vanguard-start 1");
 	replaceAll(text, " kind -1", "");
 	replaceAll(text, " lone 0", "");
 	replaceAll(text, "-1:", "");

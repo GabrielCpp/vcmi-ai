@@ -59,6 +59,18 @@ std::string text(const std::vector<int> & strides)
 	return out;
 }
 
+std::string text(const std::vector<KnownSpell> & spells)
+{
+	std::string out;
+	for(const KnownSpell & spell : spells)
+	{
+		if(!out.empty())
+			out += ',';
+		out += (spell.key.empty() ? "-" : spell.key) + "@" + std::to_string(spell.mana) + "@" + std::to_string(spell.mastery);
+	}
+	return out;
+}
+
 void writeKinds(std::ostream & out, const char * key, const std::vector<int64_t> & values)
 {
 	out << key;
@@ -198,6 +210,21 @@ public:
 		std::istringstream parts(word());
 		for(std::string part; std::getline(parts, part, ',');)
 			out.push_back(static_cast<int>(number(part)));
+		return out;
+	}
+
+	std::vector<KnownSpell> spells()
+	{
+		std::vector<KnownSpell> out;
+		std::istringstream parts(word());
+		for(std::string part; std::getline(parts, part, ',');)
+		{
+			const size_t first = part.find('@');
+			const size_t second = first == std::string::npos ? first : part.find('@', first + 1);
+			if(second == std::string::npos)
+				fail("a spell needs key@mana@mastery");
+			out.push_back(KnownSpell{part.substr(0, first), static_cast<int>(number(part.substr(first + 1, second - first - 1))), static_cast<int>(number(part.substr(second + 1)))});
+		}
 		return out;
 	}
 
@@ -431,7 +458,20 @@ void write(const Start & start, std::ostream & out)
 			<< " level " << hero.level
 			<< " exp " << hero.experience
 			<< " points " << hero.points
-			<< " daily " << hero.daily << text(hero.strides) << '\n';
+			<< " daily " << hero.daily;
+		if(hero.mana != 0 || hero.manaCap != 0 || hero.manaDaily != 0)
+			out << " mana " << hero.mana << ' ' << hero.manaCap << ' ' << hero.manaDaily;
+		if(hero.book)
+			out << " book 1";
+		if(hero.guildCap != 2)
+			out << " guildcap " << hero.guildCap;
+		if(hero.casts)
+			out << " casts 1";
+		if(hero.castMight != 1.0)
+			out << " castmight " << hero.castMight;
+		if(!hero.spells.empty())
+			out << " spells " << text(hero.spells);
+		out << text(hero.strides) << '\n';
 	}
 
 	for(const TownSpec & town : start.towns)
@@ -439,7 +479,10 @@ void write(const Start & start, std::ostream & out)
 		out << "town " << town.id << ' ' << town.tile.x << ' ' << town.tile.y << ' ' << town.tile.z
 			<< " garrison " << text(town.garrison)
 			<< " built-today " << (town.builtToday ? 1 : 0)
-			<< " held " << (town.held ? 1 : 0) << '\n';
+			<< " held " << (town.held ? 1 : 0);
+		if(town.guild != 0)
+			out << " guild " << town.guild;
+		out << '\n';
 		for(const BuildingSpec & building : town.buildings)
 		{
 			out << "building " << town.id << ' ' << building.id << ' ' << word(building.name)
@@ -453,8 +496,10 @@ void write(const Start & start, std::ostream & out)
 				<< " kind " << building.kind
 				<< " lone " << (building.lone ? 1 : 0)
 				<< " fort " << building.fort
-				<< " horde " << building.hordeLevel << ' ' << building.hordeGrowth
-				<< " needs";
+				<< " horde " << building.hordeLevel << ' ' << building.hordeGrowth;
+			if(building.guild != 0)
+				out << " guild " << building.guild;
+			out << " needs";
 			for(int need : building.needs)
 				out << ' ' << need;
 			out << '\n';
@@ -666,7 +711,29 @@ Start read(std::istream & in)
 			hero.points = line.value<int>();
 			line.expect("daily");
 			hero.daily = line.value<int>();
-			hero.strides = line.strides();
+			for(std::string more; line.next(more);)
+			{
+				if(more == "mana")
+				{
+					hero.mana = line.value<int>();
+					hero.manaCap = line.value<int>();
+					hero.manaDaily = line.value<int>();
+				}
+				else if(more == "book")
+					hero.book = line.flag();
+				else if(more == "guildcap")
+					hero.guildCap = line.value<int>();
+				else if(more == "casts")
+					hero.casts = line.flag();
+				else if(more == "castmight")
+					hero.castMight = line.value<double>();
+				else if(more == "spells")
+					hero.spells = line.spells();
+				else if(more == "strides")
+					hero.strides = line.strides(more);
+				else
+					line.fail("unknown hero field " + more);
+			}
 			start.heroes.push_back(hero);
 		}
 		else if(key == "town")
@@ -679,6 +746,7 @@ Start read(std::istream & in)
 			line.expect("built-today");
 			town.builtToday = line.flag();
 			town.held = line.after("held", 1) != 0;
+			town.guild = line.after("guild", 0);
 			start.towns.push_back(std::move(town));
 		}
 		else if(key == "building")
@@ -719,7 +787,14 @@ Start read(std::istream & in)
 			line.expect("horde");
 			building.hordeLevel = line.value<int>();
 			building.hordeGrowth = line.value<int>();
-			line.expect("needs");
+			std::string more = line.word();
+			if(more == "guild")
+			{
+				building.guild = line.value<int>();
+				more = line.word();
+			}
+			if(more != "needs")
+				line.fail("expected needs");
 			building.needs = line.rest();
 			town.buildings.push_back(std::move(building));
 		}

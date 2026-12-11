@@ -227,9 +227,10 @@ TEST(Capture, AnOlderTextWithNoHeldWordReadsTheTownAsHeld)
 	const size_t at = text.find(" held 1\n");
 	ASSERT_NE(at, std::string::npos);
 	text.erase(at, 7);
-	const size_t version = text.find("vanguard-start 6");
+	const std::string current = "vanguard-start " + std::to_string(StartVersion);
+	const size_t version = text.find(current);
 	ASSERT_NE(version, std::string::npos);
-	text.replace(version, 16, "vanguard-start 4");
+	text.replace(version, current.size(), "vanguard-start 4");
 	std::istringstream in(text);
 	EXPECT_TRUE(read(in).towns[0].held);
 }

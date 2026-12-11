@@ -12,7 +12,7 @@
 namespace vanguard::sim
 {
 
-inline constexpr int StartVersion = 6;
+inline constexpr int StartVersion = 7;
 
 enum class Renewal
 {
@@ -66,6 +66,15 @@ struct PlaceSpec
 	friend bool operator==(const PlaceSpec &, const PlaceSpec &) = default;
 };
 
+struct KnownSpell
+{
+	std::string key;
+	int mana = 0;
+	int mastery = 0;
+
+	friend bool operator==(const KnownSpell &, const KnownSpell &) = default;
+};
+
 struct HeroSpec
 {
 	int id = 0;
@@ -77,6 +86,14 @@ struct HeroSpec
 	int64_t experience = 0;
 	int points = 0;
 	int daily = 0;
+	int mana = 0;
+	int manaCap = 0;
+	int manaDaily = 0;
+	bool book = false;
+	int guildCap = 2;
+	std::vector<KnownSpell> spells;
+	double castMight = 1.0;
+	bool casts = false;
 	std::vector<int> strides;
 
 	friend bool operator==(const HeroSpec &, const HeroSpec &) = default;
@@ -99,6 +116,7 @@ struct BuildingSpec
 	int fort = 0;
 	int hordeLevel = -1;
 	int hordeGrowth = 0;
+	int guild = 0;
 	std::vector<int> needs;
 
 	friend bool operator==(const BuildingSpec &, const BuildingSpec &) = default;
@@ -111,6 +129,7 @@ struct TownSpec
 	Army garrison;
 	bool builtToday = false;
 	bool held = true;
+	int guild = 0;
 	std::vector<BuildingSpec> buildings;
 	std::vector<int> waiting;
 

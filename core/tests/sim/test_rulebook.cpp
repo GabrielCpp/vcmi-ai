@@ -1396,3 +1396,52 @@ TEST(Kinds, AFullArmyBuysNoWeakerKindAtADwelling)
 	EXPECT_EQ(world.position.captains[0].army, kinds(7, 10));
 	EXPECT_EQ(world.position.stock[0], 10);
 }
+
+TEST(Rulebook, ManaGrowsEachDawnUpToTheCap)
+{
+	Start start = arena();
+	start.heroes[0].mana = 10;
+	start.heroes[0].manaCap = 20;
+	start.heroes[0].manaDaily = 4;
+	World world(start);
+	world.rules.dawn(world.position);
+	EXPECT_EQ(world.position.captains[0].mana, 14);
+	for(int day = 0; day < 3; ++day)
+		world.rules.dawn(world.position);
+	EXPECT_EQ(world.position.captains[0].mana, 20);
+}
+
+TEST(Rulebook, AGuildTownRefillsMana)
+{
+	Start start = townStart();
+	start.towns[0].guild = 1;
+	start.heroes[0].manaCap = 30;
+	World world(start);
+	world.travel(0, world.atlas.seatNode(0));
+	world.rules.dawn(world.position);
+	EXPECT_EQ(world.position.captains[0].mana, 30);
+}
+
+TEST(Rulebook, ATownWithoutAGuildRefillsNoMana)
+{
+	Start start = townStart();
+	start.heroes[0].manaCap = 30;
+	World world(start);
+	world.travel(0, world.atlas.seatNode(0));
+	world.rules.dawn(world.position);
+	EXPECT_EQ(world.position.captains[0].mana, 0);
+}
+
+TEST(Rulebook, AGuildBuiltInTheMonthCountsForTheRefill)
+{
+	Start start = townStart();
+	BuildingSpec guild = building(3, 100);
+	guild.guild = 1;
+	start.towns[0].buildings = {guild};
+	start.heroes[0].manaCap = 30;
+	World world(start);
+	ASSERT_TRUE(world.rules.build(world.position, 0, 0));
+	world.travel(0, world.atlas.seatNode(0));
+	world.rules.dawn(world.position);
+	EXPECT_EQ(world.position.captains[0].mana, 30);
+}

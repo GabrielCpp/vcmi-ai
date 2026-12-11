@@ -454,6 +454,16 @@ bool Rulebook::holds(const Position & position, int seat) const
 	return (atlas_.start().towns[seat].held && !(marks & Lost)) || (marks & Ours) != 0;
 }
 
+int Rulebook::guildOf(const Position & position, int seat) const
+{
+	const TownSpec & town = atlas_.start().towns[seat];
+	int level = town.guild;
+	for(size_t i = 0; i < town.buildings.size(); ++i)
+		if(position.seats[seat].built[i])
+			level = std::max(level, town.buildings[i].guild);
+	return level;
+}
+
 int Rulebook::grows(const Position & position, int seat, int level) const
 {
 	const TownSpec & town = atlas_.start().towns[seat];
@@ -1066,6 +1076,9 @@ void Rulebook::dawn(Position & position) const
 			continue;
 		hero.daily = pace(position, static_cast<int>(captain));
 		hero.points = hero.daily;
+		hero.mana = std::min(hero.manaCap, hero.mana + hero.manaDaily);
+		if(const int seat = seatUnder(position, static_cast<int>(captain)); seat >= 0 && guildOf(position, seat) > 0)
+			hero.mana = hero.manaCap;
 	}
 	for(Seat & seat : position.seats)
 		seat.builtToday = false;

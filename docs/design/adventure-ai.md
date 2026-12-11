@@ -721,6 +721,10 @@ Revision log:
   one, and bred caution never falls below 0.9 (simulator r64). The reason: 27% of the bred seat's
   guard fights started below 1.5:1 and cost 38.5% of the army brought, so its heroes earned half
   of Nullkiller2's experience.
+- R65. Section 2, Start and Rulebook, and A10. The simulator knows mana, the spellbook and the mage
+  guild level (simulator r65). A10 changes: mana and the guild refill are now played, so a plan can
+  rest a hero in a guild town. The reason: the bred seat cast no spell and built no guild, because
+  no plan could see either.
 
 Lookups resolved:
 
@@ -858,7 +862,7 @@ our AI stays under 18 seconds, and the match stays under 4 GB.
   none. If wrong: the Sketch carries every hero, at several times the cost.
 - A10. An effect the traits cannot state is worth nothing in S7: luck, morale, sight,
   rough ground, spell power, the magic schools. Decided: such an offer wins only a tie
-  with another offer of its kind (revised, R21).
+  with another offer of its kind (revised, R21). Mana and the mage guild refill are played (R65).
   Basis: the invariant that a boon is never a guess. If wrong: each effect waits for the
   slice that plays its mechanism, as S8 does for spells.
 - A11. A projection may price the unseen land as Yield does, per tile revealed. Decided:

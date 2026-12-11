@@ -66,6 +66,16 @@ double chargeOf(const CGHeroInstance & hero)
 	return 0.0;
 }
 
+bool knowsCombatSpell(const CGHeroInstance & hero)
+{
+	if(!hero.hasSpellbook())
+		return false;
+	for(const SpellID & spell : hero.getSpellsInSpellbook())
+		if(spell.toSpell()->isCombat())
+			return true;
+	return false;
+}
+
 int effectOf(SecondarySkill skill, int level, BonusType type, const BonusSubtypeID & subtype, BonusValueType valueType)
 {
 	if(level < MasteryLevel::BASIC || level > MasteryLevel::EXPERT)
@@ -83,6 +93,20 @@ int gainOf(const CGHeroInstance & hero, SecondarySkill skill, BonusType type, co
 	return effectOf(skill, level + 1, type, subtype, valueType) - effectOf(skill, level, type, subtype, valueType);
 }
 
+}
+
+double castMightOf(const CGHeroInstance & hero)
+{
+	const auto held = [&](PrimarySkill skill)
+	{
+		return 1.0 + 0.05 * hero.getPrimSkillLevel(skill);
+	};
+	return std::sqrt(held(PrimarySkill::KNOWLEDGE) * held(PrimarySkill::SPELL_POWER));
+}
+
+bool castsOf(const CGHeroInstance & hero)
+{
+	return knowsCombatSpell(hero);
 }
 
 vanguard::Traits traitsOf(const CGHeroInstance & hero)

@@ -95,6 +95,14 @@ Position first(const Atlas & atlas, uint64_t seed)
 		captain.gain = hero.gain;
 		captain.level = hero.level;
 		captain.experience = hero.experience;
+		captain.mana = hero.mana;
+		captain.manaCap = hero.manaCap;
+		captain.manaDaily = hero.manaDaily;
+		captain.book = hero.book;
+		captain.guildCap = hero.guildCap;
+		captain.spells = hero.spells;
+		captain.castMight = hero.castMight;
+		captain.casts = hero.casts;
 		position.captains.push_back(captain);
 	}
 	return position;
