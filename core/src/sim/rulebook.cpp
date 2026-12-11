@@ -464,6 +464,42 @@ int Rulebook::guildOf(const Position & position, int seat) const
 	return level;
 }
 
+bool Rulebook::teaches(const Position & position, int captain) const
+{
+	const int seat = seatUnder(position, captain);
+	if(seat < 0)
+		return false;
+	const Captain & hero = position.captains[captain];
+	const int reach = std::min(guildOf(position, seat), hero.guildCap);
+	for(const GuildSpell & spell : atlas_.start().towns[seat].spells)
+		if(spell.combat && spell.level <= reach)
+			return true;
+	return false;
+}
+
+void Rulebook::study(Position & position, int captain) const
+{
+	Captain & hero = position.captains[captain];
+	if(!hero.book || hero.casts || !teaches(position, captain))
+		return;
+	hero.casts = true;
+	hero.might *= hero.castMight;
+}
+
+bool Rulebook::bindBook(Position & position, int captain) const
+{
+	const Captain & hero = position.captains[captain];
+	const int seat = seatUnder(position, captain);
+	Resources cost;
+	cost[Res::Gold] = atlas_.start().rules.bookCost;
+	if(seat < 0 || hero.book || guildOf(position, seat) <= 0 || !position.purse.covers(cost))
+		return false;
+	position.purse -= cost;
+	position.captains[captain].book = true;
+	study(position, captain);
+	return true;
+}
+
 int Rulebook::grows(const Position & position, int seat, int level) const
 {
 	const TownSpec & town = atlas_.start().towns[seat];
@@ -593,6 +629,7 @@ bool Rulebook::leave(Position & position, int captain) const
 
 void Rulebook::handOver(Position & position, int captain) const
 {
+	study(position, captain);
 	int lead = general(position);
 	if(lead >= 0 && captain != lead && !position.captains[captain].carries)
 		leave(position, captain);

@@ -54,6 +54,7 @@ public:
 	int recruit(vanguard::ObjectId town, int level, int count) override;
 	int upgrade(vanguard::ObjectId town, vanguard::ObjectId holder, int slot) override;
 	bool hire(vanguard::ObjectId town) override;
+	bool buySpellbook(vanguard::ObjectId hero) override;
 	bool sell(vanguard::Res resource, int64_t amount) override;
 	bool buy(vanguard::Res resource, int64_t amount) override;
 	bool takeGarrison(vanguard::ObjectId hero, vanguard::ObjectId town) override;

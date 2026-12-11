@@ -1059,3 +1059,49 @@ TEST(Campaign, AMonthWithAShelteredCaptainKeepsIt)
 	EXPECT_EQ(month.lost, 0);
 	EXPECT_TRUE(month.captains[0].alive);
 }
+
+namespace
+{
+
+Start bookStart(bool combat)
+{
+	Start start = townStart();
+	start.towns[0].guild = 1;
+	start.towns[0].spells = {GuildSpell{"magicArrow", 1, combat, !combat}};
+	start.heroes[0].tile = start.towns[0].tile;
+	start.heroes[0].castMight = 1.5;
+	return start;
+}
+
+}
+
+TEST(Campaign, TheGeneralBuysABookWhenItsSpellsPay)
+{
+	World world(bookStart(true));
+	Plan plan;
+	plan.lead = 0;
+	const std::vector<Order> orders = today(world.rules, world.position, plan, 3);
+	EXPECT_NE(std::find(orders.begin(), orders.end(), Order{(Study{0, 0})}), orders.end());
+	const Position end = oneDay(world.rules, world.position, plan, 3);
+	EXPECT_TRUE(end.captains[0].book);
+	EXPECT_TRUE(end.captains[0].casts);
+}
+
+TEST(Campaign, TheGeneralBuysNoBookWhenItsSpellsDoNotPay)
+{
+	Plan plan;
+	plan.lead = 0;
+	World adventure(bookStart(false));
+	for(const Order & order : today(adventure.rules, adventure.position, plan, 3))
+		EXPECT_FALSE(std::holds_alternative<Study>(order));
+	World world(bookStart(true));
+	plan.habits.book = false;
+	for(const Order & order : today(world.rules, world.position, plan, 3))
+		EXPECT_FALSE(std::holds_alternative<Study>(order));
+	Start poor = bookStart(true);
+	poor.purse[Res::Gold] = 400;
+	World broke(poor);
+	plan.habits.book = true;
+	for(const Order & order : today(broke.rules, broke.position, plan, 3))
+		EXPECT_FALSE(std::holds_alternative<Study>(order));
+}

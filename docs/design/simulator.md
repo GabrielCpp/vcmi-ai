@@ -964,3 +964,11 @@ Ordered by the cost of being wrong.
   - Format. `StartVersion` is 7. The new fields are written only when not at their default, so a version 6 text still reads.
   - Built. Red before the change: `Rulebook.ManaGrowsEachDawnUpToTheCap`, `Rulebook.AGuildTownRefillsMana` and `Rulebook.AGuildBuiltInTheMonthCountsForTheRefill`. `Rulebook.ATownWithoutAGuildRefillsNoMana` held before and after. `Start.AnOlderTextKnowsNoManaNoBookAndNoGuild` reads a text without the new fields.
   - Mapping. `heroSpecOf`, `townSpecOf` and `buildingOf` in `plugin/Survey.cpp`, and `castMightOf` in `plugin/Mechanics.cpp`.
+
+- r66. Section 2, Rulebook, Campaign, Herald and Habits. The general buys a spellbook in a guild town and learns the guild's spells.
+  - Who feels it. A player who faces Vanguard meets a general that never casts. It walks past a mage guild with no book, so its fights stay at the army's bare strength.
+  - The rule. `TownSpec.spells` lists the guild spells by level, and `Rules.bookCost` is the book's price, 500 gold by default. `Rulebook::study` marks a captain with a book as a caster when its seat offers a combat spell at a level up to the smaller of the guild level and `guildCap`, and multiplies its might by `castMight` once. `Rulebook::bindBook` charges the price and calls `study`. A visit to a held seat calls `study`. `day()` binds a book for the general in a held seat when `Habits.book` holds, the guild teaches a combat spell and the purse covers the price above the savings the plan keeps. The order is `Study`.
+  - Breeder. `nudgeHabits` flips `book` as one of nine moves, and `cross` carries it with the habits.
+  - Format. `StartVersion` is 8. The `bookcost` line and the `spells` line under a town are written only when not at their default.
+  - Built. Red before the change: `Rulebook.ABookBoughtInAGuildTownTeachesItsSpells`, `Rulebook.GuildCapBoundsTheLevelLearned`, `Rulebook.TheFirstCombatSpellRaisesMight`, `Campaign.TheGeneralBuysABookWhenItsSpellsPay` and `Orders.StudyBecomesABuySpellbookCall`. `Campaign.TheGeneralBuysNoBookWhenItsSpellsDoNotPay` held before and after.
+  - Mapping. `Commands::buySpellbook` calls `buyArtifact(hero, SPELLBOOK)` while the hero visits the town, and `townSpecOf` reads the guild's offered spells.

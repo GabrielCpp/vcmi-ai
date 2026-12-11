@@ -35,6 +35,7 @@ Start sample()
 	start.rules.price[Res::Ore] = 4;
 	start.rules.price[Res::Mercury] = 9;
 	start.rules.heroCap = 6;
+	start.rules.bookCost = 700;
 
 	start.ground.size = {4, 3, 2};
 	start.ground.step.assign(24, 100);
@@ -141,6 +142,7 @@ Start sample()
 	town.garrison = Army(300);
 	town.builtToday = true;
 	town.guild = 2;
+	town.spells = {GuildSpell{"magicArrow", 1, true, false}, GuildSpell{"townPortal", 3, false, true}};
 	BuildingSpec hall;
 	hall.id = 10;
 	hall.name = "villageHall";
@@ -210,6 +212,10 @@ TEST(Start, AnOlderTextKnowsNoManaNoBookAndNoGuild)
 	text.erase(mana, text.find(" strides", mana) - mana);
 	replace(text, " guild 2\n", "\n");
 	replace(text, " guild 3 needs", " needs");
+	const size_t guild = text.find("spells 5 ");
+	ASSERT_NE(guild, std::string::npos);
+	text.erase(guild, text.find('\n', guild) + 1 - guild);
+	replace(text, "bookcost 700\n", "");
 	std::istringstream in(text);
 	const Start start = read(in);
 	EXPECT_EQ(start.heroes[0].manaCap, 0);
@@ -218,6 +224,8 @@ TEST(Start, AnOlderTextKnowsNoManaNoBookAndNoGuild)
 	EXPECT_TRUE(start.heroes[0].spells.empty());
 	EXPECT_EQ(start.heroes[0].strides, (std::vector<int>{1500, 1560, 1630}));
 	EXPECT_EQ(start.towns[0].guild, 0);
+	EXPECT_TRUE(start.towns[0].spells.empty());
+	EXPECT_EQ(start.rules.bookCost, 500);
 	EXPECT_EQ(start.towns[0].buildings[2].guild, 0);
 }
 

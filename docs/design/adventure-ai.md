@@ -725,6 +725,9 @@ Revision log:
   guild level (simulator r65). A10 changes: mana and the guild refill are now played, so a plan can
   rest a hero in a guild town. The reason: the bred seat cast no spell and built no guild, because
   no plan could see either.
+- R66. Section 2, Herald, Judgement and Breeder. The general buys a spellbook in a guild town and
+  learns the guild's spells (simulator r66). The reason: R65 let a plan see the guild, and the book
+  is how a guild turns into a stronger fight. Habits gain `book`.
 
 Lookups resolved:
 

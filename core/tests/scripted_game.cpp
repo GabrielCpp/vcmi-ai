@@ -478,6 +478,12 @@ bool ScriptedGame::hire(ObjectId id)
 	return false;
 }
 
+bool ScriptedGame::buySpellbook(ObjectId id)
+{
+	commandLog.push_back(Command{Command::Kind::Study, id, Tile{}, 0, 0});
+	return true;
+}
+
 bool ScriptedGame::sell(Res resource, int64_t amount)
 {
 	commandLog.push_back(Command{Command::Kind::Sell, NoObject, Tile{}, static_cast<int>(resource), static_cast<int>(amount)});

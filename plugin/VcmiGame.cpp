@@ -1193,6 +1193,22 @@ bool VcmiGame::hire(vanguard::ObjectId townId)
 	return cb.howManyHeroes(true) > before;
 }
 
+bool VcmiGame::buySpellbook(vanguard::ObjectId heroId)
+{
+	const CGHeroInstance * hero = ourHero(heroId);
+	const CGTownInstance * town = hero ? hero->getVisitedTown() : nullptr;
+	if(!town || hero->hasSpellbook() || !town->hasBuilt(BuildingID::MAGES_GUILD_1))
+		return false;
+	if(cb.getResourceAmount(GameResID(EGameResID::GOLD)) < GameConstants::SPELLBOOK_GOLD_COST)
+		return false;
+
+	seen.reset();
+	cb.buyArtifact(hero, ArtifactID::SPELLBOOK);
+	settle();
+	const CGHeroInstance * after = ourHero(heroId);
+	return after && after->hasSpellbook();
+}
+
 bool VcmiGame::takeGarrison(vanguard::ObjectId heroId, vanguard::ObjectId townId)
 {
 	const CGTownInstance * town = ourTown(townId);

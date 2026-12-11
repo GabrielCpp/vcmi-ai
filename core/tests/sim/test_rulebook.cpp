@@ -1445,3 +1445,77 @@ TEST(Rulebook, AGuildBuiltInTheMonthCountsForTheRefill)
 	world.rules.dawn(world.position);
 	EXPECT_EQ(world.position.captains[0].mana, 30);
 }
+
+namespace
+{
+
+Start guildStart(int guild, int level, bool combat, int guildCap)
+{
+	Start start = townStart();
+	start.towns[0].guild = guild;
+	start.towns[0].spells = {GuildSpell{"magicArrow", level, combat, !combat}};
+	start.heroes[0].tile = start.towns[0].tile;
+	start.heroes[0].castMight = 1.5;
+	start.heroes[0].guildCap = guildCap;
+	return start;
+}
+
+}
+
+TEST(Rulebook, ABookBoughtInAGuildTownTeachesItsSpells)
+{
+	World world(guildStart(1, 1, true, 2));
+	const int64_t gold = world.position.purse[Res::Gold];
+	const double might = world.position.captains[0].might;
+	ASSERT_FALSE(world.position.captains[0].book);
+	ASSERT_TRUE(world.rules.bindBook(world.position, 0));
+	EXPECT_TRUE(world.position.captains[0].book);
+	EXPECT_TRUE(world.position.captains[0].casts);
+	EXPECT_EQ(world.position.purse[Res::Gold], gold - 500);
+	EXPECT_DOUBLE_EQ(world.position.captains[0].might, might * 1.5);
+}
+
+TEST(Rulebook, ABookIsNotBoughtWithoutAGuildOrTwice)
+{
+	World bare(guildStart(0, 1, true, 2));
+	EXPECT_FALSE(bare.rules.bindBook(bare.position, 0));
+	World world(guildStart(1, 1, true, 2));
+	ASSERT_TRUE(world.rules.bindBook(world.position, 0));
+	const int64_t gold = world.position.purse[Res::Gold];
+	EXPECT_FALSE(world.rules.bindBook(world.position, 0));
+	EXPECT_EQ(world.position.purse[Res::Gold], gold);
+}
+
+TEST(Rulebook, GuildCapBoundsTheLevelLearned)
+{
+	World capped(guildStart(3, 3, true, 2));
+	ASSERT_TRUE(capped.rules.bindBook(capped.position, 0));
+	EXPECT_FALSE(capped.position.captains[0].casts);
+	World wise(guildStart(3, 3, true, 3));
+	ASSERT_TRUE(wise.rules.bindBook(wise.position, 0));
+	EXPECT_TRUE(wise.position.captains[0].casts);
+}
+
+TEST(Rulebook, TheFirstCombatSpellRaisesMight)
+{
+	World world(guildStart(1, 1, true, 2));
+	const double might = world.position.captains[0].might;
+	ASSERT_TRUE(world.rules.bindBook(world.position, 0));
+	world.rules.study(world.position, 0);
+	EXPECT_DOUBLE_EQ(world.position.captains[0].might, might * 1.5);
+	World plain(guildStart(1, 1, false, 2));
+	ASSERT_TRUE(plain.rules.bindBook(plain.position, 0));
+	EXPECT_FALSE(plain.position.captains[0].casts);
+	EXPECT_DOUBLE_EQ(plain.position.captains[0].might, might);
+}
+
+TEST(Rulebook, AVisitToAGuildTownTeachesAHeroWithABook)
+{
+	Start start = guildStart(1, 1, true, 2);
+	start.heroes[0].book = true;
+	start.heroes[0].tile = {0, 0, 0};
+	World world(start);
+	ASSERT_FALSE(world.position.captains[0].casts);
+	world.travel(0, world.atlas.seatNode(0));
+	EXPECT_TRUE(world.position.captains[0].casts);
+}

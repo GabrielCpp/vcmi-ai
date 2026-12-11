@@ -41,6 +41,7 @@ public:
 	virtual bool takeGarrison(ObjectId hero, ObjectId town) = 0;
 	virtual bool leaveGarrison(ObjectId hero, ObjectId town) = 0;
 	virtual MoveResult carry(ObjectId hero, ObjectId to) = 0;
+	virtual bool buySpellbook(ObjectId hero) = 0;
 };
 
 class Game : public View, public Commands

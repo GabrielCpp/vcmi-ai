@@ -45,6 +45,7 @@ public:
 	bool takeGarrison(ObjectId hero, ObjectId town) override;
 	bool leaveGarrison(ObjectId hero, ObjectId town) override;
 	MoveResult carry(ObjectId hero, ObjectId to) override;
+	bool buySpellbook(ObjectId hero) override;
 
 	void endDay();
 	int64_t strength() const;
@@ -427,6 +428,11 @@ int Sketch::upgrade(ObjectId townId, ObjectId holder, int slot)
 }
 
 bool Sketch::hire(ObjectId)
+{
+	return false;
+}
+
+bool Sketch::buySpellbook(ObjectId)
 {
 	return false;
 }

@@ -219,6 +219,15 @@ private:
 				game.takeGarrison(hero.id, town);
 	}
 
+	void give(const Study & study)
+	{
+		if(!marches(study.captain))
+			return;
+		const ObjectId hero = heroes[study.captain];
+		report.events.push_back(Spent{vanguard::Study{hero}, game.buySpellbook(hero) ? 1 : 0});
+		stale = true;
+	}
+
 	void give(const Refit & refit)
 	{
 		const ObjectId town = start.towns[refit.seat].id;

@@ -12,7 +12,7 @@
 namespace vanguard::sim
 {
 
-inline constexpr int StartVersion = 7;
+inline constexpr int StartVersion = 8;
 
 enum class Renewal
 {
@@ -75,6 +75,16 @@ struct KnownSpell
 	friend bool operator==(const KnownSpell &, const KnownSpell &) = default;
 };
 
+struct GuildSpell
+{
+	std::string key;
+	int level = 1;
+	bool combat = false;
+	bool adventure = false;
+
+	friend bool operator==(const GuildSpell &, const GuildSpell &) = default;
+};
+
 struct HeroSpec
 {
 	int id = 0;
@@ -130,6 +140,7 @@ struct TownSpec
 	bool builtToday = false;
 	bool held = true;
 	int guild = 0;
+	std::vector<GuildSpell> spells;
 	std::vector<BuildingSpec> buildings;
 	std::vector<int> waiting;
 
@@ -151,6 +162,7 @@ struct Rules
 	std::vector<int> hireStrides;
 	std::vector<Army> tavern;
 	int heroCap = 8;
+	int64_t bookCost = 500;
 	int guardGrowth = 0;
 	Resources sale;
 	Resources price;

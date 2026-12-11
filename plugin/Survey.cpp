@@ -218,6 +218,19 @@ sim::TownSpec townSpecOf(CCallback & cb, const CGTownInstance & town, bool held)
 		out.buildings.back().lone = id == BuildingID::CAPITOL;
 	}
 
+	if(held)
+		for(int level = 1; level <= GameConstants::SPELL_LEVELS && level <= static_cast<int>(town.spells.size()); ++level)
+		{
+			const std::vector<SpellID> & offered = town.spells[level - 1];
+			const int shown = std::min(town.spellsAtLevel(level, false), static_cast<int>(offered.size()));
+			for(int i = 0; i < shown; ++i)
+			{
+				const CSpell * spell = offered[i].toSpell();
+				if(spell)
+					out.spells.push_back(sim::GuildSpell{spell->getJsonKey(), level, spell->isCombat(), spell->isAdventure()});
+			}
+		}
+
 	for(const auto & offer : town.creatures)
 		out.waiting.push_back(static_cast<int>(offer.first));
 	return out;

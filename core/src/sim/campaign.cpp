@@ -858,6 +858,20 @@ void enlist(const Context & context, Position & position)
 		refit(context, position, s, kept(context, s));
 }
 
+void study(const Context & context, Position & position)
+{
+	const int lead = general(position);
+	if(lead < 0 || !context.plan.habits.book)
+		return;
+	const int seat = context.rulebook.seatUnder(position, lead);
+	if(seat < 0 || position.captains[lead].book || !context.rulebook.teaches(position, lead))
+		return;
+	if(position.purse[Res::Gold] - kept(context, seat) < context.atlas.start().rules.bookCost)
+		return;
+	if(context.rulebook.bindBook(position, lead) && context.orders)
+		context.orders->push_back(Study{lead, seat});
+}
+
 void day(Context & context, Position & position)
 {
 	const Habits & habits = context.plan.habits;
@@ -874,6 +888,7 @@ void day(Context & context, Position & position)
 			break;
 		}
 	context.keep = std::move(keep);
+	study(context, position);
 	enlist(context, position);
 	context.rulebook.rally(position);
 	act(context, position);

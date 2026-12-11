@@ -29,6 +29,7 @@ struct Habits
 	int heroes = 2;
 	bool learn = false;
 	bool dwell = true;
+	bool book = true;
 
 	friend bool operator==(const Habits &, const Habits &) = default;
 };
@@ -144,7 +145,15 @@ struct Carry
 	friend bool operator==(const Carry &, const Carry &) = default;
 };
 
-using Order = std::variant<Sell, Buy, Raise, Call, Levy, Refit, Leg, Venture, Carry>;
+struct Study
+{
+	int captain = 0;
+	int seat = 0;
+
+	friend bool operator==(const Study &, const Study &) = default;
+};
+
+using Order = std::variant<Sell, Buy, Raise, Call, Levy, Refit, Leg, Venture, Carry, Study>;
 
 std::vector<Order> today(const Rulebook & rulebook, Position position, const Plan & plan, int lastDay);
 

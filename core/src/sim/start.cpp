@@ -71,6 +71,18 @@ std::string text(const std::vector<KnownSpell> & spells)
 	return out;
 }
 
+std::string text(const std::vector<GuildSpell> & spells)
+{
+	std::string out;
+	for(const GuildSpell & spell : spells)
+	{
+		if(!out.empty())
+			out += ',';
+		out += (spell.key.empty() ? "-" : spell.key) + "@" + std::to_string(spell.level) + "@" + (spell.combat ? "1" : "0") + "@" + (spell.adventure ? "1" : "0");
+	}
+	return out;
+}
+
 void writeKinds(std::ostream & out, const char * key, const std::vector<int64_t> & values)
 {
 	out << key;
@@ -224,6 +236,23 @@ public:
 			if(second == std::string::npos)
 				fail("a spell needs key@mana@mastery");
 			out.push_back(KnownSpell{part.substr(0, first), static_cast<int>(number(part.substr(first + 1, second - first - 1))), static_cast<int>(number(part.substr(second + 1)))});
+		}
+		return out;
+	}
+
+	std::vector<GuildSpell> guildSpells()
+	{
+		std::vector<GuildSpell> out;
+		std::istringstream parts(word());
+		for(std::string part; std::getline(parts, part, ',');)
+		{
+			std::vector<std::string> fields;
+			std::istringstream cut(part);
+			for(std::string field; std::getline(cut, field, '@');)
+				fields.push_back(field);
+			if(fields.size() != 4)
+				fail("a guild spell needs key@level@combat@adventure");
+			out.push_back(GuildSpell{fields[0], static_cast<int>(number(fields[1])), number(fields[2]) != 0, number(fields[3]) != 0});
 		}
 		return out;
 	}
@@ -384,6 +413,8 @@ void write(const Start & start, std::ostream & out)
 	for(const Army & army : start.rules.tavern)
 		out << ' ' << text(army);
 	out << '\n';
+	if(start.rules.bookCost != 500)
+		out << "bookcost " << start.rules.bookCost << '\n';
 	out << "growth " << start.rules.guardGrowth << '\n';
 	out << "sale " << text(start.rules.sale) << '\n';
 	out << "price " << text(start.rules.price) << '\n';
@@ -483,6 +514,8 @@ void write(const Start & start, std::ostream & out)
 		if(town.guild != 0)
 			out << " guild " << town.guild;
 		out << '\n';
+		if(!town.spells.empty())
+			out << "spells " << town.id << ' ' << text(town.spells) << '\n';
 		for(const BuildingSpec & building : town.buildings)
 		{
 			out << "building " << town.id << ' ' << building.id << ' ' << word(building.name)
@@ -579,6 +612,8 @@ Start read(std::istream & in)
 			start.rules.heads = line.byKind();
 		else if(key == "speeds")
 			start.rules.speeds = line.byKind();
+		else if(key == "bookcost")
+			start.rules.bookCost = line.value<int64_t>();
 		else if(key == "growth")
 			start.rules.guardGrowth = line.value<int>();
 		else if(key == "sale")
@@ -748,6 +783,11 @@ Start read(std::istream & in)
 			town.held = line.after("held", 1) != 0;
 			town.guild = line.after("guild", 0);
 			start.towns.push_back(std::move(town));
+		}
+		else if(key == "spells")
+		{
+			TownSpec & town = byId(start.towns, line.value<int>(), line);
+			town.spells = line.guildSpells();
 		}
 		else if(key == "building")
 		{

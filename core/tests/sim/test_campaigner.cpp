@@ -95,6 +95,12 @@ public:
 		return true;
 	}
 
+	bool buySpellbook(ObjectId hero) override
+	{
+		say("book", {hero});
+		return true;
+	}
+
 	bool takeGarrison(ObjectId hero, ObjectId town) override
 	{
 		say("garrison", {hero, town});
@@ -552,6 +558,24 @@ TEST(Campaigning, ATurnCarriesOutTheFirstDayOfTheBredPlan)
 	EXPECT_EQ(report.events[0], Event{(Spent{Build{7, 2}, 1})});
 	EXPECT_EQ(report.events[1], Event{(Spent{Recruit{7, 0, 10}, 10})});
 	EXPECT_EQ(report.rounds, 1);
+}
+
+TEST(Orders, StudyBecomesABuySpellbookCall)
+{
+	auto told = std::make_shared<Told>();
+	told->plan.lead = 0;
+	Start start = choice();
+	start.purse[Res::Gold] = 5000;
+	start.towns[0].guild = 1;
+	start.towns[0].spells = {GuildSpell{"magicArrow", 1, true, false}};
+	start.heroes[0].tile = start.towns[0].tile;
+	start.heroes[0].castMight = 1.5;
+	Recorder game(start);
+	Campaigner planner = campaigner(start, told);
+	TurnReport report = planner.takeTurn(game);
+
+	EXPECT_TRUE(spoke(game, "book " + std::to_string(start.heroes[0].id)));
+	EXPECT_NE(std::find(report.events.begin(), report.events.end(), Event{(Spent{vanguard::Study{start.heroes[0].id}, 1})}), report.events.end());
 }
 
 TEST(Campaigning, ATurnSellsTheSpareAtTheMarket)
