@@ -19,6 +19,7 @@
 #include "lib/gameState/CGameState.h"
 #include "lib/mapObjects/CGDwelling.h"
 #include "lib/mapObjects/CGHeroInstance.h"
+#include "lib/mapObjects/CGTownInstance.h"
 #include "lib/networkPacks/Component.h"
 #include "lib/networkPacks/PacksForClient.h"
 #include "lib/networkPacks/PacksForClientBattle.h"
@@ -347,6 +348,10 @@ void VanguardAI::takeTurn()
 			const vanguard::sim::Outlook & phases = campaigner->outlook();
 			logAi->info("Vanguard %s day %d: phases scout %d ms, breed %d ms, herald %d ms", playerID.toString(), day, static_cast<int>(phases.scout.count()), static_cast<int>(phases.breed.count()), static_cast<int>(phases.herald.count()));
 		}
+		int guild = 0;
+		for(const CGTownInstance * town : cb->getTownsInfo())
+			guild = std::max(guild, static_cast<int>(town->mageGuildLevel()));
+		logAi->info("Vanguard %s day %d: mage guild %d", playerID.toString(), day, guild);
 		logAi->info("Vanguard %s day %d: turn done in %d rounds, %d ms", playerID.toString(), day, report.rounds, static_cast<int>(spent));
 		endTurn();
 	}
