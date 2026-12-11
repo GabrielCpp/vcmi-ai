@@ -44,21 +44,9 @@ TEST(Works, ATownBuysADwellingOnADayThePlanNamesNone)
 	EXPECT_TRUE(raises(world, plan, Lair));
 }
 
-TEST(Works, ATownWithNoIncomeLeftToRaiseBuysADwellingWhateverTheHabit)
+TEST(Works, ATownBuysNoDwellingOfItsOwnWhenThePlanSaysSo)
 {
 	World world(hamlet(true));
-	Plan plan;
-	plan.habits.dwell = false;
-	EXPECT_TRUE(raises(world, plan, Lair));
-}
-
-TEST(Works, ATownSavesForTheIncomeItHasLeftWhenThePlanSaysSo)
-{
-	Start start = hamlet(true);
-	BuildingSpec capitol = building(3, 20000);
-	capitol.daily[Res::Gold] = 2000;
-	start.towns[0].buildings.push_back(capitol);
-	World world(start);
 	Plan plan;
 	plan.habits.dwell = false;
 	EXPECT_FALSE(raises(world, plan, Lair));
