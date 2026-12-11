@@ -23,10 +23,13 @@ struct Bearing
 	int heroCap = 8;
 	int rounds = 8;
 	int ahead = 14;
+	int claimAhead = 14;
+	int lowDwellings = 4;
+	double flagFloor = 1000.0;
 	std::optional<std::chrono::milliseconds> time = std::chrono::milliseconds(6000);
 };
 
-std::vector<int> hallChain(const Atlas & atlas, const Position & position, int seat);
+std::vector<int> hallChain(const Atlas & atlas, const Position & position, int seat, const Bearing & bearing = {});
 Plan choose(const Rulebook & rulebook, const Position & position, int carriedLead, const Bearing & bearing);
 
 class Chooser : public Planner

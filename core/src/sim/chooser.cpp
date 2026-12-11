@@ -10,10 +10,6 @@ namespace vanguard::sim
 namespace
 {
 
-constexpr int ClaimAhead = 14;
-constexpr int LowDwellings = 4;
-constexpr double FlagFloor = 1000.0;
-
 bool replaced(const TownSpec & town, const Seat & state, int id)
 {
 	for(size_t j = 0; j < town.buildings.size(); ++j)
@@ -138,16 +134,17 @@ bool clear(const Rulebook & rulebook, const Position & position, const Captain &
 	return true;
 }
 
-double flagWorth(const PlaceSpec & place, double armyGold)
+double flagWorth(const PlaceSpec & place, double armyGold, const Bearing & bearing)
 {
 	double weekly = 0.0;
 	for(const Units & units : place.gift.units)
 		weekly += static_cast<double>(units.growth) * static_cast<double>(units.unitStrength);
-	return std::max(FlagFloor, weekly * ClaimAhead / 7.0 * armyGold);
+	return std::max(bearing.flagFloor, weekly * bearing.claimAhead / 7.0 * armyGold);
 }
 
-void claim(const Rulebook & rulebook, const Position & position, Plan & plan, double caution)
+void claim(const Rulebook & rulebook, const Position & position, Plan & plan, const Bearing & bearing)
 {
+	const double caution = bearing.caution;
 	const Atlas & atlas = rulebook.atlas();
 	const Meeting & meeting = rulebook.meeting();
 	for(int captain = 0; captain < static_cast<int>(position.captains.size()); ++captain)
@@ -187,12 +184,12 @@ void claim(const Rulebook & rulebook, const Position & position, Plan & plan, do
 			{
 				if(rulebook.holds(position, seat))
 					continue;
-				worth = static_cast<double>(rulebook.sells(position, seat, ClaimAhead / 7)) * plan.habits.armyGold;
+				worth = static_cast<double>(rulebook.sells(position, seat, bearing.claimAhead / 7)) * plan.habits.armyGold;
 			}
 			if(place && place->renewal == Renewal::Owned && !(marks & Ours))
-				worth += static_cast<double>(goldValue(place->gift.daily)) * ClaimAhead;
+				worth += static_cast<double>(goldValue(place->gift.daily)) * bearing.claimAhead;
 			else if(place && place->kind == "dwelling" && !(marks & (Ours | Taken)))
-				worth += flagWorth(*place, plan.habits.armyGold);
+				worth += flagWorth(*place, plan.habits.armyGold, bearing);
 			else if(seat < 0)
 				continue;
 			if(place && place->guard > 0 && !(marks & Fallen) && meeting.chance(force, rulebook.guardAt(position, node)) < caution)
@@ -211,7 +208,7 @@ void claim(const Rulebook & rulebook, const Position & position, Plan & plan, do
 }
 }
 
-std::vector<int> hallChain(const Atlas & atlas, const Position & position, int seat)
+std::vector<int> hallChain(const Atlas & atlas, const Position & position, int seat, const Bearing & bearing)
 {
 	const TownSpec & town = atlas.start().towns[seat];
 	const Seat & state = position.seats[seat];
@@ -226,7 +223,7 @@ std::vector<int> hallChain(const Atlas & atlas, const Position & position, int s
 		if(spec.daily[Res::Gold] > 0)
 			income.push_back(i);
 		else if(spec.level >= 0)
-			(spec.level < LowDwellings ? low : high).push_back(i);
+			(spec.level < bearing.lowDwellings ? low : high).push_back(i);
 	}
 	std::stable_sort(income.begin(), income.end(), [&](int one, int other) { return town.buildings[one].daily[Res::Gold] < town.buildings[other].daily[Res::Gold]; });
 	const auto dwellingOrder = [&](int one, int other)
@@ -283,11 +280,11 @@ Plan choose(const Rulebook & rulebook, const Position & position, int carriedLea
 	plan.builds.resize(position.seats.size());
 	for(int seat = 0; seat < static_cast<int>(position.seats.size()); ++seat)
 		if(rulebook.holds(position, seat))
-			plan.builds[seat] = hallChain(atlas, position, seat);
+			plan.builds[seat] = hallChain(atlas, position, seat, bearing);
 	plan.targets.resize(position.captains.size());
 	defend(rulebook, position, bearing, plan);
 	study(rulebook, position, plan);
-	claim(rulebook, position, plan, bearing.caution);
+	claim(rulebook, position, plan, bearing);
 	return plan;
 }
 
