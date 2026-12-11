@@ -1562,3 +1562,52 @@ TEST(Rulebook, AMachineIsBoughtOnceAndOnlyWhereTheHeroStands)
 	World broke(poor);
 	EXPECT_FALSE(broke.rules.forge(broke.position, 0, 0, 0));
 }
+
+namespace
+{
+
+Start shopStart()
+{
+	Start start = arena();
+	const int merchant = addPlace(start, 3, 3);
+	start.places[merchant].kind = "merchant";
+	start.places[merchant].offers = {Offer{"sword", 1000, 1.2}, Offer{"ring", 400, 1.05}};
+	start.purse[Res::Gold] = 2000;
+	return start;
+}
+
+}
+
+TEST(Rulebook, ShopRaisesMightAndCharges)
+{
+	World world(shopStart());
+	const double might = world.position.captains[0].might;
+	world.travel(0, world.place(0));
+	ASSERT_TRUE(world.rules.shop(world.position, 0, 0, 0));
+	EXPECT_EQ(world.position.purse[Res::Gold], 1000);
+	EXPECT_DOUBLE_EQ(world.position.captains[0].might, might * 1.2);
+	EXPECT_FALSE(world.rules.shop(world.position, 0, 0, 0));
+	EXPECT_FALSE(world.rules.shop(world.position, 0, 0, 7));
+	ASSERT_TRUE(world.rules.shop(world.position, 0, 0, 1));
+	EXPECT_EQ(world.position.purse[Res::Gold], 600);
+	EXPECT_DOUBLE_EQ(world.position.captains[0].might, might * 1.2 * 1.05);
+}
+
+TEST(Rulebook, ShopNeedsTheGeneralAtTheMerchantAndGold)
+{
+	World away(shopStart());
+	EXPECT_FALSE(away.rules.shop(away.position, 0, 0, 0));
+	Start poor = shopStart();
+	poor.purse[Res::Gold] = 900;
+	World broke(poor);
+	broke.travel(0, broke.place(0));
+	EXPECT_FALSE(broke.rules.shop(broke.position, 0, 0, 0));
+	EXPECT_TRUE(broke.rules.shop(broke.position, 0, 0, 1));
+}
+
+TEST(Rulebook, AVisitToAMerchantLeavesItOpen)
+{
+	World world(shopStart());
+	world.travel(0, world.place(0));
+	EXPECT_FALSE(world.position.marks[world.place(0)] & Taken);
+}

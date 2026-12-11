@@ -326,6 +326,8 @@ void VanguardAI::takeTurn()
 					logAi->info("Vanguard %s day %d: hero %d buys a spellbook: %d", playerID.toString(), day, study->hero, spent.done);
 				else if(const auto * forge = std::get_if<vanguard::Forge>(&spent.purchase))
 					logAi->info("Vanguard %s day %d: hero %d buys war machine %s: %d", playerID.toString(), day, forge->hero, forge->machine, spent.done);
+				else if(const auto * shop = std::get_if<vanguard::Shop>(&spent.purchase))
+					logAi->info("Vanguard %s day %d: hero %d shops %s at %d: %d", playerID.toString(), day, shop->hero, shop->artifact, shop->market, spent.done);
 				else
 				{
 					const auto & recruit = std::get<vanguard::Recruit>(spent.purchase);

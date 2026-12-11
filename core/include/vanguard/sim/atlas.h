@@ -88,6 +88,7 @@ public:
 	int seatAt(Node node) const;
 	Node campNode(int hero) const;
 	std::span<const Node> rivals() const;
+	std::span<const int> merchants() const;
 	std::span<const Way> ways(Node from) const;
 	const Way * way(Node from, Node to) const;
 	std::span<const Stop> stops(const Way & way) const;
@@ -112,6 +113,7 @@ private:
 	std::vector<int> seatAt_;
 	std::vector<Node> camps_;
 	std::vector<Node> rivals_;
+	std::vector<int> merchants_;
 	std::vector<int> rivalRow_;
 	std::vector<std::vector<int>> stalks_;
 	std::vector<int> wayStart_;

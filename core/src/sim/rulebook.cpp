@@ -62,7 +62,7 @@ double perGold(int64_t strength, const Resources & cost)
 	return static_cast<double>(strength) / static_cast<double>(gold);
 }
 
-struct Offer
+struct Lot
 {
 	int slot = 0;
 	int64_t available = 0;
@@ -82,9 +82,9 @@ struct Promotion
 	double ratio = 0.0;
 };
 
-void rank(std::vector<Offer> & offers)
+void rank(std::vector<Lot> & offers)
 {
-	std::stable_sort(offers.begin(), offers.end(), [](const Offer & a, const Offer & b)
+	std::stable_sort(offers.begin(), offers.end(), [](const Lot & a, const Lot & b)
 	{
 		return a.ratio > b.ratio;
 	});
@@ -348,11 +348,11 @@ void Rulebook::give(Position & position, int captain, Node node) const
 	pass(reward, hero.army);
 	hero.might *= gift.might;
 
-	std::vector<Offer> offers;
+	std::vector<Lot> offers;
 	for(size_t i = 0; i < gift.units.size(); ++i)
 	{
 		const Units & units = gift.units[i];
-		Offer offer;
+		Lot offer;
 		offer.slot = atlas_.unitsBase(node) + static_cast<int>(i);
 		offer.available = position.stock[offer.slot];
 		offer.strength = units.unitStrength;
@@ -362,7 +362,7 @@ void Rulebook::give(Position & position, int captain, Node node) const
 		offers.push_back(offer);
 	}
 	rank(offers);
-	for(const Offer & offer : offers)
+	for(const Lot & offer : offers)
 	{
 		int64_t count = std::min(offer.available, affordable(position.purse, 0, offer.cost));
 		if(count <= 0 || !join(hero.army, Troop{offer.kind, count * offer.strength}))
@@ -403,6 +403,8 @@ bool Rulebook::visit(Position & position, int captain) const
 		if(!fight(position, captain, node))
 			return false;
 	}
+	if(!place.offers.empty())
+		return true;
 	switch(place.renewal)
 	{
 	case Renewal::Never:
@@ -516,6 +518,26 @@ bool Rulebook::forge(Position & position, int captain, int seat, int machine) co
 	position.purse -= cost;
 	hero.machines.push_back(wanted.key);
 	hero.extra += wanted.strength;
+	return true;
+}
+
+bool Rulebook::shop(Position & position, int captain, int place, int offer) const
+{
+	if(captain < 0 || captain >= static_cast<int>(position.captains.size()) || place < 0 || place >= static_cast<int>(atlas_.start().places.size()))
+		return false;
+	Captain & hero = position.captains[captain];
+	const PlaceSpec & spec = atlas_.start().places[place];
+	if(!hero.alive || hero.gone > 0 || atlas_.node(hero.at).tile != spec.tile || offer < 0 || offer >= static_cast<int>(spec.offers.size()))
+		return false;
+	int & shelf = position.stock[atlas_.unitsBase(atlas_.placeNode(place)) + static_cast<int>(spec.gift.units.size()) + offer];
+	const Offer & wanted = spec.offers[offer];
+	Resources cost;
+	cost[Res::Gold] = wanted.cost;
+	if(shelf <= 0 || !position.purse.covers(cost))
+		return false;
+	position.purse -= cost;
+	shelf = 0;
+	hero.might *= wanted.might;
 	return true;
 }
 
@@ -961,14 +983,14 @@ int64_t Rulebook::recruit(Position & position, int seat, int64_t keep) const
 		return 0;
 	const TownSpec & town = atlas_.start().towns[seat];
 	const Seat & state = position.seats[seat];
-	std::vector<Offer> offers;
+	std::vector<Lot> offers;
 	for(size_t level = 0; level < state.waiting.size(); ++level)
 	{
 		int dwelling = dwellingOf(position, seat, static_cast<int>(level));
 		if(dwelling < 0 || state.waiting[level] <= 0)
 			continue;
 		const BuildingSpec & spec = town.buildings[dwelling];
-		Offer offer;
+		Lot offer;
 		offer.slot = dwelling;
 		offer.available = state.waiting[level];
 		offer.strength = spec.unitStrength;
@@ -978,7 +1000,7 @@ int64_t Rulebook::recruit(Position & position, int seat, int64_t keep) const
 	}
 	rank(offers);
 	int64_t bought = 0;
-	for(const Offer & offer : offers)
+	for(const Lot & offer : offers)
 		bought += buy(position, seat, offer.slot, offer.available, keep) * offer.strength;
 	if(bought > 0)
 		collect(position, seat);

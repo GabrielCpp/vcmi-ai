@@ -12,7 +12,7 @@
 namespace vanguard::sim
 {
 
-inline constexpr int StartVersion = 9;
+inline constexpr int StartVersion = 10;
 
 enum class Renewal
 {
@@ -46,6 +46,15 @@ struct Gift
 	friend bool operator==(const Gift &, const Gift &) = default;
 };
 
+struct Offer
+{
+	std::string key;
+	int64_t cost = 0;
+	double might = 1.0;
+
+	friend bool operator==(const Offer &, const Offer &) = default;
+};
+
 struct PlaceSpec
 {
 	int id = 0;
@@ -62,6 +71,7 @@ struct PlaceSpec
 	Gift gift;
 	bool spent = false;
 	std::vector<int> usedBy;
+	std::vector<Offer> offers;
 
 	friend bool operator==(const PlaceSpec &, const PlaceSpec &) = default;
 };

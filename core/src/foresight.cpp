@@ -47,6 +47,7 @@ public:
 	MoveResult carry(ObjectId hero, ObjectId to) override;
 	bool buySpellbook(ObjectId hero) override;
 	bool buyWarMachine(ObjectId hero, const std::string & machine) override;
+	bool buyArtifact(ObjectId hero, ObjectId market, const std::string & artifact) override;
 
 	void endDay();
 	int64_t strength() const;
@@ -439,6 +440,11 @@ bool Sketch::buySpellbook(ObjectId)
 }
 
 bool Sketch::buyWarMachine(ObjectId, const std::string &)
+{
+	return false;
+}
+
+bool Sketch::buyArtifact(ObjectId, ObjectId, const std::string &)
 {
 	return false;
 }

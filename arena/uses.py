@@ -17,6 +17,13 @@ MACHINES = ("ballista", "ammoCart", "firstAidTent")
 BOUGHT_BOOK = re.compile(r"Vanguard (\w+) day \d+: hero \d+ buys a spellbook: 1")
 BOUGHT_MACHINE = re.compile(r"Vanguard (\w+) day \d+: hero \d+ buys war machine \S+: 1")
 GUILD = re.compile(r"Vanguard (\w+) day \d+: mage guild (\d)")
+SPELLS = ("townPortal", "dimensionDoor", "fly", "viewAir", "viewEarth", "waterWalk", "summonBoat")
+SHOPS = re.compile(r"Vanguard (\w+) day \d+: hero \d+ shops \S+ at \d+: 1")
+CASTS = re.compile(r"Vanguard (\w+) day \d+: hero \d+ casts (\w+) at \d+ \d+ \d+: 1")
+KNOWS = re.compile(r"Vanguard (\w+) day \d+: hero (\d+) knows (\S+)")
+PACK = re.compile(r"\[([^\]]+)\] network - Sending a pack of type \d*CastAdvSpell")
+NAMED = {"water walk": "waterWalk", "fly": "fly", "dimension door": "dimensionDoor", "town portal": "townPortal", "view air": "viewAir", "view earth": "viewEarth", "summon boat": "summonBoat"}
+NAMED_CAST = re.compile(r"Casting ([a-z ]+) while moving|Decomposing adventure spell cast of (\w+)")
 KEYS = ("books", "learned", "casts", "machines", "guild")
 
 
@@ -37,9 +44,23 @@ def read_game(sub: Path) -> dict[str, dict[str, int]] | None:
     ai_of = {seat["player"]: seat["ai"] for seat in seats}
     rows = {ai: dict.fromkeys(KEYS, 0) for ai in set(ai_of.values())}
     casts = {ai: 0 for ai in rows}
+    nk_adv = dict.fromkeys(("adv_casts",) + tuple(f"cast_{name}" for name in SPELLS), 0)
     colour = ""
+    adventure = dict.fromkeys(("shops", "adv_casts") + tuple(f"cast_{name}" for name in SPELLS), 0)
     with log.open(errors="replace") as handle:
         for line in handle:
+            if "CastAdvSpell" in line:
+                pack = PACK.search(line)
+                if pack and pack.group(1).startswith("NK2AI"):
+                    nk_adv["adv_casts"] += 1
+                continue
+            if "Casting " in line or "Decomposing adventure spell cast" in line:
+                named = NAMED_CAST.search(line)
+                if named:
+                    key = NAMED.get(named.group(1) or "", named.group(2))
+                    if key in SPELLS:
+                        nk_adv[f"cast_{key}"] += 1
+                continue
             if "activeStack" in line:
                 found = ACTIVE.search(line)
                 if found:
@@ -52,6 +73,7 @@ def read_game(sub: Path) -> dict[str, dict[str, int]] | None:
     books: dict[str, set[int]] = {ai: set() for ai in rows}
     worn: dict[str, set[tuple[int, str]]] = {ai: set() for ai in rows}
     guild = 0
+    known: dict[str, set[int]] = {}
     bought_books = 0
     bought_machines = 0
     if out_file.exists():
@@ -74,6 +96,21 @@ def read_game(sub: Path) -> dict[str, dict[str, int]] | None:
                         if f"core:{machine}" in wears.group(3):
                             worn[ai].add((int(wears.group(2)), machine))
                 continue
+            if SHOPS.search(line):
+                adventure["shops"] += 1
+                continue
+            cast = CASTS.search(line)
+            if cast:
+                adventure["adv_casts"] += 1
+                if cast.group(2) in SPELLS:
+                    adventure[f"cast_{cast.group(2)}"] += 1
+                continue
+            knows = KNOWS.search(line)
+            if knows:
+                for name in knows.group(3).split(","):
+                    if name in SPELLS:
+                        known.setdefault(name, set()).add(int(knows.group(2)))
+                continue
             if BOUGHT_BOOK.search(line):
                 bought_books += 1
             elif BOUGHT_MACHINE.search(line):
@@ -93,6 +130,12 @@ def read_game(sub: Path) -> dict[str, dict[str, int]] | None:
         rows["Vanguard"]["bought_books"] = bought_books
         rows["Vanguard"]["bought_machines"] = bought_machines
         rows["Vanguard"]["guild"] = guild
+        rows["Vanguard"].update(adventure)
+        for name in SPELLS:
+            rows["Vanguard"][f"known_{name}"] = len(known.get(name, ()))
+    if "Nullkiller2" in rows:
+        rows["Nullkiller2"]["shops"] = 0
+        rows["Nullkiller2"].update(nk_adv)
     return rows
 
 

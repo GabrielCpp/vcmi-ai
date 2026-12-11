@@ -242,6 +242,16 @@ private:
 		stale = true;
 	}
 
+	void give(const Shop & shop)
+	{
+		if(!marches(shop.captain))
+			return;
+		const ObjectId hero = heroes[shop.captain];
+		const ObjectId market = start.places[shop.place].id;
+		report.events.push_back(Spent{vanguard::Shop{hero, market, shop.artifact}, game.buyArtifact(hero, market, shop.artifact) ? 1 : 0});
+		stale = true;
+	}
+
 	void give(const Refit & refit)
 	{
 		const ObjectId town = start.towns[refit.seat].id;

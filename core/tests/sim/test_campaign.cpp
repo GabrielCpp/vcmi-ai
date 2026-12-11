@@ -1122,3 +1122,42 @@ TEST(Campaign, TheGeneralForgesABallistaBeforeABorderlineFight)
 	for(const Order & order : today(world.rules, world.position, plan, 3))
 		EXPECT_FALSE(std::holds_alternative<Forge>(order));
 }
+
+namespace
+{
+
+Start merchantStart(int64_t cost, double might)
+{
+	Start start = grass(12, 12);
+	start.purse[Res::Gold] = 1000;
+	addHero(start, 0, 0);
+	const int merchant = addPlace(start, 6, 0);
+	start.places[merchant].kind = "merchant";
+	start.places[merchant].offers = {Offer{"sword", cost, might}};
+	return start;
+}
+
+}
+
+TEST(Campaign, TheGeneralDetoursToAMerchantWhenTheOfferPays)
+{
+	World world(merchantStart(300, 2.0));
+	Plan plan;
+	const std::vector<Order> orders = today(world.rules, world.position, plan, 3);
+	EXPECT_NE(std::find(orders.begin(), orders.end(), Order{Leg{0, world.place(0), false}}), orders.end());
+	EXPECT_NE(std::find(orders.begin(), orders.end(), Order{(Shop{0, 0, "sword"})}), orders.end());
+	const Position end = oneDay(world.rules, world.position, plan, 3);
+	EXPECT_EQ(end.purse[Res::Gold], 700);
+	EXPECT_DOUBLE_EQ(end.captains[0].might, 2.0);
+}
+
+TEST(Campaign, TheGeneralSkipsAMerchantWhenTheOfferCostsMoreThanItAdds)
+{
+	World world(merchantStart(900, 1.2));
+	Plan plan;
+	for(const Order & order : today(world.rules, world.position, plan, 3))
+	{
+		EXPECT_FALSE(std::holds_alternative<Leg>(order));
+		EXPECT_FALSE(std::holds_alternative<Shop>(order));
+	}
+}

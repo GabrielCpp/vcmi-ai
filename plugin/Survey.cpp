@@ -26,6 +26,7 @@
 #include "lib/mapObjects/CGHeroInstance.h"
 #include "lib/mapObjects/CGTownInstance.h"
 #include "lib/mapObjects/CRewardableObject.h"
+#include "lib/mapObjects/IMarket.h"
 #include "lib/mapObjects/MiscObjects.h"
 #include "lib/mapping/CMap.h"
 #include "lib/mapping/TerrainTile.h"
@@ -418,6 +419,23 @@ struct Reader
 			out.reach = rival.movementPointsLimit(true);
 			return out;
 		}
+
+		if(object.ID == Obj::BLACK_MARKET)
+			if(const auto * market = dynamic_cast<const IMarket *>(&object))
+			{
+				out.kind = "merchant";
+				for(const auto & item : market->availableItemsIds(EMarketMode::RESOURCE_ARTIFACT))
+				{
+					if(!item.hasValue())
+						continue;
+					const CArtifact * art = ArtifactID(item.getNum()).toArtifact();
+					int gold = 0;
+					int got = 0;
+					if(art && market->getOffer(GameResID(EGameResID::GOLD), item.getNum(), gold, got, EMarketMode::RESOURCE_ARTIFACT))
+						out.offers.push_back(sim::Offer{art->getJsonKey(), gold, artifactMight(*art)});
+				}
+				return out;
+			}
 
 		if(object.ID != Obj::TOWN)
 		{

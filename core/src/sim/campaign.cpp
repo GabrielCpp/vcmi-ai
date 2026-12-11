@@ -72,6 +72,31 @@ int64_t buyable(const Context & context, const Position & position, Node node, s
 	return cost > 0 ? std::min<int64_t>(stock, position.purse[Res::Gold] / cost) : stock;
 }
 
+int bestOffer(const Context & context, const Position & position, int captain, Node node, double * net = nullptr)
+{
+	const PlaceSpec & place = *context.atlas.place(node);
+	const Captain & hero = position.captains[captain];
+	const Habits & habits = context.plan.habits;
+	const int base = context.atlas.unitsBase(node) + static_cast<int>(place.gift.units.size());
+	int best = -1;
+	double top = 0.0;
+	for(int i = 0; i < static_cast<int>(place.offers.size()); ++i)
+	{
+		const Offer & offer = place.offers[i];
+		if(position.stock[base + i] <= 0 || position.purse[Res::Gold] - habits.reserve < offer.cost)
+			continue;
+		const double worth = (offer.might - 1.0) * static_cast<double>(hero.army.total()) * habits.armyGold - static_cast<double>(offer.cost);
+		if(worth > top)
+		{
+			top = worth;
+			best = i;
+		}
+	}
+	if(net)
+		*net = top;
+	return best;
+}
+
 bool barren(const Context & context, const Position & position, Node node)
 {
 	const PlaceSpec & place = *context.atlas.place(node);
@@ -103,6 +128,8 @@ bool spent(const Context & context, const Position & position, int captain, Node
 	}
 	if(const int seat = context.atlas.seatAt(node); seat >= 0)
 		return context.rulebook.holds(position, seat) && homecoming(context, position, captain, seat) <= 0;
+	if(!context.atlas.place(node)->offers.empty())
+		return bestOffer(context, position, captain, node) < 0;
 	if(barren(context, position, node))
 		return true;
 	switch(context.atlas.place(node)->renewal)
@@ -184,6 +211,12 @@ Reading read(const Context & context, const Position & position, int captain, No
 		const PlaceSpec & place = *context.atlas.place(node);
 		if(place.guard > 0 && !(position.marks[node] & Fallen) && !fightable(context, position, ours, node, reading.lossShare, experience))
 			return reading;
+		if(!place.offers.empty())
+		{
+			double net = 0.0;
+			bestOffer(context, position, captain, node, &net);
+			gain += net;
+		}
 		const Gift & gift = place.gift;
 		if(gift.either && habits.learn)
 			gain += static_cast<double>(gift.experience) * habits.experienceGold;
@@ -680,6 +713,29 @@ bool flee(const Context & context, Position & position, int captain)
 	return refuge != NoNode && rulebook.go(position, captain, refuge, false);
 }
 
+void shop(const Context & context, Position & position, int captain)
+{
+	const Captain & hero = position.captains[captain];
+	if(!hero.alive || hero.gone > 0 || hero.to != NoNode || hero.at == NoNode)
+		return;
+	const Tile tile = context.atlas.node(hero.at).tile;
+	for(const int index : context.atlas.merchants())
+	{
+		const PlaceSpec & place = context.atlas.start().places[index];
+		if(place.tile != tile)
+			continue;
+		const Node node = context.atlas.placeNode(index);
+		for(;;)
+		{
+			const int best = bestOffer(context, position, captain, node);
+			if(best < 0 || !context.rulebook.shop(position, captain, index, best))
+				return;
+			if(context.orders)
+				context.orders->push_back(Shop{captain, index, place.offers[best].key});
+		}
+	}
+}
+
 void act(const Context & context, Position & position)
 {
 	int count = static_cast<int>(position.captains.size());
@@ -778,6 +834,7 @@ void act(const Context & context, Position & position)
 			moved = true;
 			if(carrying && hero.to == NoNode && hero.alive)
 				carried(context, position, i);
+			shop(context, position, i);
 			if(const int seat = context.rulebook.seatUnder(position, i); seat >= 0)
 				refit(context, position, seat, kept(context, seat));
 		}
@@ -919,6 +976,8 @@ void day(Context & context, Position & position)
 	context.keep = std::move(keep);
 	study(context, position);
 	forge(context, position);
+	for(int i = 0; i < static_cast<int>(position.captains.size()); ++i)
+		shop(context, position, i);
 	enlist(context, position);
 	context.rulebook.rally(position);
 	act(context, position);

@@ -1231,6 +1231,34 @@ bool VcmiGame::buyWarMachine(vanguard::ObjectId heroId, const std::string & mach
 	return false;
 }
 
+bool VcmiGame::buyArtifact(vanguard::ObjectId heroId, vanguard::ObjectId marketId, const std::string & artifact)
+{
+	const CGHeroInstance * hero = ourHero(heroId);
+	const CGObjectInstance * object = cb.getObj(ObjectInstanceID(marketId), false);
+	const auto * market = dynamic_cast<const IMarket *>(object);
+	if(!hero || !market || !object->visitableAt(hero->visitablePos()))
+		return false;
+	const GameResID gold(EGameResID::GOLD);
+	for(const auto & item : market->availableItemsIds(EMarketMode::RESOURCE_ARTIFACT))
+	{
+		if(!item.hasValue())
+			continue;
+		const ArtifactID id(item.getNum());
+		if(id.toArtifact()->getJsonKey() != artifact)
+			continue;
+		int price = 0;
+		int got = 0;
+		if(!market->getOffer(gold, id.getNum(), price, got, EMarketMode::RESOURCE_ARTIFACT) || cb.getResourceAmount(gold) < price)
+			return false;
+		const int before = cb.getResourceAmount(gold);
+		seen.reset();
+		cb.trade(object->id, EMarketMode::RESOURCE_ARTIFACT, gold, id, 1, hero);
+		settle();
+		return cb.getResourceAmount(gold) < before;
+	}
+	return false;
+}
+
 bool VcmiGame::takeGarrison(vanguard::ObjectId heroId, vanguard::ObjectId townId)
 {
 	const CGTownInstance * town = ourTown(townId);

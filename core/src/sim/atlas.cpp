@@ -215,6 +215,11 @@ std::span<const Node> Atlas::rivals() const
 	return rivals_;
 }
 
+std::span<const int> Atlas::merchants() const
+{
+	return merchants_;
+}
+
 std::span<const Way> Atlas::ways(Node from) const
 {
 	return {ways_.data() + wayStart_[from], ways_.data() + wayStart_[from + 1]};
@@ -316,8 +321,10 @@ void Atlas::makeNodes(Scratch & scratch)
 		Node node = add(NodeKind::Place, start_.places[i].tile, static_cast<int>(i));
 		if(start_.places[i].reach > 0 && start_.places[i].guard > 0)
 			rivals_.push_back(node);
+		if(!start_.places[i].offers.empty())
+			merchants_.push_back(static_cast<int>(i));
 		unitsBase_.push_back(unitsTotal_);
-		unitsTotal_ += static_cast<int>(start_.places[i].gift.units.size());
+		unitsTotal_ += static_cast<int>(start_.places[i].gift.units.size() + start_.places[i].offers.size());
 	}
 	for(size_t i = 0; i < start_.towns.size(); ++i)
 	{

@@ -164,7 +164,16 @@ struct Forge
 	friend bool operator==(const Forge &, const Forge &) = default;
 };
 
-using Order = std::variant<Sell, Buy, Raise, Call, Levy, Refit, Leg, Venture, Carry, Study, Forge>;
+struct Shop
+{
+	int captain = 0;
+	int place = 0;
+	std::string artifact;
+
+	friend bool operator==(const Shop &, const Shop &) = default;
+};
+
+using Order = std::variant<Sell, Buy, Raise, Call, Levy, Refit, Leg, Venture, Carry, Study, Forge, Shop>;
 
 std::vector<Order> today(const Rulebook & rulebook, Position position, const Plan & plan, int lastDay);
 

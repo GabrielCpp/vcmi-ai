@@ -107,6 +107,12 @@ public:
 		return true;
 	}
 
+	bool buyArtifact(ObjectId hero, ObjectId market, const std::string & artifact) override
+	{
+		say("artifact " + artifact, {hero, market});
+		return true;
+	}
+
 	bool takeGarrison(ObjectId hero, ObjectId town) override
 	{
 		say("garrison", {hero, town});
@@ -1255,4 +1261,22 @@ TEST(Campaigning, ReportsTheTimeOfEachPhase)
 	EXPECT_GE(outlook.breed.count(), 20);
 	EXPECT_GE(outlook.herald.count(), 15);
 	EXPECT_LE(outlook.scout + outlook.breed + outlook.herald, whole);
+}
+
+TEST(Orders, ShopBecomesABuyArtifactCall)
+{
+	auto told = std::make_shared<Told>();
+	Start start = choice();
+	start.purse[Res::Gold] = 5000;
+	const int merchant = addPlace(start, 4, 4);
+	start.places[merchant].id = 77;
+	start.places[merchant].kind = "merchant";
+	start.places[merchant].offers = {Offer{"sword", 300, 3.0}};
+	start.heroes[0].tile = start.places[merchant].tile;
+	Recorder game(start);
+	Campaigner planner = campaigner(start, told);
+	TurnReport report = planner.takeTurn(game);
+
+	EXPECT_TRUE(spoke(game, "artifact sword " + std::to_string(start.heroes[0].id) + " 77"));
+	EXPECT_NE(std::find(report.events.begin(), report.events.end(), Event{(Spent{vanguard::Shop{start.heroes[0].id, 77, "sword"}, 1})}), report.events.end());
 }

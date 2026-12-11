@@ -44,6 +44,7 @@ public:
 	virtual MoveResult carry(ObjectId hero, ObjectId to) = 0;
 	virtual bool buySpellbook(ObjectId hero) = 0;
 	virtual bool buyWarMachine(ObjectId hero, const std::string & machine) = 0;
+	virtual bool buyArtifact(ObjectId hero, ObjectId market, const std::string & artifact) = 0;
 };
 
 class Game : public View, public Commands

@@ -46,6 +46,8 @@ Position first(const Atlas & atlas, uint64_t seed)
 			}
 			for(size_t i = 0; i < place.gift.units.size(); ++i)
 				position.stock[atlas.unitsBase(n) + i] = place.gift.units[i].available;
+			for(size_t i = 0; i < place.offers.size(); ++i)
+				position.stock[atlas.unitsBase(n) + place.gift.units.size() + i] = 1;
 			if(place.spent && place.renewal == Renewal::PerHero)
 				position.visitedBy[n] = EveryCaptain;
 			else if(place.spent)

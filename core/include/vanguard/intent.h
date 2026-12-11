@@ -152,7 +152,16 @@ struct Forge
 	friend bool operator==(const Forge &, const Forge &) = default;
 };
 
-using Purchase = std::variant<Build, Recruit, Hire, Upgrade, Study, Forge>;
+struct Shop
+{
+	ObjectId hero = NoObject;
+	ObjectId market = NoObject;
+	std::string artifact;
+
+	friend bool operator==(const Shop &, const Shop &) = default;
+};
+
+using Purchase = std::variant<Build, Recruit, Hire, Upgrade, Study, Forge, Shop>;
 
 struct Sale
 {

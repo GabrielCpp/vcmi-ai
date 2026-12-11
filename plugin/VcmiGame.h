@@ -56,6 +56,7 @@ public:
 	bool hire(vanguard::ObjectId town) override;
 	bool buySpellbook(vanguard::ObjectId hero) override;
 	bool buyWarMachine(vanguard::ObjectId hero, const std::string & machine) override;
+	bool buyArtifact(vanguard::ObjectId hero, vanguard::ObjectId market, const std::string & artifact) override;
 	bool sell(vanguard::Res resource, int64_t amount) override;
 	bool buy(vanguard::Res resource, int64_t amount) override;
 	bool takeGarrison(vanguard::ObjectId hero, vanguard::ObjectId town) override;

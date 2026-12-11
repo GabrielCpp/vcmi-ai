@@ -490,6 +490,12 @@ bool ScriptedGame::buyWarMachine(ObjectId id, const std::string &)
 	return true;
 }
 
+bool ScriptedGame::buyArtifact(ObjectId id, ObjectId market, const std::string &)
+{
+	commandLog.push_back(Command{Command::Kind::Shop, id, Tile{}, static_cast<int>(market), 0});
+	return true;
+}
+
 bool ScriptedGame::sell(Res resource, int64_t amount)
 {
 	commandLog.push_back(Command{Command::Kind::Sell, NoObject, Tile{}, static_cast<int>(resource), static_cast<int>(amount)});

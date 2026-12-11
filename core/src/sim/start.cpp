@@ -97,6 +97,20 @@ std::string text(const std::vector<Machine> & machines)
 	return out;
 }
 
+std::string text(const std::vector<Offer> & offers)
+{
+	std::string out;
+	for(const Offer & offer : offers)
+	{
+		if(!out.empty())
+			out += ',';
+		std::ostringstream might;
+		might << std::setprecision(17) << offer.might;
+		out += (offer.key.empty() ? "-" : offer.key) + "@" + std::to_string(offer.cost) + "@" + might.str();
+	}
+	return out;
+}
+
 std::string text(const std::vector<std::string> & names)
 {
 	std::string out;
@@ -296,6 +310,14 @@ public:
 		std::vector<Machine> out;
 		for(const auto & f : records(3, "machine needs key@cost@strength"))
 			out.push_back(Machine{f[0], number(f[1]), std::stod(f[2])});
+		return out;
+	}
+
+	std::vector<Offer> offers()
+	{
+		std::vector<Offer> out;
+		for(const auto & f : records(3, "offer needs key@cost@might"))
+			out.push_back(Offer{f[0], number(f[1]), std::stod(f[2])});
 		return out;
 	}
 
@@ -519,6 +541,8 @@ void write(const Start & start, std::ostream & out)
 		out << '\n';
 		for(const Units & units : place.gift.units)
 			out << "units " << place.id << ' ' << units.available << ' ' << units.growth << ' ' << units.unitStrength << ' ' << text(units.unitCost) << " kind " << units.kind << '\n';
+		if(!place.offers.empty())
+			out << "offers " << place.id << ' ' << text(place.offers) << '\n';
 		if(place.spent || !place.usedBy.empty())
 		{
 			out << "used " << place.id;
@@ -759,6 +783,11 @@ Start read(std::istream & in)
 			units.unitCost = line.resources();
 			units.kind = line.after("kind", NoKind);
 			place.gift.units.push_back(units);
+		}
+		else if(key == "offers")
+		{
+			PlaceSpec & place = byId(start.places, line.value<int>(), line);
+			place.offers = line.offers();
 		}
 		else if(key == "used")
 		{

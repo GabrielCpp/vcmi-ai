@@ -104,6 +104,7 @@ Start sample()
 	mill.renewal = Renewal::Weekly;
 	mill.gift.once[Res::Gold] = 750;
 	mill.spent = true;
+	mill.offers = {Offer{"sword", 1200, 1.0750000000000002}, Offer{"ring", 300, 1.025}};
 	start.places.push_back(mill);
 
 	PlaceSpec stone;
@@ -221,6 +222,9 @@ TEST(Start, AnOlderTextKnowsNoManaNoBookAndNoGuild)
 	const size_t machines = text.find("machines 5 ");
 	ASSERT_NE(machines, std::string::npos);
 	text.erase(machines, text.find('\n', machines) + 1 - machines);
+	const size_t offers = text.find("offers 50 ");
+	ASSERT_NE(offers, std::string::npos);
+	text.erase(offers, text.find('\n', offers) + 1 - offers);
 	std::istringstream in(text);
 	const Start start = read(in);
 	EXPECT_EQ(start.heroes[0].manaCap, 0);
@@ -232,6 +236,7 @@ TEST(Start, AnOlderTextKnowsNoManaNoBookAndNoGuild)
 	EXPECT_TRUE(start.towns[0].spells.empty());
 	EXPECT_TRUE(start.towns[0].machines.empty());
 	EXPECT_TRUE(start.heroes[0].machines.empty());
+	EXPECT_TRUE(start.places[0].offers.empty());
 	EXPECT_EQ(start.rules.bookCost, 500);
 	EXPECT_EQ(start.towns[0].buildings[2].guild, 0);
 }

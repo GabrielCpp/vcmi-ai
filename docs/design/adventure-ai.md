@@ -731,6 +731,9 @@ Revision log:
 - R67. Section 2, Herald, Judgement and Breeder. The general buys war machines at a blacksmith town
   (simulator r67). The reason: no plan could see the blacksmith, so no general took a ballista into
   a fight. Habits gain `forge`.
+- R68. Section 2, Herald and Judgement. The general buys artifacts at merchants (simulator r68). The
+  reason: gold that no town could spend sat in the purse while a black market sold might. The
+  Herald gains the `Shop` order and `Commands` the `buyArtifact` call.
 
 Lookups resolved:
 
