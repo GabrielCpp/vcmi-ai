@@ -60,6 +60,35 @@ void defend(const Rulebook & rulebook, const Position & position, const Bearing 
 		}
 	}
 }
+
+void study(const Rulebook & rulebook, const Position & position, Plan & plan)
+{
+	const Atlas & atlas = rulebook.atlas();
+	for(int captain = 0; captain < static_cast<int>(position.captains.size()); ++captain)
+	{
+		const Captain & hero = position.captains[captain];
+		if(!hero.alive || !hero.book || hero.casts || !plan.targets[captain].empty())
+			continue;
+		const double worth = (hero.castMight - 1.0) * hero.force() * plan.habits.armyGold;
+		const double pace = bestPace(rulebook, position, captain, plan);
+		int pick = -1;
+		double quickest = 0.0;
+		for(int seat = 0; seat < static_cast<int>(position.seats.size()); ++seat)
+		{
+			const int walk = atlas.far(hero.at, atlas.seatNode(seat));
+			if(!rulebook.holds(position, seat) || walk < 0 || !rulebook.teachesAt(position, captain, seat))
+				continue;
+			const double days = std::max(1.0, static_cast<double>(walk)) / std::max(1, hero.daily);
+			if(worth / days > pace && (pick < 0 || days < quickest))
+			{
+				pick = seat;
+				quickest = days;
+			}
+		}
+		if(pick >= 0)
+			plan.targets[captain].push_back(Target{atlas.seatNode(pick)});
+	}
+}
 }
 
 std::vector<int> hallChain(const Atlas & atlas, const Position & position, int seat)
@@ -103,6 +132,7 @@ Plan choose(const Rulebook & rulebook, const Position & position, int carriedLea
 			plan.builds[seat] = hallChain(atlas, position, seat);
 	plan.targets.resize(position.captains.size());
 	defend(rulebook, position, bearing, plan);
+	study(rulebook, position, plan);
 	return plan;
 }
 

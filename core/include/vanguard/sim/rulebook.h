@@ -37,6 +37,7 @@ public:
 	bool holds(const Position & position, int seat) const;
 	int guildOf(const Position & position, int seat) const;
 	bool teaches(const Position & position, int captain) const;
+	bool teachesAt(const Position & position, int captain, int seat) const;
 	void study(Position & position, int captain) const;
 	bool bindBook(Position & position, int captain) const;
 	bool forge(Position & position, int captain, int seat, int machine) const;

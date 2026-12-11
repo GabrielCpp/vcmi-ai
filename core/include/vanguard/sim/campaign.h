@@ -71,6 +71,8 @@ using Evening = std::function<void(const Position &)>;
 Position play(const Rulebook & rulebook, Position position, const Plan & plan, int lastDay, std::vector<DayRow> * log = nullptr);
 Position play(const Rulebook & rulebook, Position position, const Plan & plan, int lastDay, const Evening & evening);
 
+double bestPace(const Rulebook & rulebook, const Position & position, int captain, const Plan & plan);
+
 Position oneDay(const Rulebook & rulebook, Position position, const Plan & plan, int lastDay);
 
 Position seatsAlone(const Rulebook & rulebook, Position position, int days);

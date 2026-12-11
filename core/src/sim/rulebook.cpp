@@ -479,7 +479,11 @@ int Rulebook::guildOf(const Position & position, int seat) const
 
 bool Rulebook::teaches(const Position & position, int captain) const
 {
-	const int seat = seatUnder(position, captain);
+	return teachesAt(position, captain, seatUnder(position, captain));
+}
+
+bool Rulebook::teachesAt(const Position & position, int captain, int seat) const
+{
 	if(seat < 0)
 		return false;
 	const Captain & hero = position.captains[captain];

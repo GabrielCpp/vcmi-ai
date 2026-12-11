@@ -111,6 +111,12 @@ bool barren(const Context & context, const Position & position, Node node)
 	return true;
 }
 
+bool studies(const Context & context, const Position & position, int captain, int seat)
+{
+	const Captain & hero = position.captains[captain];
+	return hero.book && !hero.casts && context.rulebook.holds(position, seat) && context.rulebook.teachesAt(position, captain, seat);
+}
+
 bool spent(const Context & context, const Position & position, int captain, Node node)
 {
 	uint8_t marks = position.marks[node];
@@ -122,12 +128,12 @@ bool spent(const Context & context, const Position & position, int captain, Node
 	case NodeKind::Camp:
 		return true;
 	case NodeKind::Seat:
-		return homecoming(context, position, captain, info.spec) <= 0;
+		return homecoming(context, position, captain, info.spec) <= 0 && !studies(context, position, captain, info.spec);
 	case NodeKind::Place:
 		break;
 	}
 	if(const int seat = context.atlas.seatAt(node); seat >= 0)
-		return context.rulebook.holds(position, seat) && homecoming(context, position, captain, seat) <= 0;
+		return context.rulebook.holds(position, seat) && homecoming(context, position, captain, seat) <= 0 && !studies(context, position, captain, seat);
 	if(!context.atlas.place(node)->offers.empty())
 		return bestOffer(context, position, captain, node) < 0;
 	if(barren(context, position, node))
@@ -490,11 +496,16 @@ bool courier(const Context & context, Position & position, int captain)
 	return false;
 }
 
-bool orderFromDefault(const Context & context, Position & position, int captain)
+struct Pace
+{
+	Node to = NoNode;
+	double score = 0.0;
+};
+
+Pace bestWay(const Context & context, const Position & position, int captain)
 {
 	const Captain & hero = position.captains[captain];
-	Node best = NoNode;
-	double bestScore = 0.0;
+	Pace best;
 	for(const Way & way : context.atlas.ways(hero.at))
 	{
 		if((!(position.marks[way.to] & Known) && context.atlas.node(way.to).kind != NodeKind::Lookout) || claimed(context, position, captain, way.to))
@@ -505,12 +516,18 @@ bool orderFromDefault(const Context & context, Position & position, int captain)
 		double days = std::max(1.0, static_cast<double>(way.cost)) / std::max(1, hero.daily);
 		double cost = reading.lossShare * static_cast<double>(hero.army.total()) * context.plan.habits.armyGold;
 		double score = (reading.gain - cost) / days;
-		if(score > bestScore)
-		{
-			bestScore = score;
-			best = way.to;
-		}
+		if(score > best.score)
+			best = {way.to, score};
 	}
+	return best;
+}
+
+bool orderFromDefault(const Context & context, Position & position, int captain)
+{
+	const Captain & hero = position.captains[captain];
+	const Pace pace = bestWay(context, position, captain);
+	Node best = pace.to;
+	double bestScore = pace.score;
 	const Errand home = fetch(context, position, captain);
 	if(home.score > bestScore && context.rulebook.go(position, captain, home.via, context.plan.habits.learn))
 	{
@@ -1146,6 +1163,12 @@ Position seatsAlone(const Rulebook & rulebook, Position position, int days)
 		enlist(context, position);
 	}
 	return position;
+}
+
+double bestPace(const Rulebook & rulebook, const Position & position, int captain, const Plan & plan)
+{
+	const Context context{rulebook, rulebook.atlas(), plan, 0, nullptr, {}};
+	return bestWay(context, position, captain).score;
 }
 
 Position oneDay(const Rulebook & rulebook, Position position, const Plan & plan, int lastDay)

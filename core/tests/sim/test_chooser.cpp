@@ -171,6 +171,23 @@ Start raided(bool rival)
 	return start;
 }
 
+Start schooled(bool learned)
+{
+	Start start = grass(20, 3);
+	const int hero = addHero(start, 0, 0);
+	start.heroes[hero].army = Army(1000);
+	start.heroes[hero].daily = 300;
+	start.heroes[hero].points = 300;
+	start.heroes[hero].castMight = 1.5;
+	bless(start, hero, 20, learned ? std::vector<KnownSpell>{{"magicArrow", 5, 1}} : std::vector<KnownSpell>{});
+	start.heroes[hero].casts = learned;
+	const int town = addTown(start, 3, 0);
+	start.towns[town].held = true;
+	start.towns[town].guild = 1;
+	start.towns[town].spells = {GuildSpell{"magicArrow", 1, true, false}};
+	return start;
+}
+
 }
 
 TEST(Chooser, TakesTheBestValuePerDayFirst)
@@ -271,4 +288,20 @@ TEST(Chooser, DoesNotEndBesideAStrongerRival)
 	EXPECT_TRUE(legsTo(open.day(open.plan()), open.atlas.placeNode(0)));
 	Field watched(raided(true));
 	EXPECT_FALSE(legsTo(watched.day(watched.plan()), watched.atlas.placeNode(0)));
+}
+
+TEST(Chooser, WalksToAGuildThatTeachesANewSpell)
+{
+	Field field(schooled(false));
+	const Plan plan = field.plan();
+	ASSERT_EQ(plan.targets.size(), 1u);
+	ASSERT_EQ(plan.targets[0].size(), 1u);
+	EXPECT_EQ(plan.targets[0][0].node, field.atlas.seatNode(0));
+	EXPECT_TRUE(legsTo(field.day(plan), field.atlas.seatNode(0)));
+}
+
+TEST(Chooser, SkipsAGuildItHasLearned)
+{
+	Field field(schooled(true));
+	EXPECT_TRUE(field.plan().targets[0].empty());
 }
