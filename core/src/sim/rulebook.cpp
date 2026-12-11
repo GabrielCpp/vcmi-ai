@@ -115,7 +115,7 @@ bool Rulebook::go(Position & position, int captain, Node to, bool learn) const
 	Captain & hero = position.captains[captain];
 	if(!hero.alive || hero.to != NoNode || to < 0 || to >= atlas_.size() || to == hero.at)
 		return false;
-	if(!(position.marks[to] & Known))
+	if(!(position.marks[to] & Known) && atlas_.node(to).kind != NodeKind::Lookout)
 		return false;
 	Node hop = atlas_.next(hero.at, to);
 	if(hop == NoNode)

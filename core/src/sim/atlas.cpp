@@ -374,26 +374,39 @@ void Atlas::makeLookouts(Scratch & scratch)
 	int cellsX = (scratch.width + gap - 1) / gap;
 	int cellsY = (scratch.height + gap - 1) / gap;
 	std::vector<int> best(static_cast<size_t>(cellsX) * cellsY * scratch.levels, -1);
-	std::vector<int> bestDistance(best.size(), INT_MAX);
-	for(int index = 0; index < scratch.tiles; ++index)
+	std::vector<int> fogBest(best.size(), -1);
+	auto scan = [&](std::vector<int> & chosen, auto wanted)
 	{
-		if(ground.step[index] == 0 || scratch.nodeAt[index] != NoNode || scratch.zoneStart[index + 1] != scratch.zoneStart[index])
-			continue;
-		int x = scratch.x(index);
-		int y = scratch.y(index);
-		int z = scratch.z(index);
-		int cx = x / gap;
-		int cy = y / gap;
-		int dx = x - (cx * gap + gap / 2);
-		int dy = y - (cy * gap + gap / 2);
-		int distance = dx * dx + dy * dy;
-		size_t cell = (static_cast<size_t>(z) * cellsY + cy) * cellsX + cx;
-		if(distance < bestDistance[cell])
+		std::vector<int> bestDistance(chosen.size(), INT_MAX);
+		for(int index = 0; index < scratch.tiles; ++index)
 		{
-			bestDistance[cell] = distance;
-			best[cell] = index;
+			if(scratch.nodeAt[index] != NoNode || scratch.zoneStart[index + 1] != scratch.zoneStart[index] || !wanted(index))
+				continue;
+			int x = scratch.x(index);
+			int y = scratch.y(index);
+			int z = scratch.z(index);
+			int cx = x / gap;
+			int cy = y / gap;
+			int dx = x - (cx * gap + gap / 2);
+			int dy = y - (cy * gap + gap / 2);
+			int distance = dx * dx + dy * dy;
+			size_t cell = (static_cast<size_t>(z) * cellsY + cy) * cellsX + cx;
+			if(distance < bestDistance[cell])
+			{
+				bestDistance[cell] = distance;
+				chosen[cell] = index;
+			}
 		}
-	}
+	};
+	scan(best, [&](int index) { return ground.step[index] != 0; });
+	scan(fogBest, [&](int index)
+	{
+		if(ground.seen[index] != 0)
+			return false;
+		int cx = scratch.x(index) / gap;
+		int cy = scratch.y(index) / gap;
+		return best[(static_cast<size_t>(scratch.z(index)) * cellsY + cy) * cellsX + cx] < 0;
+	});
 	int sight = start_.rules.sight;
 	for(int index : best)
 	{
@@ -403,6 +416,34 @@ void Atlas::makeLookouts(Scratch & scratch)
 		info.kind = NodeKind::Lookout;
 		info.tile = {scratch.x(index), scratch.y(index), scratch.z(index)};
 		info.unseen = ground.unseenWithin(info.tile, sight);
+		info.fog = ground.seen[index] == 0;
+		nodes_.push_back(info);
+		scratch.nodeAt[index] = static_cast<Node>(nodes_.size()) - 1;
+	}
+	for(int cell = 0; cell < static_cast<int>(fogBest.size()); ++cell)
+	{
+		int index = fogBest[cell];
+		if(index < 0)
+			continue;
+		const int cx = cell % cellsX;
+		const int cy = (cell / cellsX) % cellsY;
+		const int cz = cell / (cellsX * cellsY);
+		bool frontier = false;
+		for(int dy = -1; dy <= 1; ++dy)
+			for(int dx = -1; dx <= 1; ++dx)
+			{
+				int nx = cx + dx;
+				int ny = cy + dy;
+				if(nx < 0 || ny < 0 || nx >= cellsX || ny >= cellsY)
+					continue;
+				frontier = frontier || best[(static_cast<size_t>(cz) * cellsY + ny) * cellsX + nx] >= 0;
+			}
+		NodeInfo info;
+		info.kind = NodeKind::Lookout;
+		info.tile = {scratch.x(index), scratch.y(index), scratch.z(index)};
+		info.unseen = ground.unseenWithin(info.tile, sight);
+		info.fog = true;
+		info.frontier = frontier;
 		nodes_.push_back(info);
 		scratch.nodeAt[index] = static_cast<Node>(nodes_.size()) - 1;
 	}
@@ -439,6 +480,8 @@ void Atlas::search(Node from, Scratch & scratch)
 {
 	const Ground & ground = start_.ground;
 	const int source = static_cast<int>(ground.index(nodes_[from].tile));
+	if(ground.step[source] == 0)
+		return;
 	const int sight = start_.rules.sight;
 	using Entry = std::pair<int, int>;
 	std::priority_queue<Entry, std::vector<Entry>, std::greater<Entry>> heap;

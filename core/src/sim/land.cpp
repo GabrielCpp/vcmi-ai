@@ -2,22 +2,9 @@
 
 #include <algorithm>
 #include <map>
-#include <tuple>
 
 namespace vanguard::sim
 {
-
-namespace
-{
-
-using Cell = std::tuple<int, int, int>;
-
-Cell cellOf(Tile tile, int gap)
-{
-	return {tile.x / gap, tile.y / gap, tile.z};
-}
-
-}
 
 std::vector<Node> namesIn(const Atlas & from, const Atlas & to)
 {

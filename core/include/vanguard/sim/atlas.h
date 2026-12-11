@@ -6,6 +6,7 @@
 #include <map>
 #include <optional>
 #include <span>
+#include <tuple>
 #include <unordered_map>
 #include <vector>
 
@@ -22,6 +23,13 @@ Node found(const std::map<Key, Node> & nodes, const Key & key)
 	return at == nodes.end() ? NoNode : at->second;
 }
 
+using Cell = std::tuple<int, int, int>;
+
+inline Cell cellOf(Tile tile, int gap)
+{
+	return {tile.x / gap, tile.y / gap, tile.z};
+}
+
 enum class NodeKind
 {
 	Place,
@@ -36,6 +44,8 @@ struct NodeInfo
 	Tile tile;
 	int spec = -1;
 	int unseen = 0;
+	bool fog = false;
+	bool frontier = false;
 };
 
 struct Stop

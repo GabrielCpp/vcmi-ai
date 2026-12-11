@@ -73,6 +73,35 @@ TEST(Lands, ALookoutIsNamedByItsCell)
 	EXPECT_EQ(namesIn(seen, land)[lookoutOf(seen)], lookoutOf(land));
 }
 
+TEST(Lands, AFogLookoutIsNamedByItsCellInTheLand)
+{
+	Start seenStart = grass(14, 7);
+	for(int y = 0; y < 7; ++y)
+		for(int x = 7; x < 14; ++x)
+		{
+			size_t at = seenStart.ground.index({x, y, 0});
+			seenStart.ground.seen[at] = 0;
+			seenStart.ground.step[at] = 0;
+		}
+	addHero(seenStart, 0, 0);
+	Start landStart = seenStart;
+	std::fill(landStart.ground.step.begin(), landStart.ground.step.end(), 100);
+	AtlasOptions options;
+	options.lookoutGap = 7;
+	Atlas seen(seenStart, options);
+	Atlas land(landStart, options);
+
+	Node fog = NoNode;
+	for(Node node = 0; node < seen.size(); ++node)
+		if(seen.node(node).kind == NodeKind::Lookout && seen.node(node).fog)
+			fog = node;
+	ASSERT_NE(fog, NoNode);
+	Node there = namesIn(seen, land)[fog];
+	ASSERT_NE(there, NoNode);
+	EXPECT_EQ(land.node(there).kind, NodeKind::Lookout);
+	EXPECT_EQ(cellOf(land.node(there).tile, 7), cellOf(seen.node(fog).tile, 7));
+}
+
 TEST(Lands, APlanIsRewrittenInTheLandsOwnNodes)
 {
 	World world(known());

@@ -257,7 +257,7 @@ bool orderFromPlan(const Context & context, Position & position, int captain)
 		return false;
 	for(const Target & target : context.plan.targets[captain])
 	{
-		if(target.node < 0 || target.node >= context.atlas.size() || !(position.marks[target.node] & Known))
+		if(target.node < 0 || target.node >= context.atlas.size() || (!(position.marks[target.node] & Known) && context.atlas.node(target.node).kind != NodeKind::Lookout))
 			continue;
 		if(spent(context, position, captain, target.node))
 			continue;

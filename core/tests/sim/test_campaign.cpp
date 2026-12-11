@@ -393,6 +393,36 @@ TEST(Play, APlannedLookoutWithNothingLeftToSeeIsPassedOver)
 	EXPECT_EQ(position.purse[Res::Gold], 100);
 }
 
+TEST(Play, AFogLookoutWithNoWayIsPassedOver)
+{
+	Start start = grass(14, 7);
+	for(int y = 0; y < 7; ++y)
+		for(int x = 7; x < 14; ++x)
+		{
+			size_t at = start.ground.index({x, y, 0});
+			start.ground.seen[at] = 0;
+			start.ground.step[at] = 0;
+		}
+	addHero(start, 0, 0);
+	int pile = addPlace(start, 3, 3);
+	start.places[pile].gift.once[Res::Gold] = 100;
+	AtlasOptions options;
+	options.lookoutGap = 7;
+	FixedOdds odds;
+	Atlas atlas(start, options);
+	Rulebook rules(atlas, odds);
+	Node fog = NoNode;
+	for(Node node = 0; node < atlas.size(); ++node)
+		if(atlas.node(node).kind == NodeKind::Lookout && atlas.node(node).fog)
+			fog = node;
+	ASSERT_NE(fog, NoNode);
+	Plan plan;
+	plan.targets = {{{fog, false}, {atlas.placeNode(pile), false}}};
+	Position position = play(rules, first(atlas, 1), plan, 1);
+	EXPECT_EQ(position.captains[0].at, atlas.placeNode(pile));
+	EXPECT_EQ(position.purse[Res::Gold], 100);
+}
+
 TEST(Play, AnImpossibleEntryIsSkipped)
 {
 	Start start = grass(12, 12);

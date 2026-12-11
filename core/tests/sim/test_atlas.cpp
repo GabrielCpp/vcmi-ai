@@ -429,3 +429,84 @@ TEST(Atlas, ARivalsWalkPassesPlacesAndStopsAtMonsters)
 	EXPECT_EQ(blocked.stalk(blocked.placeNode(far), blocked.placeNode(gift)), 300);
 	EXPECT_EQ(blocked.stalk(blocked.placeNode(far), blocked.campNode(0)), -1);
 }
+
+namespace
+{
+
+void fogFrom(Start & start, int x, int step = 0)
+{
+	const Tile & size = start.ground.size;
+	for(int z = 0; z < size.z; ++z)
+		for(int y = 0; y < size.y; ++y)
+			for(int i = x; i < size.x; ++i)
+			{
+				size_t at = start.ground.index({i, y, z});
+				start.ground.seen[at] = 0;
+				start.ground.step[at] = step;
+			}
+}
+
+Node lookoutAt(const Atlas & atlas, Tile tile)
+{
+	for(Node node = 0; node < atlas.size(); ++node)
+		if(atlas.node(node).kind == NodeKind::Lookout && atlas.node(node).tile == tile)
+			return node;
+	return NoNode;
+}
+
+AtlasOptions gapped(int gap)
+{
+	AtlasOptions options;
+	options.lookoutGap = gap;
+	return options;
+}
+
+}
+
+TEST(Atlas, AFogCellGetsALookoutNearItsCentre)
+{
+	Start start = grass(14, 7);
+	fogFrom(start, 7);
+	addHero(start, 0, 0);
+	Atlas atlas(start, gapped(7));
+	Node fog = lookoutAt(atlas, {10, 3, 0});
+	ASSERT_NE(fog, NoNode);
+	const NodeInfo & info = atlas.node(fog);
+	EXPECT_TRUE(info.fog);
+	EXPECT_TRUE(info.frontier);
+	EXPECT_GT(info.unseen, 0);
+	EXPECT_TRUE(atlas.ways(fog).empty());
+	for(Node node = 0; node < atlas.size(); ++node)
+		EXPECT_EQ(atlas.way(node, fog), nullptr);
+}
+
+TEST(Atlas, OnlyAFogCellBesideSeenGroundIsAFrontier)
+{
+	Start start = grass(28, 7);
+	fogFrom(start, 7);
+	addHero(start, 0, 0);
+	Atlas atlas(start, gapped(7));
+	Node near = lookoutAt(atlas, {10, 3, 0});
+	Node middle = lookoutAt(atlas, {17, 3, 0});
+	Node deep = lookoutAt(atlas, {24, 3, 0});
+	ASSERT_NE(near, NoNode);
+	ASSERT_NE(middle, NoNode);
+	ASSERT_NE(deep, NoNode);
+	EXPECT_TRUE(atlas.node(near).frontier);
+	EXPECT_TRUE(atlas.node(middle).fog);
+	EXPECT_FALSE(atlas.node(middle).frontier);
+	EXPECT_TRUE(atlas.node(deep).fog);
+	EXPECT_FALSE(atlas.node(deep).frontier);
+}
+
+TEST(Atlas, AMixedCellKeepsItsLookoutOnSeenGround)
+{
+	Start start = grass(14, 7);
+	fogFrom(start, 10);
+	addHero(start, 0, 0);
+	Atlas atlas(start, gapped(7));
+	Node mixed = lookoutAt(atlas, {9, 3, 0});
+	ASSERT_NE(mixed, NoNode);
+	EXPECT_FALSE(atlas.node(mixed).fog);
+	EXPECT_EQ(lookoutAt(atlas, {10, 3, 0}), NoNode);
+}
