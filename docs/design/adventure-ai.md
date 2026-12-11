@@ -741,6 +741,9 @@ Revision log:
   reason: a guard or a long detour stopped a general that held a spell to skip it.
 - R71. Section 2, Herald and Judgement. The general casts Water Walk and Summon Boat (simulator r71). The reason: a general
   that held either spell turned back at a shore. Water leaves the out-of-scope list.
+- R72. Section 2, Survey. View Air, View Earth and Visions add nothing to the survey (simulator r72). The reason: the
+  spells hand the fogged object positions to the AI through a callback that Vanguard does not implement, so a cast
+  cannot change what `survey` reads.
 
 Lookups resolved:
 

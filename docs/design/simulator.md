@@ -1015,3 +1015,10 @@ Ordered by the cost of being wrong.
   - Format. `StartVersion` is 13. `water X Y Z` lines and `boats N` are written only when present.
   - Built. Red before the change, with the march check removed: `Rulebook.ABoatCarriesTheGeneralAcross`. Green with it, plus `Atlas.WaterWaysOpenOnlyToAWaterWalker`, `Rulebook.ABoatNeedsAShoreAndABoatOnTheMap`, `Rulebook.WaterWalkLetsTheGeneralCrossAndAnotherSpellDoesNot` and `Campaign.TheGeneralWalksTheWaterBeforeALegAcrossIt`.
   - Mapping. `Survey` marks water tiles and counts boats the seat owns. `Commands::cast` carries both spells.
+
+
+- r72. Section 2, Survey. View Air, View Earth and Visions are not built.
+  - Who feels it. Nobody. A hero that knows View Air in 11 of 36 games gains no sight for the plan.
+  - The finding. `ViewWorldEffect` lists the objects under fog and sends them to the player's interface as `showWorldViewEx`. It changes no tile's sight. `survey` skips every object on an unseen tile, so a cast cannot grow its counts. Visions shows guard armies, and `Foes` already reads them for every seen guard.
+  - Closed by reading the source, not by a counted cast. No game in the arm showed a Herald cast of `viewAir`.
+  - Not built. A `showWorldViewEx` handler that feeds fogged artifacts to the survey.
