@@ -843,6 +843,17 @@ Revision log:
   - The cause. The strike bar clamped the plan's caution to 0.80 to 0.97, which is a 1.26:1 to 1.8:1 fight, and the general takes the strongest guard that passes, so it fights at the bar again and again. The breeder let caution fall to 0.5, so plan routes and the halt check accepted an even fight.
   - The rule. `StrikeFloor` is 0.985 and `StrikeCeiling` is 0.995, a ratio of 2.0 to 2.42 at the measured odds. `CautionFloor` is 0.9, the `Habits` default, and `nudgeHabits` clamps to it. Caution is not clamped where it is used.
   - Built. Tests red before the change: `Campaigning.TheGeneralStrikesOnlyAGuardItOutnumbersTwoToOne`, `Campaigning.StrikesAtThePlannedCaution` (now 0.985 against 0.995) and `Breeding.NoBredPlanFallsBelowTheCautionFloor`.
+  - Arm. `runs/b64-arm28`, 36 games to day 28 with `--worth tail`, none lost, none broken. Pass: army share at least 0.73 and two of five others. Read with `arena/battles.py`, whose f1 reading differs from the plan's estimate on top-hero share (0.63 against 0.54) and on loss and kill totals.
+
+    | mark | f1 | b64 | pass |
+    |---|---|---|---|
+    | army share | 0.53 | 0.58 | no (0.73) |
+    | loss per value killed | 0.37 | 0.39 | no (0.30) |
+    | troops lost per game, kill value per game | 17.6k, 49.3k | 17.8k, 50.2k | yes (at most f1's lost, kills not below f1) |
+    | best hero level | 4 | 4 | no (5) |
+    | total experience | 6.1k | 7.2k | no (8k) |
+    | guard fights below 1.5:1 | 25.8% | 7.4% | yes (10%) |
+  - Result. Missed on army share. The strike bar and the caution floor removed the cheap fights, and experience rose 18%, but Vanguard still kills half of what Nullkiller2 does (50k against 84k per game) and its hero level stays at 4. Next lever per the plan: revert the r63 reveal default to 0.
   - Mapping. `StrikeFloor`, `StrikeCeiling` (`core/src/sim/campaigner.cpp`), `CautionFloor` (`core/include/vanguard/sim/campaign.h`), `nudgeHabits` (`core/src/sim/breeder.cpp`), `arena/battles.py`.
 
 **Lookups resolved.**
