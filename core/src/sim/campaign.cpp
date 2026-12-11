@@ -469,10 +469,25 @@ Errand fetch(const Context & context, const Position & position, int captain)
 	return best;
 }
 
+int courierOf(const Position & position)
+{
+	const int lead = general(position);
+	int best = -1;
+	for(int captain = 0; captain < static_cast<int>(position.captains.size()); ++captain)
+	{
+		const Captain & hero = position.captains[captain];
+		if(!hero.alive || captain == lead)
+			continue;
+		if(best < 0 || hero.army.total() > position.captains[best].army.total())
+			best = captain;
+	}
+	return best;
+}
+
 bool courier(const Context & context, Position & position, int captain)
 {
 	const int lead = general(position);
-	if(lead < 0 || captain == lead)
+	if(lead < 0 || captain == lead || captain != courierOf(position))
 		return false;
 	Errand best = errand(context, position, captain);
 	if(best.score <= 0.0)
@@ -535,7 +550,7 @@ bool orderFromDefault(const Context & context, Position & position, int captain)
 			return false;
 		halt(position.captains[captain]);
 	}
-	const Errand toChief = errand(context, position, captain);
+	const Errand toChief = captain == courierOf(position) ? errand(context, position, captain) : Errand{};
 	if(toChief.score > bestScore)
 	{
 		if(toChief.via == NoNode)

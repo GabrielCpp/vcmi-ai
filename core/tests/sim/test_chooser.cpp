@@ -326,3 +326,25 @@ TEST(Chooser, AllowsAHeroForEachTownHeld)
 	Field field(start);
 	EXPECT_EQ(field.plan().habits.heroes, 4);
 }
+
+TEST(Chooser, OnlyOneCourierServesTheLead)
+{
+	Start start = grass(20, 3);
+	const std::pair<int, int64_t> heroes[] = {{0, 3000}, {5, 1000}, {13, 400}};
+	for(const auto & [x, force] : heroes)
+	{
+		const int hero = addHero(start, x, 0);
+		start.heroes[hero].army = Army(force);
+		start.heroes[hero].daily = 300;
+		start.heroes[hero].points = 300;
+	}
+	const int pile = addPlace(start, 15, 0);
+	start.places[pile].gift.once[Res::Gold] = 2000;
+	Field field(start);
+	const Plan plan = field.plan();
+	ASSERT_EQ(plan.lead, 0);
+	const std::vector<Order> orders = field.day(plan);
+	EXPECT_GE(indexOf(orders, Order{(Carry{1})}), 0);
+	EXPECT_LT(indexOf(orders, Order{(Carry{2})}), 0);
+	EXPECT_TRUE(legsTo(orders, field.atlas.placeNode(pile)));
+}
