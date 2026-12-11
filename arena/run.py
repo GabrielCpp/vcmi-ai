@@ -55,6 +55,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--cpu-shares", type=int, default=0, help="the docker CPU weight of the game, by default docker's own 1024")
     parser.add_argument("--beyond", choices=["bare", "likeness", "truth"], default="bare", help="what a bred turn takes to lie past the fog: nothing, land like the land it has seen, or the true land")
     parser.add_argument("--worth", choices=["army", "lead", "prospect", "muster", "output", "tail"], default="army", help="what a bred turn judges a plan by: the sum of the hero armies, the strongest hero, the strongest hero plus what a fortnight of income buys, every hero and garrison plus that income, every hero and garrison after the towns build and buy alone for a fortnight, or that with every level a hero gains counted for its troops past the fortnight")
+    parser.add_argument("--reveal", type=float, default=None, help="the gold a bred seat's plan earns per unseen tile it brings into sight, by default the plugin's own")
     parser.add_argument("--stretch", type=float, default=None, help="the weight the tail worth gives a hero's troops times the might its levels added, by default the plugin's own")
     parser.add_argument("--alone", type=int, default=None, help="the days the output and tail worths let the towns build and buy alone, by default the plugin's look-ahead")
     parser.add_argument("--rolling", action="store_true", help="let a bred turn look two weeks past today and not end on the last day")
@@ -148,6 +149,8 @@ def command(args: argparse.Namespace, run: Path, map_name: str) -> list[str]:
         docker += ["-e", f"VANGUARD_WORTH={args.worth}"]
         if args.stretch is not None:
             docker += ["-e", f"VANGUARD_STRETCH={args.stretch}"]
+        if args.reveal is not None:
+            docker += ["-e", f"VANGUARD_REVEAL={args.reveal}"]
         if args.alone is not None:
             docker += ["-e", f"VANGUARD_ALONE={args.alone}"]
         if not args.rolling:
