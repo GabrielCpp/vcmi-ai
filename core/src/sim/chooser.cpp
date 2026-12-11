@@ -241,9 +241,31 @@ std::vector<int> hallChain(const Atlas & atlas, const Position & position, int s
 	};
 	std::stable_sort(low.begin(), low.end(), dwellingOrder);
 	std::stable_sort(high.begin(), high.end(), dwellingOrder);
-	low.insert(low.end(), income.begin(), income.end());
-	low.insert(low.end(), high.begin(), high.end());
-	return low;
+	std::vector<int> chain;
+	const auto base = [&](int level)
+	{
+		const auto found = std::find_if(low.begin(), low.end(), [&](int i) { return town.buildings[i].level == level && town.buildings[i].replaces < 0; });
+		if(found == low.end())
+			return;
+		chain.push_back(*found);
+		low.erase(found);
+	};
+	const auto hall = [&](size_t rank)
+	{
+		if(rank < income.size())
+			chain.push_back(income[rank]);
+	};
+	base(0);
+	base(1);
+	hall(0);
+	base(2);
+	hall(1);
+	base(3);
+	for(size_t rank = 2; rank < income.size(); ++rank)
+		hall(rank);
+	chain.insert(chain.end(), low.begin(), low.end());
+	chain.insert(chain.end(), high.begin(), high.end());
+	return chain;
 }
 
 Plan choose(const Rulebook & rulebook, const Position & position, int carriedLead, const Bearing & bearing)

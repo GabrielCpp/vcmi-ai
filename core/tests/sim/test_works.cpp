@@ -180,3 +180,18 @@ TEST(Works, SavesForAnIncomeBuildingBeforeRecruiting)
 	plan.habits.troopsFirst = true;
 	EXPECT_FALSE(levies(world, plan));
 }
+
+TEST(Works, SavesForAnIncomeBuildingTwoTargetsAhead)
+{
+	Start start = stocked(true);
+	BuildingSpec second = building(3, 1000);
+	second.level = 0;
+	second.growth = 10;
+	second.unitCost[Res::Gold] = 60;
+	start.towns[0].buildings.push_back(second);
+	World world(start);
+	Plan plan;
+	plan.builds = {{2, Hall}};
+	plan.habits.troopsFirst = true;
+	EXPECT_FALSE(levies(world, plan));
+}

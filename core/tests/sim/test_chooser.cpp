@@ -226,17 +226,35 @@ TEST(Chooser, FightsAPricedGuardAboveTheBar)
 
 TEST(Chooser, HallChainBuildsLowDwellingsBeforeTheHall)
 {
-	Field field(hamletOf(false));
-	EXPECT_EQ(hallChain(field.atlas, field.position, 0), (std::vector<int>{1, 0, 2}));
-	Field ordered(hamletOf(true));
-	EXPECT_EQ(hallChain(ordered.atlas, ordered.position, 0), (std::vector<int>{2, 1, 0}));
-	const std::vector<Order> orders = ordered.day(ordered.plan());
+	Start start = townStart();
+	start.purse[Res::Gold] = 1200;
+	const auto dwelling = [](int id, int level, int replaces)
+	{
+		BuildingSpec spec = building(id, 1000);
+		spec.level = level;
+		spec.replaces = replaces;
+		spec.growth = 10;
+		spec.unitStrength = 30;
+		spec.unitCost[Res::Gold] = 40;
+		return spec;
+	};
+	const auto hall = [](int id, int daily)
+	{
+		BuildingSpec spec = building(id, 1000);
+		spec.daily[Res::Gold] = daily;
+		return spec;
+	};
+	start.towns[0].buildings = {hall(1, 500), dwelling(2, 3, -1), dwelling(3, 2, -1), dwelling(4, 1, -1), dwelling(5, 0, -1), hall(6, 1000), hall(7, 1500), dwelling(8, 0, 5), dwelling(9, 5, -1)};
+	start.towns[0].waiting = {0, 0, 0, 0, 0, 0};
+	Field field(start);
+	EXPECT_EQ(hallChain(field.atlas, field.position, 0), (std::vector<int>{4, 3, 0, 2, 5, 1, 6, 7, 8}));
+	const std::vector<Order> orders = field.day(field.plan());
 	const auto raise = std::find_if(orders.begin(), orders.end(), [](const Order & order) { return std::holds_alternative<Raise>(order); });
 	ASSERT_NE(raise, orders.end());
-	EXPECT_EQ(*raise, Order{(Raise{0, 2})});
+	EXPECT_EQ(*raise, Order{(Raise{0, 4})});
 }
 
-TEST(Chooser, HallChainPutsHighDwellingsAfterTheHallAndUpgradesAfterTheirBase)
+TEST(Chooser, HallChainPutsUpgradesAndHighDwellingsLast)
 {
 	Start start = hamletOf(true);
 	BuildingSpec upgrade = building(4, 10);
@@ -250,7 +268,7 @@ TEST(Chooser, HallChainPutsHighDwellingsAfterTheHallAndUpgradesAfterTheirBase)
 	start.towns[0].buildings.push_back(tall);
 	start.towns[0].waiting = {0, 0, 0, 0, 0, 0};
 	Field field(start);
-	EXPECT_EQ(hallChain(field.atlas, field.position, 0), (std::vector<int>{2, 3, 1, 0, 4}));
+	EXPECT_EQ(hallChain(field.atlas, field.position, 0), (std::vector<int>{2, 1, 0, 3, 4}));
 }
 
 TEST(Chooser, PlansTroopsFirst)

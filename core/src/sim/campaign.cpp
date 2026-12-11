@@ -697,22 +697,31 @@ void stock(const Context & context, Position & position, const Resources & lack)
 			context.orders->push_back(Buy{static_cast<Res>(i), lack.amount[i]});
 }
 
-int target(const Context & context, const Position & position, int seat)
+std::vector<int> targets(const Context & context, const Position & position, int seat, size_t limit)
 {
+	std::vector<int> found;
 	const TownSpec & town = context.atlas.start().towns[seat];
 	if(seat >= static_cast<int>(context.plan.builds.size()))
-		return -1;
+		return found;
 	for(int goal : context.plan.builds[seat])
 	{
+		if(found.size() >= limit)
+			break;
 		if(goal < 0 || goal >= static_cast<int>(town.buildings.size()) || position.seats[seat].built[goal])
 			continue;
 		if(context.rulebook.heldElsewhere(position, seat, goal))
 			continue;
 		int index = stepToward(context, position, seat, goal);
-		if(index >= 0 && !stranded(context, position, town.buildings[index].cost))
-			return index;
+		if(index >= 0 && !stranded(context, position, town.buildings[index].cost) && std::find(found.begin(), found.end(), index) == found.end())
+			found.push_back(index);
 	}
-	return -1;
+	return found;
+}
+
+int target(const Context & context, const Position & position, int seat)
+{
+	const std::vector<int> found = targets(context, position, seat, 1);
+	return found.empty() ? -1 : found.front();
 }
 
 int aim(const Context & context, const Position & position, int seat)
@@ -1043,12 +1052,17 @@ std::vector<int64_t> saving(const Context & context, const Position & position)
 	std::vector<int64_t> keep(seats, context.plan.habits.reserve);
 	for(int s = 0; s < seats; ++s)
 	{
-		const int index = aim(context, position, s);
-		if(index < 0)
+		if(!context.rulebook.holds(position, s))
 			continue;
-		const BuildingSpec & spec = context.atlas.start().towns[s].buildings[index];
-		if(spec.daily[Res::Gold] > 0)
-			keep[s] = std::max(keep[s], awaited(position, spec.cost));
+		for(int index : targets(context, position, s, 2))
+		{
+			const BuildingSpec & spec = context.atlas.start().towns[s].buildings[index];
+			if(spec.daily[Res::Gold] > 0)
+			{
+				keep[s] = std::max(keep[s], awaited(position, spec.cost));
+				break;
+			}
+		}
 	}
 	return keep;
 }
