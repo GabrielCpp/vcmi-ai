@@ -2,18 +2,20 @@
 
 #include "scripted_game.h"
 #include "vanguard/kingdom.h"
+#include "vanguard/planner.h"
 
 #include <vector>
 
 namespace vanguard
 {
 
-inline std::vector<TurnReport> play(Kingdom & kingdom, ScriptedGame & game, int days)
+template<typename Fake>
+std::vector<TurnReport> play(Planner & planner, Fake & game, int days)
 {
 	std::vector<TurnReport> reports;
 	for(int d = 0; d < days; ++d)
 	{
-		reports.push_back(kingdom.takeTurn(game));
+		reports.push_back(planner.takeTurn(game));
 		game.endDay();
 	}
 	return reports;
