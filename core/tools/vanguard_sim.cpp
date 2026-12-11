@@ -3,6 +3,7 @@
 #include "vanguard/sim/breeder.h"
 #include "vanguard/sim/campaign.h"
 #include "vanguard/sim/campaigner.h"
+#include "vanguard/sim/chooser.h"
 #include "vanguard/sim/start.h"
 #include "vanguard/sim/worth.h"
 
@@ -1022,6 +1023,53 @@ void landsLine(const Season & season, const Plan & plan)
 	std::printf("  lands won %.2f lost %.2f killed %.0f\n", won / count, lost / count, killed / count);
 }
 
+void chosen(const Args & args, const RatioOdds & odds)
+{
+	for(const std::string & file : args.words)
+	{
+		Atlas atlas(load(file, args));
+		Rulebook rules(atlas, odds);
+		const Start & start = atlas.start();
+		Position position = first(atlas, 0);
+		position.random = static_cast<uint64_t>(start.day) * 1000;
+		const Plan plan = choose(rules, position, -1, Bearing{});
+		const int lastDay = start.day + static_cast<int>(args.number("ahead", 14));
+		const std::vector<Order> given = today(rules, position, plan, lastDay);
+		const Position evening = oneDay(rules, position, plan, lastDay);
+		std::printf("%s day %d\n", file.c_str(), start.day);
+		heroLines("", atlas, plan, given, evening);
+		int roaming = 0;
+		int couriers = 0;
+		int lookouts = 0;
+		int holdings = 0;
+		for(size_t i = 0; i < position.captains.size(); ++i)
+		{
+			bool walks = false;
+			bool carries = false;
+			for(const Order & order : given)
+			{
+				if(const Carry * carry = std::get_if<Carry>(&order); carry && carry->captain == static_cast<int>(i))
+				{
+					++couriers;
+					carries = true;
+				}
+				const Leg * leg = std::get_if<Leg>(&order);
+				if(!leg || leg->captain != static_cast<int>(i))
+					continue;
+				walks = true;
+				if(atlas.node(leg->to).kind == NodeKind::Lookout)
+					++lookouts;
+				const PlaceSpec * place = atlas.place(leg->to);
+				const int seat = atlas.seatAt(leg->to);
+				if((place && place->renewal == Renewal::Owned) || (seat >= 0 && !rules.holds(position, seat)))
+					++holdings;
+			}
+			roaming += walks && !carries ? 1 : 0;
+		}
+		std::printf("heroes %d couriers %d lookouts %d holdings %d\n", roaming, couriers, lookouts, holdings);
+	}
+}
+
 int mornings(const Args & args)
 {
 	int months = static_cast<int>(args.number("months", 12000));
@@ -1034,6 +1082,11 @@ int mornings(const Args & args)
 	const std::unique_ptr<Reckoning> reckoning = reckoningNamed(args.text("reckon", "last"));
 	const std::unique_ptr<Breeder> breeder = breederNamed(args.text("breeder", "niches"));
 	RatioOdds odds(args.real("sharpness", MeasuredSharpness), args.real("toll", MeasuredToll));
+	if(args.has("chooser"))
+	{
+		chosen(args, odds);
+		return 0;
+	}
 	Brief carried;
 	for(const std::string & file : args.words)
 	{
