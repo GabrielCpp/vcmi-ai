@@ -25,6 +25,7 @@ add_library(vanguard_core STATIC
 	src/sim/position.cpp
 	src/sim/rulebook.cpp
 	src/sim/campaign.cpp
+	src/sim/herald.cpp
 	src/sim/breeder.cpp
 	src/sim/worth.cpp
 	src/sim/trial.cpp
