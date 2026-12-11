@@ -189,7 +189,7 @@ void VanguardAI::choosePlanner()
 		auto chosen = std::make_unique<vanguard::sim::Chooser>(makeScout(), std::make_shared<vanguard::sim::RatioOdds>(), bearing);
 		chooser = chosen.get();
 		planner = std::move(chosen);
-		logAi->info("Vanguard %s: chooser planner, %d rounds or %d ms a turn, caution %.3f, strike %.3f, %d heroes", playerID.toString(), bearing.rounds, static_cast<int>(bearing.time->count()), bearing.caution, bearing.strikeBar, bearing.heroes);
+		logAi->info("Vanguard %s: chooser planner, %d rounds or %d ms a turn, heroes %d, perTown %d, heroCap %d, caution %.3f, strike %.3f, experienceGold %.3f, claimAhead %d, lowDwellings %d, flagFloor %.3f", playerID.toString(), bearing.rounds, static_cast<int>(bearing.time->count()), bearing.heroes, bearing.perTown, bearing.heroCap, bearing.caution, bearing.strikeBar, bearing.experienceGold, bearing.claimAhead, bearing.lowDwellings, bearing.flagFloor);
 		return;
 	}
 	if(!choice || std::string(choice) != "bred")
