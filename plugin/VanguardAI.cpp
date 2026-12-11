@@ -25,6 +25,7 @@
 #include "lib/networkPacks/PacksForClientBattle.h"
 #include "lib/networkPacks/PacksForServer.h"
 #include "lib/serializer/CTypeList.h"
+#include "lib/spells/CSpellHandler.h"
 
 #include "vanguard/foresight.h"
 #include "vanguard/kingdom.h"
@@ -289,6 +290,16 @@ void VanguardAI::takeTurn()
 				hero->getPrimSkillLevel(PrimarySkill::ATTACK), hero->getPrimSkillLevel(PrimarySkill::DEFENSE), hero->getPrimSkillLevel(PrimarySkill::SPELL_POWER), hero->getPrimSkillLevel(PrimarySkill::KNOWLEDGE),
 				worn, static_cast<int>(hero->artifactsInBackpack.size()));
 		}
+		for(const CGHeroInstance * hero : cb->getHeroesInfo())
+		{
+			std::string known;
+			if(hero->hasSpellbook())
+				for(const SpellID & id : hero->getSpellsInSpellbook())
+					if(id.toSpell()->isAdventure())
+						known += (known.empty() ? "" : ",") + id.toSpell()->getJsonKey();
+			if(!known.empty())
+				logAi->info("Vanguard %s day %d: hero %d knows %s", playerID.toString(), day, hero->id.getNum(), known);
+		}
 		VcmiGame game(*cb, playerID, busy, foes, handover, seen());
 		const auto began = std::chrono::steady_clock::now();
 		const vanguard::TurnReport report = planner->takeTurn(game);
@@ -326,6 +337,8 @@ void VanguardAI::takeTurn()
 					logAi->info("Vanguard %s day %d: hero %d buys a spellbook: %d", playerID.toString(), day, study->hero, spent.done);
 				else if(const auto * forge = std::get_if<vanguard::Forge>(&spent.purchase))
 					logAi->info("Vanguard %s day %d: hero %d buys war machine %s: %d", playerID.toString(), day, forge->hero, forge->machine, spent.done);
+				else if(const auto * cast = std::get_if<vanguard::Cast>(&spent.purchase))
+					logAi->info("Vanguard %s day %d: hero %d casts %s at %d %d %d: %d", playerID.toString(), day, cast->hero, cast->spell, cast->target.x, cast->target.y, cast->target.z, spent.done);
 				else if(const auto * shop = std::get_if<vanguard::Shop>(&spent.purchase))
 					logAi->info("Vanguard %s day %d: hero %d shops %s at %d: %d", playerID.toString(), day, shop->hero, shop->artifact, shop->market, spent.done);
 				else

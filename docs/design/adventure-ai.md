@@ -734,6 +734,9 @@ Revision log:
 - R68. Section 2, Herald and Judgement. The general buys artifacts at merchants (simulator r68). The
   reason: gold that no town could spend sat in the purse while a black market sold might. The
   Herald gains the `Shop` order and `Commands` the `buyArtifact` call.
+- R69. Section 2, Herald and Judgement. The general casts Town Portal (simulator r69). The reason: a
+  general that walked four days to a town it could reach in an instant lost those days. The Herald
+  gains the `Cast` order and `Commands` the `cast` call.
 
 Lookups resolved:
 

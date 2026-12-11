@@ -1161,3 +1161,28 @@ TEST(Campaign, TheGeneralSkipsAMerchantWhenTheOfferCostsMoreThanItAdds)
 		EXPECT_FALSE(std::holds_alternative<Shop>(order));
 	}
 }
+
+TEST(Campaign, APortalBeatsAFourDayWalkHome)
+{
+	Start start = grass(60, 4);
+	start.rules.hireCost[Res::Gold] = 2500;
+	const int town = addTown(start, 0, 0);
+	start.towns[town].garrison = Army(500);
+	const int hero = addHero(start, 50, 0);
+	start.heroes[hero].book = true;
+	start.heroes[hero].mana = 20;
+	start.heroes[hero].manaCap = 20;
+	start.heroes[hero].spells = {KnownSpell{"townPortal", 8, 1}};
+	AtlasOptions wide = quiet();
+	wide.reach = 10000;
+	World world(start, wide);
+	Plan plan;
+	plan.targets = {{Target{world.atlas.seatNode(0), false}}};
+	const std::vector<Order> orders = today(world.rules, world.position, plan, 6);
+	EXPECT_NE(std::find(orders.begin(), orders.end(), Order{(Cast{0, "townPortal", world.atlas.seatNode(0)})}), orders.end());
+	Start bare = start;
+	bare.heroes[0].spells.clear();
+	World walker(bare, wide);
+	for(const Order & order : today(walker.rules, walker.position, plan, 6))
+		EXPECT_FALSE(std::holds_alternative<Cast>(order));
+}

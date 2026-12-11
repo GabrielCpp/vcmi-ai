@@ -541,6 +541,48 @@ bool Rulebook::shop(Position & position, int captain, int place, int offer) cons
 	return true;
 }
 
+bool Rulebook::portal(Position & position, int captain, int seat) const
+{
+	const Start & start = atlas_.start();
+	if(captain < 0 || captain >= static_cast<int>(position.captains.size()) || seat < 0 || seat >= static_cast<int>(start.towns.size()))
+		return false;
+	Captain & hero = position.captains[captain];
+	if(!hero.alive || !hero.book || hero.to != NoNode || hero.gone != 0 || !holds(position, seat))
+		return false;
+	const auto known = std::find_if(hero.spells.begin(), hero.spells.end(), [](const KnownSpell & spell) { return spell.key == "townPortal"; });
+	if(known == hero.spells.end() || hero.mana < known->mana)
+		return false;
+	const SpellCost & cost = known->mastery >= 3 ? start.rules.portalExpert : start.rules.portal;
+	if(hero.points < cost.needed)
+		return false;
+	const Node node = atlas_.seatNode(seat);
+	if(node == hero.at)
+		return false;
+	for(const Captain & other : position.captains)
+		if(&other != &hero && other.alive && other.at == node && other.gone == 0)
+			return false;
+	if(known->mastery < 2)
+	{
+		const Tile from = atlas_.node(hero.at).tile;
+		auto apart = [&](int each)
+		{
+			const Tile at = start.towns[each].tile;
+			return (at.x - from.x) * (at.x - from.x) + (at.y - from.y) * (at.y - from.y);
+		};
+		for(int other = 0; other < static_cast<int>(start.towns.size()); ++other)
+			if(holds(position, other) && (apart(other) < apart(seat) || (apart(other) == apart(seat) && other < seat)))
+				return false;
+	}
+	hero.mana -= known->mana;
+	hero.points -= cost.taken;
+	hero.at = node;
+	hero.aim = NoNode;
+	hero.carries = false;
+	position.marks[node] |= Known;
+	visit(position, captain);
+	return true;
+}
+
 int Rulebook::grows(const Position & position, int seat, int level) const
 {
 	const TownSpec & town = atlas_.start().towns[seat];

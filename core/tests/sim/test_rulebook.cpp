@@ -1611,3 +1611,66 @@ TEST(Rulebook, AVisitToAMerchantLeavesItOpen)
 	world.travel(0, world.place(0));
 	EXPECT_FALSE(world.position.marks[world.place(0)] & Taken);
 }
+
+namespace
+{
+
+Start portalStart(int mastery)
+{
+	Start start = grass(30, 4);
+	addTown(start, 0, 0);
+	addTown(start, 29, 3);
+	const int hero = addHero(start, 20, 0);
+	start.heroes[hero].book = true;
+	start.heroes[hero].mana = 20;
+	start.heroes[hero].manaCap = 20;
+	start.heroes[hero].spells = {KnownSpell{"townPortal", 8, mastery}};
+	return start;
+}
+
+}
+
+TEST(Rulebook, PortalTakesTheGeneralHome)
+{
+	World world(portalStart(1));
+	ASSERT_TRUE(world.rules.portal(world.position, 0, 1));
+	const Captain & hero = world.position.captains[0];
+	EXPECT_EQ(hero.at, world.atlas.seatNode(1));
+	EXPECT_EQ(hero.mana, 12);
+	EXPECT_EQ(hero.points, 1200);
+}
+
+TEST(Rulebook, BelowAdvancedThePortalGoesToTheNearestSeatOnly)
+{
+	World basic(portalStart(1));
+	EXPECT_FALSE(basic.rules.portal(basic.position, 0, 0));
+	EXPECT_EQ(basic.position.captains[0].mana, 20);
+	World advanced(portalStart(2));
+	EXPECT_TRUE(advanced.rules.portal(advanced.position, 0, 0));
+	EXPECT_EQ(advanced.position.captains[0].at, advanced.atlas.seatNode(0));
+}
+
+TEST(Rulebook, PortalNeedsManaAndPoints)
+{
+	World dry(portalStart(1));
+	dry.position.captains[0].mana = 7;
+	EXPECT_FALSE(dry.rules.portal(dry.position, 0, 1));
+	World tired(portalStart(1));
+	tired.position.captains[0].points = 299;
+	EXPECT_FALSE(tired.rules.portal(tired.position, 0, 1));
+	World unlearned(portalStart(1));
+	unlearned.position.captains[0].spells.clear();
+	EXPECT_FALSE(unlearned.rules.portal(unlearned.position, 0, 1));
+	World expert(portalStart(3));
+	expert.position.captains[0].points = 200;
+	EXPECT_TRUE(expert.rules.portal(expert.position, 0, 1));
+	EXPECT_EQ(expert.position.captains[0].points, 0);
+}
+
+TEST(Rulebook, PortalFailsOnATownAnotherHeroHolds)
+{
+	Start start = portalStart(1);
+	addHero(start, 29, 3);
+	World world(start);
+	EXPECT_FALSE(world.rules.portal(world.position, 0, 1));
+}

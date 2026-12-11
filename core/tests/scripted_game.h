@@ -43,7 +43,8 @@ struct Command
 		Leave,
 		Study,
 		Forge,
-		Shop
+		Shop,
+		Cast
 	};
 
 	Kind kind = Kind::Move;
@@ -78,6 +79,7 @@ public:
 	bool buySpellbook(ObjectId hero) override;
 	bool buyWarMachine(ObjectId hero, const std::string & machine) override;
 	bool buyArtifact(ObjectId hero, ObjectId market, const std::string & artifact) override;
+	bool cast(ObjectId hero, const std::string & spell, Tile target) override;
 	bool sell(Res resource, int64_t amount) override;
 	bool buy(Res resource, int64_t amount) override;
 	bool takeGarrison(ObjectId hero, ObjectId town) override;

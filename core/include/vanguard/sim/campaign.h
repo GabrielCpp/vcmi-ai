@@ -173,7 +173,16 @@ struct Shop
 	friend bool operator==(const Shop &, const Shop &) = default;
 };
 
-using Order = std::variant<Sell, Buy, Raise, Call, Levy, Refit, Leg, Venture, Carry, Study, Forge, Shop>;
+struct Cast
+{
+	int captain = 0;
+	std::string spell;
+	Node node = NoNode;
+
+	friend bool operator==(const Cast &, const Cast &) = default;
+};
+
+using Order = std::variant<Sell, Buy, Raise, Call, Levy, Refit, Leg, Venture, Carry, Study, Forge, Shop, Cast>;
 
 std::vector<Order> today(const Rulebook & rulebook, Position position, const Plan & plan, int lastDay);
 

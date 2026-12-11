@@ -48,6 +48,7 @@ public:
 	bool buySpellbook(ObjectId hero) override;
 	bool buyWarMachine(ObjectId hero, const std::string & machine) override;
 	bool buyArtifact(ObjectId hero, ObjectId market, const std::string & artifact) override;
+	bool cast(ObjectId hero, const std::string & spell, Tile target) override;
 
 	void endDay();
 	int64_t strength() const;
@@ -445,6 +446,11 @@ bool Sketch::buyWarMachine(ObjectId, const std::string &)
 }
 
 bool Sketch::buyArtifact(ObjectId, ObjectId, const std::string &)
+{
+	return false;
+}
+
+bool Sketch::cast(ObjectId, const std::string &, Tile)
 {
 	return false;
 }

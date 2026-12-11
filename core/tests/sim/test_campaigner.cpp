@@ -113,6 +113,12 @@ public:
 		return true;
 	}
 
+	bool cast(ObjectId hero, const std::string & spell, Tile target) override
+	{
+		say("cast " + spell, {hero, target.x, target.y});
+		return true;
+	}
+
 	bool takeGarrison(ObjectId hero, ObjectId town) override
 	{
 		say("garrison", {hero, town});
@@ -1261,6 +1267,27 @@ TEST(Campaigning, ReportsTheTimeOfEachPhase)
 	EXPECT_GE(outlook.breed.count(), 20);
 	EXPECT_GE(outlook.herald.count(), 15);
 	EXPECT_LE(outlook.scout + outlook.breed + outlook.herald, whole);
+}
+
+TEST(Orders, CastBecomesACastCallAndTheHeroStandsAtTheTown)
+{
+	auto told = std::make_shared<Told>();
+	Start start = choice();
+	start.heroes[0].tile = {9, 9, 0};
+	start.towns[0].garrison = Army(500);
+	start.heroes[0].points = 300;
+	start.heroes[0].daily = 300;
+	start.heroes[0].book = true;
+	start.heroes[0].mana = 20;
+	start.heroes[0].manaCap = 20;
+	start.heroes[0].spells = {KnownSpell{"townPortal", 8, 1}};
+	told->plan.targets = {{Target{Atlas(start).seatNode(0), false}}};
+	Recorder game(start);
+	Campaigner planner = campaigner(start, told);
+	TurnReport report = planner.takeTurn(game);
+
+	EXPECT_TRUE(spoke(game, "cast townPortal " + std::to_string(start.heroes[0].id) + " 5 5"));
+	EXPECT_NE(std::find(report.events.begin(), report.events.end(), Event{(Spent{vanguard::Cast{start.heroes[0].id, "townPortal", Tile{5, 5, 0}}, 1})}), report.events.end());
 }
 
 TEST(Orders, ShopBecomesABuyArtifactCall)

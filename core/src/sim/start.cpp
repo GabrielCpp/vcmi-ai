@@ -487,6 +487,10 @@ void write(const Start & start, std::ostream & out)
 	out << '\n';
 	if(start.rules.bookCost != 500)
 		out << "bookcost " << start.rules.bookCost << '\n';
+	if(start.rules.portal != SpellCost{})
+		out << "portal " << start.rules.portal.needed << ' ' << start.rules.portal.taken << '\n';
+	if(start.rules.portalExpert != SpellCost{200, 200})
+		out << "portalexpert " << start.rules.portalExpert.needed << ' ' << start.rules.portalExpert.taken << '\n';
 	out << "growth " << start.rules.guardGrowth << '\n';
 	out << "sale " << text(start.rules.sale) << '\n';
 	out << "price " << text(start.rules.price) << '\n';
@@ -692,6 +696,16 @@ Start read(std::istream & in)
 			start.rules.speeds = line.byKind();
 		else if(key == "bookcost")
 			start.rules.bookCost = line.value<int64_t>();
+		else if(key == "portal")
+		{
+			start.rules.portal.needed = line.value<int>();
+			start.rules.portal.taken = line.value<int>();
+		}
+		else if(key == "portalexpert")
+		{
+			start.rules.portalExpert.needed = line.value<int>();
+			start.rules.portalExpert.taken = line.value<int>();
+		}
 		else if(key == "growth")
 			start.rules.guardGrowth = line.value<int>();
 		else if(key == "sale")

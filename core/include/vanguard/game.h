@@ -45,6 +45,7 @@ public:
 	virtual bool buySpellbook(ObjectId hero) = 0;
 	virtual bool buyWarMachine(ObjectId hero, const std::string & machine) = 0;
 	virtual bool buyArtifact(ObjectId hero, ObjectId market, const std::string & artifact) = 0;
+	virtual bool cast(ObjectId hero, const std::string & spell, Tile target) = 0;
 };
 
 class Game : public View, public Commands

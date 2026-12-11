@@ -252,6 +252,23 @@ private:
 		stale = true;
 	}
 
+	void give(const Cast & cast)
+	{
+		if(!marches(cast.captain))
+			return;
+		const ObjectId hero = heroes[cast.captain];
+		const Tile target = atlas.node(cast.node).tile;
+		const bool done = game.cast(hero, cast.spell, target);
+		report.events.push_back(Spent{vanguard::Cast{hero, cast.spell, target}, done ? 1 : 0});
+		if(done && cast.captain < static_cast<int>(at.size()))
+		{
+			at[cast.captain] = cast.node;
+			stale = true;
+		}
+		else if(!done)
+			halted.insert(cast.captain);
+	}
+
 	void give(const Refit & refit)
 	{
 		const ObjectId town = start.towns[refit.seat].id;

@@ -25,6 +25,7 @@
 #include "lib/mapObjects/CGResource.h"
 #include "lib/mapObjects/CGTownInstance.h"
 #include "lib/mapObjects/IMarket.h"
+#include "lib/spells/CSpellHandler.h"
 #include "lib/mapObjects/MiscObjects.h"
 #include "lib/mapping/TerrainTile.h"
 #include "lib/pathfinder/CGPathNode.h"
@@ -1229,6 +1230,25 @@ bool VcmiGame::buyWarMachine(vanguard::ObjectId heroId, const std::string & mach
 		return after && after->hasArt(id);
 	}
 	return false;
+}
+
+bool VcmiGame::cast(vanguard::ObjectId heroId, const std::string & spell, vanguard::Tile target)
+{
+	const CGHeroInstance * hero = ourHero(heroId);
+	if(!hero || !hero->hasSpellbook())
+		return false;
+	const si32 decoded = SpellID::decode(spell);
+	if(decoded < 0)
+		return false;
+	const SpellID id(decoded);
+	if(!hero->canCastThisSpell(id.toSpell()) || hero->mana < hero->getSpellCost(id.toSpell()))
+		return false;
+	const int mana = hero->mana;
+	seen.reset();
+	cb.castSpell(hero, id, posOf(target));
+	settle();
+	const CGHeroInstance * after = ourHero(heroId);
+	return after && after->mana < mana;
 }
 
 bool VcmiGame::buyArtifact(vanguard::ObjectId heroId, vanguard::ObjectId marketId, const std::string & artifact)

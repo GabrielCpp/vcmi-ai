@@ -284,6 +284,25 @@ void halt(Captain & hero)
 	hero.carries = false;
 }
 
+bool portal(const Context & context, Position & position, int captain, int seat)
+{
+	if(!context.rulebook.portal(position, captain, seat))
+		return false;
+	if(context.orders)
+		context.orders->push_back(Cast{captain, "townPortal", context.atlas.seatNode(seat)});
+	return true;
+}
+
+bool portalAhead(const Context & context, Position & position, int captain, Node target)
+{
+	const int seat = context.atlas.seatAt(target);
+	const Captain & hero = position.captains[captain];
+	if(seat < 0 || hero.to != NoNode || hero.gone != 0 || !context.rulebook.holds(position, seat))
+		return false;
+	const int walk = context.atlas.far(hero.at, target);
+	return walk > hero.daily && portal(context, position, captain, seat);
+}
+
 bool orderFromPlan(const Context & context, Position & position, int captain)
 {
 	if(captain >= static_cast<int>(context.plan.targets.size()))
@@ -293,6 +312,8 @@ bool orderFromPlan(const Context & context, Position & position, int captain)
 		if(target.node < 0 || target.node >= context.atlas.size() || (!(position.marks[target.node] & Known) && context.atlas.node(target.node).kind != NodeKind::Lookout))
 			continue;
 		if(spent(context, position, captain, target.node))
+			continue;
+		if(portalAhead(context, position, captain, target.node))
 			continue;
 		if(!context.rulebook.go(position, captain, target.node, target.learn))
 			continue;
@@ -710,6 +731,10 @@ bool flee(const Context & context, Position & position, int captain)
 		return !rulebook.exposed(position, there);
 	};
 	const Node refuge = context.atlas.nearest(hero.at, wanted);
+	if(refuge == NoNode || context.atlas.far(hero.at, refuge) > hero.points)
+		for(int seat = 0; seat < static_cast<int>(position.seats.size()); ++seat)
+			if(portal(context, position, captain, seat))
+				return true;
 	return refuge != NoNode && rulebook.go(position, captain, refuge, false);
 }
 

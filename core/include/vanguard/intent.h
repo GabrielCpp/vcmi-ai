@@ -161,7 +161,16 @@ struct Shop
 	friend bool operator==(const Shop &, const Shop &) = default;
 };
 
-using Purchase = std::variant<Build, Recruit, Hire, Upgrade, Study, Forge, Shop>;
+struct Cast
+{
+	ObjectId hero = NoObject;
+	std::string spell;
+	Tile target;
+
+	friend bool operator==(const Cast &, const Cast &) = default;
+};
+
+using Purchase = std::variant<Build, Recruit, Hire, Upgrade, Study, Forge, Shop, Cast>;
 
 struct Sale
 {
