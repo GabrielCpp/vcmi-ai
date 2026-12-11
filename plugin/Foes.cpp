@@ -3,6 +3,8 @@
 #include "Mechanics.h"
 
 #include "lib/CCreatureHandler.h"
+#include "lib/bonuses/Bonus.h"
+#include "lib/bonuses/BonusCustomTypes.h"
 #include "lib/GameLibrary.h"
 #include "lib/mapObjects/CGHeroInstance.h"
 #include "lib/mapObjects/army/CCreatureSet.h"
@@ -26,7 +28,7 @@ void Foes::load()
 	for(const auto & creature : LIBRARY->creh->objects)
 	{
 		if(creature)
-			bestiary.declare(creature->getId().getNum(), creature->getAIValue());
+			bestiary.declare(creature->getId().getNum(), creature->getAIValue(), creature->hasBonusOfType(BonusType::SHOOTER));
 	}
 	for(const auto & creature : LIBRARY->creh->objects)
 	{

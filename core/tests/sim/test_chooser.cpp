@@ -1,3 +1,4 @@
+#include "vanguard/bestiary.h"
 #include "vanguard/sim/chooser.h"
 
 #include "play.h"
@@ -222,6 +223,17 @@ TEST(Chooser, FightsAPricedGuardAboveTheBar)
 	EXPECT_TRUE(legsTo(strong.day(strong.plan()), strong.atlas.placeNode(0)));
 	Field weak(guardedPrize(1300));
 	EXPECT_FALSE(legsTo(weak.day(weak.plan()), weak.atlas.placeNode(0)));
+}
+
+TEST(Chooser, RefusesAShooterGuardItAcceptsAsMelee)
+{
+	Bestiary bestiary;
+	bestiary.declare(1, 104);
+	bestiary.declare(2, 104, true);
+	Field melee(guardedPrize(bestiary.worth({{1, 9}})));
+	EXPECT_TRUE(legsTo(melee.day(melee.plan()), melee.atlas.placeNode(0)));
+	Field shooter(guardedPrize(bestiary.worth({{2, 9}})));
+	EXPECT_FALSE(legsTo(shooter.day(shooter.plan()), shooter.atlas.placeNode(0)));
 }
 
 TEST(Chooser, HallChainBuildsLowDwellingsBeforeTheHall)

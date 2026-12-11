@@ -6,9 +6,9 @@
 namespace vanguard
 {
 
-void Bestiary::declare(int kind, int64_t worth)
+void Bestiary::declare(int kind, int64_t worth, bool shooter)
 {
-	value[kind] = static_cast<double>(worth);
+	value[kind] = static_cast<double>(worth) * (shooter ? ShooterWeight : 1.0);
 	settle();
 }
 

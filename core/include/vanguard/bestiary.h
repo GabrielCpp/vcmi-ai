@@ -14,10 +14,12 @@ struct Troop
 	int64_t count = 0;
 };
 
+constexpr double ShooterWeight = 1.4;
+
 class Bestiary
 {
 public:
-	void declare(int kind, int64_t worth);
+	void declare(int kind, int64_t worth, bool shooter = false);
 	void upgrade(int from, int to);
 
 	int64_t worth(int kind) const;

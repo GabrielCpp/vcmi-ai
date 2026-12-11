@@ -115,3 +115,13 @@ TEST(Bestiary, ASecondDefeatCompounds)
 	EXPECT_DOUBLE_EQ(bestiary.defeat(12816, guard), 1.5);
 	EXPECT_EQ(bestiary.worth(guard), 12816);
 }
+
+TEST(Bestiary, AShooterReadsAboveAMeleeCreatureOfEqualValue)
+{
+	Bestiary bestiary;
+	bestiary.declare(Pikeman, 100);
+	bestiary.declare(Minotaur, 100, true);
+	EXPECT_EQ(bestiary.worth(Pikeman), 100);
+	EXPECT_EQ(bestiary.worth(Minotaur), 140);
+	EXPECT_EQ(bestiary.worth({{Minotaur, 10}}), 1400);
+}
