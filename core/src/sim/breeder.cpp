@@ -7,6 +7,23 @@
 namespace vanguard::sim
 {
 
+Pool poolFrom(const Atlas & atlas, const std::vector<uint8_t> & marks)
+{
+	Pool pool;
+	for(Node node = 0; node < atlas.size(); ++node)
+	{
+		const NodeInfo & info = atlas.node(node);
+		if(info.kind == NodeKind::Lookout && info.unseen > 0 && !(marks[node] & (Known | Taken)) && (info.fog ? info.frontier : true))
+			pool.fog.push_back(node);
+		if(!(marks[node] & Known) || info.kind == NodeKind::Camp)
+			continue;
+		pool.known.push_back(node);
+		if(info.kind == NodeKind::Place && !(marks[node] & (Taken | Ours)))
+			pool.left.push_back(node);
+	}
+	return pool;
+}
+
 namespace
 {
 
@@ -38,27 +55,6 @@ public:
 private:
 	uint64_t state;
 };
-
-struct Pool
-{
-	std::vector<Node> known;
-	std::vector<Node> left;
-};
-
-Pool poolFrom(const Atlas & atlas, const std::vector<uint8_t> & marks)
-{
-	Pool pool;
-	for(Node node = 0; node < atlas.size(); ++node)
-	{
-		NodeKind kind = atlas.node(node).kind;
-		if(!(marks[node] & Known) || kind == NodeKind::Camp)
-			continue;
-		pool.known.push_back(node);
-		if(kind == NodeKind::Place && !(marks[node] & (Taken | Ours)))
-			pool.left.push_back(node);
-	}
-	return pool;
-}
 
 Pool poolOf(const Season & season, const Plan & plan)
 {
@@ -131,12 +127,16 @@ void changeTargets(Plan & plan, const Pool & pool, Dice & dice)
 	int captain = dice.below(std::max(1, plan.habits.heroes));
 	if(static_cast<int>(plan.targets.size()) <= captain)
 		plan.targets.resize(captain + 1);
-	const std::vector<Node> & from = !pool.left.empty() && dice.coin() ? pool.left : pool.known;
+	const std::vector<Node> * from = &pool.known;
+	if(!pool.fog.empty() && dice.below(4) == 0)
+		from = &pool.fog;
+	else if(!pool.left.empty() && dice.coin())
+		from = &pool.left;
 	Target target;
-	if(!from.empty())
-		target.node = from[dice.below(static_cast<int>(from.size()))];
+	if(!from->empty())
+		target.node = (*from)[dice.below(static_cast<int>(from->size()))];
 	target.learn = dice.below(4) == 0;
-	reshape(plan.targets[captain], dice, from.empty() ? nullptr : &target);
+	reshape(plan.targets[captain], dice, from->empty() ? nullptr : &target);
 }
 
 Plan mutate(Plan plan, const Start & start, const Pool & pool, Dice & dice)

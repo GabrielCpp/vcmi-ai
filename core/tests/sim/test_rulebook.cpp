@@ -422,13 +422,8 @@ TEST(Rulebook, AnUnseenLookoutCanBeAimedAt)
 	for(int x = 7; x < 14; ++x)
 		start.ground.seen[start.ground.index({x, 0, 0})] = 0;
 	addHero(start, 0, 0);
-	AtlasOptions options;
-	options.lookoutGap = 7;
-	World world(start, options);
-	Node lookout = NoNode;
-	for(Node node = 0; node < world.atlas.size(); ++node)
-		if(world.atlas.node(node).kind == NodeKind::Lookout && world.atlas.node(node).tile == Tile{10, 0, 0})
-			lookout = node;
+	World world(start, gapped(7));
+	Node lookout = lookoutAt(world.atlas, {10, 0, 0});
 	ASSERT_NE(lookout, NoNode);
 	EXPECT_FALSE(world.position.marks[lookout] & Known);
 	Position aimed = world.position;

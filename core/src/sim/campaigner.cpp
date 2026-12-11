@@ -19,9 +19,11 @@ struct Index
 {
 	std::map<int, Node> places;
 	std::map<int, Node> seats;
-	std::map<Tile, Node> lookouts;
+	std::map<Cell, Node> lookouts;
+	int gap = 1;
 
 	explicit Index(const Atlas & atlas)
+		: gap(std::max(1, atlas.options().lookoutGap))
 	{
 		const Start & start = atlas.start();
 		for(Node node = 0; node < atlas.size(); ++node)
@@ -36,7 +38,7 @@ struct Index
 				seats[start.towns[info.spec].id] = node;
 				break;
 			case NodeKind::Lookout:
-				lookouts[info.tile] = node;
+				lookouts[cellOf(info.tile, gap)] = node;
 				break;
 			case NodeKind::Camp:
 				break;
@@ -53,7 +55,7 @@ struct Index
 		case NodeKind::Seat:
 			return found(seats, spot.id);
 		case NodeKind::Lookout:
-			return found(lookouts, spot.tile);
+			return found(lookouts, cellOf(spot.tile, gap));
 		case NodeKind::Camp:
 			break;
 		}

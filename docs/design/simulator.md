@@ -92,7 +92,7 @@ Two makers produce it: the live game, and a file saved from a live game.
 | Gift | What a visit gives, stated as data: resources, income, army, experience, a skill point | The place kinds that carry it |
 | Renewal | When a place can give again: never, once per hero, each week, or while owned | The gift |
 | Way | The cost between two places and the guards whose ground it crosses. It takes no step the game forbids (r17). It names the last tile of its path the seat has seen (r26) | The traveller's pace |
-| Lookout | A place with nothing on it, from which unseen land comes into sight | Gifts |
+| Lookout | A place with nothing on it, from which unseen land comes into sight. A cell with no stepped tile and only unseen ones gets a fog lookout with no ways, flagged frontier when a cell beside it holds a lookout on stepped ground (r62) | Gifts |
 | Sightline | Which places come into sight from a place | The Position |
 
 **Position**
@@ -145,7 +145,7 @@ Two makers produce it: the live game, and a file saved from a live game.
 | Evolution | One variant of the breeder: change one plan and keep the better of the two | Other variants |
 | Niches | One variant of the breeder: keep the best plan of each kind and breed from all of them (r5) | Other variants |
 | Budget | How long one search may run: a count of months, and a clock when the game sets one (r6) | What is searched |
-| Brief | A plan in the game's own names, object ids and tiles, so it outlives one day's Atlas (r6) | Node numbers |
+| Brief | A plan in the game's own names, object ids and tiles, so it outlives one day's Atlas (r6). A lookout is keyed by its cell, so an aim at a fog lookout follows the cell as the fog lifts (r62) | Node numbers |
 | Campaigner | One variant of the planner in the game: breed from yesterday's Brief on today's Start, then give today's orders to the Herald (r6). It keeps yesterday's general unless the bred one scores more than 50% better (r48, r49). It looks and breeds again in the same day when a hero with movement left has seen new land (r23). The orders come from the Land the plan was scored in (r26) | How an order is carried out |
 | Herald | Carrying today's orders out in the game, in order, with a report of each (r6). A hero that arrives where unseen land was in sight gets no further order in that round (r23), and neither does one sent to the edge of the fog (r26). A hero stops for the day before a standing guard it would not dare today (r44). Each round the general first attacks the strongest guard it reaches today at the plan's caution, clamped to 80% to 97% (r51), and skips a guard that would leave it where a stronger rival reaches it (r57), or the strongest hero when the plan names no general (r47) | Why an order was chosen |
 
@@ -174,7 +174,7 @@ Two makers produce it: the live game, and a file saved from a live game.
 
 - **I1. A month repeats.** The same Start, plan and seed give the same final Position, bit for bit. Owner: Rulebook. Upheld by Odds, which draws only from the seed it is handed.
 - **I2. The Atlas never changes during a month.** Every change lives in the Position. Owner: Atlas. This is what makes a Position cheap to copy.
-- **I3. A player acts only on what it has seen.** An order to an unseen place is skipped. Owner: Plan.
+- **I3. A player acts only on what it has seen.** An order to an unseen place is skipped. The one exception is an aim at a lookout, which needs no Known mark: it carries no gift, so the aim reads nothing past the fog, and the hero walks to the last seen tile and looks again (r62). Owner: Plan.
 - **I4. Nothing is gained twice.** A spent place gives nothing until its renewal says so. Owner: Visit.
 - **I5. One Rulebook.** The planner in the game and the offline tools link the same library. Owner: the build.
 - **I6. The simulated month stays near the real one.** Owner: Trial. Section 5b sets the band.
@@ -798,6 +798,16 @@ Revision log:
   - Result. Rejected. The pass mark was a land ahead-line revealed median 1.5 times that of P=0, which is 1310. The best price, 100, reaches 1211, 1.39 times, and the seen-map median of the ahead line moves from 226 to 232.5. Holdings and won fights rise a little with the price but the plans do not go into the fog: the breeder's pool still offers Known nodes only, so a price on sighted tiles changes the order of seen targets and not the reach. The rule stays in the core and the tool as `--reveal`, with no plugin default. Next lever: let the pool offer fog lookouts (the reopen condition of decision 3).
   - Mapping. `revealed` and `RevealWorth` (`core/include/vanguard/sim/worth.h`, `core/src/sim/worth.cpp`).
   - Built. The core runs 527 tests, four new and red before the change: `Output.RevealCountsTheUnseenTilesOfASightedLookout`, `Output.RevealCapsALookoutAtItsCell`, `Output.RevealWorthAddsThePriceOfTheSightedTiles` and `Play.ARevealPriceRanksAWalkIntoTheFogAboveStandingStill`.
+
+- r62. Section 2, Atlas, Plan, Breeder and Brief. The breeder aims heroes at lookouts in the fog.
+  - Who feels it. A player who faces Vanguard meets a seat whose heroes uncover little land after the first days, because no plan names a place it has not seen.
+  - The cause. The plugin gives unseen tiles step 0, so a cell of fog had no lookout. A lookout on an unseen tile was never Known, so `Rulebook::go` and `orderFromPlan` refused it and `poolFrom()` left it out. r61 priced revealed land and the breeder still could not reach it.
+  - The rule. `Atlas::makeLookouts` places a fog lookout in each cell with no stepped tile, on the unseen tile nearest the cell centre, with `fog` set and `frontier` set when a cell of the 3x3 around it holds a lookout on stepped ground. A fog lookout has no ways, because `search` returns at once from a step-0 tile. An aim at a lookout needs no Known mark in `Rulebook::go` and `orderFromPlan`. `route()` already sends a hero to the last seen tile with a `Venture`, and the Herald looks again.
+  - The pool. `Pool::fog` holds each lookout with unseen land in sight that is neither Known nor Taken, and for a fog lookout only a frontier one. `changeTargets` draws from it one time in four, and draws no extra die when it is empty. The Brief keys a lookout by `cellOf(tile, gap)`, so a plan keeps its aim when the lifted fog moves the lookout inside its cell.
+  - Rejected. Marking fog lookouts Known. Offering every fog lookout, not only the frontier. A share other than one in four before the replay.
+  - Replay protocol. The 180 mornings of r61 (days 4, 8, 12, 16 and 20 of the Vanguard seat in `runs/h0-starts28`) with `--rolling --worth tail --reckon every --beyond likeness --months 300 --orders --fresh --reveal P`, medians of the evening revealed in the seen map and in the first land, of the ahead line's revealed, won and lost, and of the turn's processor time. Pass: the land evening median at P=0 at least 1.5 times the median before P4 and P5, with won and lost within 1.
+  - Mapping. `NodeInfo::fog` and `frontier`, `Cell` and `cellOf` (`core/include/vanguard/sim/atlas.h`), `Atlas::makeLookouts`, `Pool` and `poolFrom` (`core/include/vanguard/sim/breeder.h`), `changeTargets`, `Index` in `core/src/sim/campaigner.cpp`.
+  - Built. Tests red before the change: `Atlas.AFogCellGetsALookoutNearItsCentre`, `Atlas.OnlyAFogCellBesideSeenGroundIsAFrontier`, `Lands.AFogLookoutIsNamedByItsCellInTheLand`, `Rulebook.AnUnseenLookoutCanBeAimedAt`, `Pools.AFrontierFogLookoutIsOffered`, `Pools.ASeenLookoutWhoseTwinIsUnknownIsOffered`, `Breeding.APlanCanAimAHeroIntoTheFog` and `Briefs.AFogAimFollowsItsCellAsTheFogLifts`.
 
 **Lookups resolved.**
 

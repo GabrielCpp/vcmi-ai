@@ -430,39 +430,6 @@ TEST(Atlas, ARivalsWalkPassesPlacesAndStopsAtMonsters)
 	EXPECT_EQ(blocked.stalk(blocked.placeNode(far), blocked.campNode(0)), -1);
 }
 
-namespace
-{
-
-void fogFrom(Start & start, int x, int step = 0)
-{
-	const Tile & size = start.ground.size;
-	for(int z = 0; z < size.z; ++z)
-		for(int y = 0; y < size.y; ++y)
-			for(int i = x; i < size.x; ++i)
-			{
-				size_t at = start.ground.index({i, y, z});
-				start.ground.seen[at] = 0;
-				start.ground.step[at] = step;
-			}
-}
-
-Node lookoutAt(const Atlas & atlas, Tile tile)
-{
-	for(Node node = 0; node < atlas.size(); ++node)
-		if(atlas.node(node).kind == NodeKind::Lookout && atlas.node(node).tile == tile)
-			return node;
-	return NoNode;
-}
-
-AtlasOptions gapped(int gap)
-{
-	AtlasOptions options;
-	options.lookoutGap = gap;
-	return options;
-}
-
-}
-
 TEST(Atlas, AFogCellGetsALookoutNearItsCentre)
 {
 	Start start = grass(14, 7);

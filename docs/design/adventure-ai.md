@@ -707,6 +707,11 @@ Revision log:
   the horizon with the stretch it gives hero levels (simulator r60). The plugin passes the 14-day
   look-ahead as the span. The reason: a gold mine or a town paid nothing outside the window, so the
   breeder kept plans that walked past holdings in reach.
+- R62. Section 2, Judgement. The bred seat's breeder aims heroes at lookouts in the fog, and a hero
+  walks to the last seen tile before it and looks again (simulator r62). The plugin reads
+  `VANGUARD_REVEAL`, the price of an unseen tile, and the reveal price stays 0 until the replay
+  settles it. The reason: no plan named land the seat had not seen, so heroes stopped uncovering
+  land after the first days.
 
 Lookups resolved:
 

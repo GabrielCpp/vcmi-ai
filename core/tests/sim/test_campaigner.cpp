@@ -476,11 +476,63 @@ TEST(Briefs, AGoalThatLeftTheMapIsDropped)
 	Atlas atlas(twoOfEach(), quiet());
 	Brief brief;
 	brief.works = {Works{11, {99, 2}}, Works{12, {1}}};
-	brief.routes = {Route{7, {Spot{NodeKind::Place, 99, {1, 1, 0}, false}, Spot{NodeKind::Lookout, NoObject, {1, 1, 0}, false}, Spot{NodeKind::Seat, 11, {6, 6, 0}, true}}}};
+	brief.routes = {Route{7, {Spot{NodeKind::Place, 99, {1, 1, 0}, false}, Spot{NodeKind::Lookout, NoObject, {5000, 5000, 0}, false}, Spot{NodeKind::Seat, 11, {6, 6, 0}, true}}}};
 	Plan plan = settle(brief, atlas);
 	EXPECT_EQ(plan.builds, (std::vector<std::vector<int>>{{1}}));
 	ASSERT_EQ(plan.targets.size(), 1u);
 	EXPECT_EQ(plan.targets[0], (std::vector<Target>{Target{atlas.seatNode(0), true}}));
+}
+
+TEST(Briefs, AFogAimFollowsItsCellAsTheFogLifts)
+{
+	auto veil = [](int seenTo)
+	{
+		Start start = grass(14, 7);
+		fogFrom(start, seenTo);
+		addHero(start, 0, 0);
+		return start;
+	};
+	Atlas before(veil(7), gapped(7));
+	Atlas after(veil(9), gapped(7));
+	Node fog = lookoutAt(before, {10, 3, 0});
+	ASSERT_NE(fog, NoNode);
+	Node lifted = NoNode;
+	for(Node node = 0; node < after.size(); ++node)
+		if(after.node(node).kind == NodeKind::Lookout && cellOf(after.node(node).tile, 7) == Cell{1, 0, 0})
+			lifted = node;
+	ASSERT_NE(lifted, NoNode);
+	ASSERT_NE(after.node(lifted).tile, before.node(fog).tile);
+	Plan plan;
+	plan.targets = {{Target{fog, false}}};
+	Plan settled = settle(lift(plan, before), after);
+	ASSERT_EQ(settled.targets.size(), 1u);
+	EXPECT_EQ(settled.targets[0], (std::vector<Target>{Target{lifted, false}}));
+}
+
+TEST(Orders, AnAimAtAFogLookoutVenturesToTheEdge)
+{
+	Start start = grass(14, 7);
+	fogFrom(start, 7);
+	addHero(start, 0, 3);
+	Start open = start;
+	std::fill(open.ground.step.begin(), open.ground.step.end(), 100);
+	World world(start, gapped(7));
+	sim::Land land(open, world.atlas, world.odds);
+	Node fog = fogLookout(world.atlas);
+	ASSERT_NE(fog, NoNode);
+	Plan plan;
+	plan.targets = {{Target{fog, false}}};
+	std::vector<Order> orders = today(land.rulebook, land.first, land.named(plan), 3);
+	ASSERT_FALSE(orders.empty());
+	EXPECT_EQ(orders[0], Order{(Venture{0, Tile{6, 3, 0}})});
+	for(const Order & order : orders)
+	{
+		const Leg * leg = std::get_if<Leg>(&order);
+		if(leg)
+		{
+			EXPECT_NE(land.atlas.node(leg->to).kind, NodeKind::Lookout);
+		}
+	}
 }
 
 TEST(Campaigning, ATurnCarriesOutTheFirstDayOfTheBredPlan)

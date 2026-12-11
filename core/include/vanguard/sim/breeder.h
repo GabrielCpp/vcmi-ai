@@ -36,6 +36,15 @@ struct Season
 	double score(const Plan & plan) const;
 };
 
+struct Pool
+{
+	std::vector<Node> known;
+	std::vector<Node> left;
+	std::vector<Node> fog;
+};
+
+Pool poolFrom(const Atlas & atlas, const std::vector<uint8_t> & marks);
+
 struct Bred
 {
 	Plan plan;

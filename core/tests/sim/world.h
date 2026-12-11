@@ -36,6 +36,43 @@ inline Start grass(int width, int height, int levels = 1)
 	return start;
 }
 
+inline void fogFrom(Start & start, int x, int step = 0)
+{
+	const Tile & size = start.ground.size;
+	for(int z = 0; z < size.z; ++z)
+		for(int y = 0; y < size.y; ++y)
+			for(int i = x; i < size.x; ++i)
+			{
+				size_t at = start.ground.index({i, y, z});
+				start.ground.seen[at] = 0;
+				start.ground.step[at] = step;
+			}
+}
+
+inline Node lookoutAt(const Atlas & atlas, Tile tile)
+{
+	for(Node node = 0; node < atlas.size(); ++node)
+		if(atlas.node(node).kind == NodeKind::Lookout && atlas.node(node).tile == tile)
+			return node;
+	return NoNode;
+}
+
+inline AtlasOptions gapped(int gap)
+{
+	AtlasOptions options;
+	options.lookoutGap = gap;
+	return options;
+}
+
+inline Node fogLookout(const Atlas & atlas)
+{
+	Node fog = NoNode;
+	for(Node node = 0; node < atlas.size(); ++node)
+		if(atlas.node(node).kind == NodeKind::Lookout && atlas.node(node).fog)
+			fog = node;
+	return fog;
+}
+
 inline void closeAbove(Start & start, int x, int y)
 {
 	uint8_t & sides = start.ground.sides[start.ground.index({x, y, 0})];

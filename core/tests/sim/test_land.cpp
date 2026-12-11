@@ -76,25 +76,14 @@ TEST(Lands, ALookoutIsNamedByItsCell)
 TEST(Lands, AFogLookoutIsNamedByItsCellInTheLand)
 {
 	Start seenStart = grass(14, 7);
-	for(int y = 0; y < 7; ++y)
-		for(int x = 7; x < 14; ++x)
-		{
-			size_t at = seenStart.ground.index({x, y, 0});
-			seenStart.ground.seen[at] = 0;
-			seenStart.ground.step[at] = 0;
-		}
+	fogFrom(seenStart, 7);
 	addHero(seenStart, 0, 0);
 	Start landStart = seenStart;
 	std::fill(landStart.ground.step.begin(), landStart.ground.step.end(), 100);
-	AtlasOptions options;
-	options.lookoutGap = 7;
-	Atlas seen(seenStart, options);
-	Atlas land(landStart, options);
+	Atlas seen(seenStart, gapped(7));
+	Atlas land(landStart, gapped(7));
 
-	Node fog = NoNode;
-	for(Node node = 0; node < seen.size(); ++node)
-		if(seen.node(node).kind == NodeKind::Lookout && seen.node(node).fog)
-			fog = node;
+	Node fog = fogLookout(seen);
 	ASSERT_NE(fog, NoNode);
 	Node there = namesIn(seen, land)[fog];
 	ASSERT_NE(there, NoNode);

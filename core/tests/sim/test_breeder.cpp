@@ -180,3 +180,68 @@ TEST_P(EveryBreeder, ABreederNamesAGeneralWhereOnlyTheWholeArmyBeatsTheGuard)
 	EXPECT_GE(bred.plan.lead, 0);
 	EXPECT_GT(bred.worth, 4100.0);
 }
+
+namespace
+{
+
+bool offered(const Pool & pool, Node node)
+{
+	return std::find(pool.fog.begin(), pool.fog.end(), node) != pool.fog.end();
+}
+
+}
+
+TEST(Pools, AFrontierFogLookoutIsOffered)
+{
+	Start start = grass(28, 7);
+	fogFrom(start, 7);
+	addHero(start, 0, 0);
+	World world(start, gapped(7));
+	Node near = lookoutAt(world.atlas, {10, 3, 0});
+	Node middle = lookoutAt(world.atlas, {17, 3, 0});
+	Node deep = lookoutAt(world.atlas, {24, 3, 0});
+	ASSERT_NE(near, NoNode);
+	ASSERT_NE(middle, NoNode);
+	ASSERT_NE(deep, NoNode);
+	Pool pool = poolFrom(world.atlas, world.position.marks);
+	EXPECT_TRUE(offered(pool, near));
+	EXPECT_FALSE(offered(pool, middle));
+	EXPECT_FALSE(offered(pool, deep));
+	EXPECT_FALSE(std::find(pool.known.begin(), pool.known.end(), near) != pool.known.end());
+}
+
+TEST(Pools, ASeenLookoutWhoseTwinIsUnknownIsOffered)
+{
+	Start start = grass(28, 7);
+	fogFrom(start, 7);
+	addHero(start, 0, 0);
+	World world(start, gapped(7));
+	Node seen = lookoutAt(world.atlas, {3, 3, 0});
+	ASSERT_NE(seen, NoNode);
+	ASSERT_FALSE(world.atlas.node(seen).fog);
+	std::vector<uint8_t> marks = world.position.marks;
+	marks[seen] &= static_cast<uint8_t>(~Known);
+	EXPECT_TRUE(offered(poolFrom(world.atlas, marks), seen));
+	marks[seen] |= Taken;
+	EXPECT_FALSE(offered(poolFrom(world.atlas, marks), seen));
+}
+
+TEST(Breeding, APlanCanAimAHeroIntoTheFog)
+{
+	Start start = grass(24, 12);
+	fogFrom(start, 12);
+	addHero(start, 0, 6);
+	Start open = start;
+	std::fill(open.ground.step.begin(), open.ground.step.end(), 100);
+	World world(start, gapped(6));
+	Land land(open, world.atlas, world.odds);
+	RevealWorth worth(std::make_shared<ArmyWorth>(), 100);
+	LastEvening reckoning;
+	Season season{world.rules, worth, reckoning, world.position, 6, {1, 2}, {&land}};
+	Bred bred = Evolution().breed(season, Plan{}, 300, 1);
+	bool aimed = false;
+	for(const std::vector<Target> & targets : bred.plan.targets)
+		for(const Target & target : targets)
+			aimed = aimed || (target.node >= 0 && world.atlas.node(target.node).kind == NodeKind::Lookout && world.atlas.node(target.node).fog);
+	EXPECT_TRUE(aimed);
+}
