@@ -360,6 +360,8 @@ Bred Niches::breed(const Season & season, Plan from, const Budget & budget, uint
 			top = kind;
 	};
 
+	if(season.lead >= 0)
+		best.plan.lead = season.lead;
 	enter(best.plan);
 	best.kept = 0;
 	while(budget.covers(best.months + count))
@@ -369,7 +371,10 @@ Bred Niches::breed(const Season & season, Plan from, const Budget & budget, uint
 		Plan child = parent.plan;
 		if(kinds > 1 && dice.below(4) == 0)
 			child = cross(std::move(child), elites[filled[dice.below(kinds)]].plan, dice);
-		enter(mutate(std::move(child), start, parent.pool, dice));
+		child = mutate(std::move(child), start, parent.pool, dice);
+		if(season.lead >= 0)
+			child.lead = season.lead;
+		enter(std::move(child));
 	}
 	best.plan = elites[top].plan;
 	best.worth = elites[top].total / count;

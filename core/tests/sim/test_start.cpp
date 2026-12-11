@@ -1,3 +1,4 @@
+#include "vanguard/sim/position.h"
 #include "vanguard/sim/start.h"
 
 #include <gtest/gtest.h>
@@ -494,4 +495,43 @@ TEST(Start, RefusesAnArmyThatIsNoNumber)
 {
 	std::istringstream in(heroArmy("many"));
 	EXPECT_THROW(read(in), BadStart);
+}
+
+namespace
+{
+
+Position forces(std::initializer_list<int> armies)
+{
+	Position position;
+	for(int army : armies)
+	{
+		Captain captain;
+		captain.army = Army(army);
+		position.captains.push_back(captain);
+	}
+	return position;
+}
+
+}
+
+TEST(Position, TheStrongestLivingCaptainLeads)
+{
+	EXPECT_EQ(leader(forces({900, 100}), -1, LeaderKeep), 0);
+}
+
+TEST(Position, AGeneralWithinTheKeepStaysGeneral)
+{
+	EXPECT_EQ(leader(forces({900, 800}), 1, LeaderKeep), 1);
+	EXPECT_EQ(leader(forces({900, 600}), 1, LeaderKeep), 0);
+}
+
+TEST(Position, AFallenGeneralGivesWayToTheStrongest)
+{
+	Position position = forces({900, 800, 100});
+	position.captains[1].alive = false;
+	EXPECT_EQ(leader(position, 1, LeaderKeep), 0);
+	position.captains[0].alive = false;
+	EXPECT_EQ(leader(position, 1, LeaderKeep), 2);
+	position.captains[2].alive = false;
+	EXPECT_EQ(leader(position, 1, LeaderKeep), -1);
 }

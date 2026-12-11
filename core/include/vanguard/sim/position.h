@@ -111,4 +111,8 @@ Position first(const Atlas & atlas, uint64_t seed);
 
 int general(const Position & position);
 
+constexpr double LeaderKeep = 0.8;
+
+int leader(const Position & position, int carried, double keep);
+
 }

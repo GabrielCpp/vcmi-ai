@@ -27,6 +27,7 @@ struct Season
 	int lastDay = 28;
 	std::vector<uint64_t> seeds;
 	std::vector<const Land *> lands;
+	int lead = -1;
 
 	const Land * landOf(uint64_t seed) const;
 	Month played(const Plan & plan, uint64_t seed) const;

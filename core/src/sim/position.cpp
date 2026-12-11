@@ -123,4 +123,19 @@ int general(const Position & position)
 	return position.lead;
 }
 
+
+int leader(const Position & position, int carried, double keep)
+{
+	const int count = static_cast<int>(position.captains.size());
+	int strongest = -1;
+	for(int i = 0; i < count; ++i)
+		if(position.captains[i].alive && (strongest < 0 || position.captains[i].force() > position.captains[strongest].force()))
+			strongest = i;
+	if(strongest < 0)
+		return -1;
+	if(carried >= 0 && carried < count && position.captains[carried].alive && position.captains[carried].force() >= keep * position.captains[strongest].force())
+		return carried;
+	return strongest;
+}
+
 }

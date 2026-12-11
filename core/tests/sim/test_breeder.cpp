@@ -257,3 +257,21 @@ TEST(Breeding, NoBredPlanFallsBelowTheCautionFloor)
 		EXPECT_GE(bred.plan.habits.caution, CautionFloor);
 	}
 }
+
+TEST(Breeding, APinnedGeneralSurvivesEveryMutation)
+{
+	Start start = grass(24, 2);
+	addHero(start, 0, 0);
+	addHero(start, 1, 0);
+	Atlas atlas(start, quiet());
+	RatioOdds odds;
+	Rulebook rules(atlas, odds);
+	ArmyWorth worth;
+	LastEvening reckoning;
+	Season season{rules, worth, reckoning, first(atlas, 1), 8, {1, 2}, {}};
+	season.lead = 1;
+	Plan from;
+	from.lead = -1;
+	Bred bred = Niches().breed(season, from, 600, 1);
+	EXPECT_EQ(bred.plan.lead, 1);
+}
