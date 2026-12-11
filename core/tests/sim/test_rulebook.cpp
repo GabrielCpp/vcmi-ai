@@ -237,6 +237,21 @@ TEST(Rulebook, AWeeklyPlaceGivesAgainAfterANewWeek)
 	EXPECT_EQ(world.position.purse[Res::Wood], 10);
 }
 
+TEST(Rulebook, VisitingADwellingOwnsItPastTheWeek)
+{
+	Start start = arena();
+	int dwelling = addPlace(start, 2, 0);
+	start.places[dwelling].kind = "dwelling";
+	start.places[dwelling].renewal = Renewal::Weekly;
+	World world(start);
+	world.travel(0, world.place(dwelling));
+	EXPECT_TRUE(world.position.marks[world.place(dwelling)] & Ours);
+	while(world.position.day < 8)
+		world.rules.dawn(world.position);
+	EXPECT_FALSE(world.position.marks[world.place(dwelling)] & Taken);
+	EXPECT_TRUE(world.position.marks[world.place(dwelling)] & Ours);
+}
+
 TEST(Rulebook, ASpentWeeklyPlaceGivesNothingUntilANewWeek)
 {
 	Start start = arena();

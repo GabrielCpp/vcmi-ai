@@ -448,3 +448,77 @@ TEST(Chooser, LeavesAMineBehindAGuardItCannotPass)
 	ASSERT_EQ(plan.targets.size(), 3u);
 	EXPECT_TRUE(plan.targets[2].empty());
 }
+
+namespace
+{
+
+Start dwelt(int64_t guard, bool stocked, Owner owner = Owner::None)
+{
+	Start start = grass(30, 3);
+	const std::pair<int, int64_t> heroes[] = {{0, 3000}, {1, 1000}, {6, 400}};
+	for(const auto & [x, force] : heroes)
+	{
+		const int hero = addHero(start, x, 0);
+		start.heroes[hero].army = Army(force);
+		start.heroes[hero].daily = 300;
+		start.heroes[hero].points = 300;
+	}
+	const int pile = addPlace(start, 2, 2);
+	start.places[pile].gift.once[Res::Gold] = 300;
+	const int dwelling = addPlace(start, 12, 0);
+	start.places[dwelling].kind = "dwelling";
+	start.places[dwelling].renewal = Renewal::Weekly;
+	start.places[dwelling].guard = guard;
+	start.places[dwelling].owner = owner;
+	if(stocked)
+	{
+		Units units;
+		units.available = 5;
+		units.growth = 5;
+		units.unitStrength = 40;
+		units.unitCost[Res::Gold] = 100;
+		start.places[dwelling].gift.units = {units};
+	}
+	return start;
+}
+
+}
+
+TEST(Chooser, SendsASpareHeroToAnUnownedDwelling)
+{
+	Field field(dwelt(0, true));
+	const Plan plan = field.plan();
+	ASSERT_EQ(plan.targets.size(), 3u);
+	ASSERT_FALSE(plan.targets[2].empty());
+	EXPECT_EQ(plan.targets[2].front().node, field.atlas.placeNode(1));
+	EXPECT_TRUE(legOf(field.day(plan), 2, field.atlas.placeNode(1)));
+}
+
+TEST(Chooser, ClaimsADwellingWithNoStock)
+{
+	Field field(dwelt(0, false));
+	const Plan plan = field.plan();
+	ASSERT_EQ(plan.targets.size(), 3u);
+	ASSERT_FALSE(plan.targets[2].empty());
+	EXPECT_EQ(plan.targets[2].front().node, field.atlas.placeNode(1));
+	EXPECT_TRUE(legOf(field.day(plan), 2, field.atlas.placeNode(1)));
+}
+
+TEST(Chooser, LeavesADwellingGuardedPastCaution)
+{
+	Field field(dwelt(4000, true));
+	const Plan plan = field.plan();
+	for(const std::vector<Target> & targets : plan.targets)
+		for(const Target & target : targets)
+			EXPECT_NE(target.node, field.atlas.placeNode(1));
+	EXPECT_FALSE(legsTo(field.day(plan), field.atlas.placeNode(1)));
+}
+
+TEST(Chooser, SkipsADwellingItOwns)
+{
+	Field field(dwelt(0, true, Owner::Us));
+	const Plan plan = field.plan();
+	ASSERT_EQ(plan.targets.size(), 3u);
+	for(const Target & target : plan.targets[2])
+		EXPECT_NE(target.node, field.atlas.placeNode(1));
+}

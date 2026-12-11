@@ -425,6 +425,8 @@ bool Rulebook::visit(Position & position, int captain) const
 			position.marks[node] |= Taken;
 			give(position, captain, node);
 		}
+		if(place.renewal == Renewal::Weekly && place.kind == "dwelling")
+			position.marks[node] |= Ours;
 		break;
 	case Renewal::PerHero:
 	{

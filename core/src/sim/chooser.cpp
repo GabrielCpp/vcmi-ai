@@ -11,6 +11,7 @@ namespace
 {
 
 constexpr int ClaimAhead = 14;
+constexpr double FlagFloor = 1000.0;
 
 bool replaced(const TownSpec & town, const Seat & state, int id)
 {
@@ -136,6 +137,14 @@ bool clear(const Rulebook & rulebook, const Position & position, const Captain &
 	return true;
 }
 
+double flagWorth(const PlaceSpec & place, double armyGold)
+{
+	double weekly = 0.0;
+	for(const Units & units : place.gift.units)
+		weekly += static_cast<double>(units.growth) * static_cast<double>(units.unitStrength);
+	return std::max(FlagFloor, weekly * ClaimAhead / 7.0 * armyGold);
+}
+
 void claim(const Rulebook & rulebook, const Position & position, Plan & plan, double caution)
 {
 	const Atlas & atlas = rulebook.atlas();
@@ -182,6 +191,8 @@ void claim(const Rulebook & rulebook, const Position & position, Plan & plan, do
 			}
 			if(place && place->renewal == Renewal::Owned && !(marks & Ours))
 				worth += static_cast<double>(goldValue(place->gift.daily)) * ClaimAhead;
+			else if(place && place->kind == "dwelling" && !(marks & (Ours | Taken)))
+				worth += flagWorth(*place, plan.habits.armyGold);
 			else if(seat < 0)
 				continue;
 			if(place && place->guard > 0 && !(marks & Fallen) && meeting.chance(force, rulebook.guardAt(position, node)) < caution)

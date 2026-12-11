@@ -136,6 +136,8 @@ bool spent(const Context & context, const Position & position, int captain, Node
 		return context.rulebook.holds(position, seat) && homecoming(context, position, captain, seat) <= 0 && !studies(context, position, captain, seat);
 	if(!context.atlas.place(node)->offers.empty())
 		return bestOffer(context, position, captain, node) < 0;
+	if(context.atlas.place(node)->kind == "dwelling" && !(marks & (Ours | Taken)))
+		return false;
 	if(barren(context, position, node))
 		return true;
 	switch(context.atlas.place(node)->renewal)
