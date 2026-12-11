@@ -7,11 +7,8 @@
 #include "Handover.h"
 
 #include "vanguard/planner.h"
-
-namespace vanguard::sim
-{
-class Campaigner;
-}
+#include "vanguard/sim/campaigner.h"
+#include "vanguard/sim/chooser.h"
 
 VCMI_LIB_NAMESPACE_BEGIN
 class AsyncRunner;
@@ -61,6 +58,7 @@ private:
 	int pickSkill(ObjectInstanceID heroId, const std::vector<SecondarySkill> & skills);
 	void saveStart();
 	void choosePlanner();
+	vanguard::sim::Campaigner::Scout makeScout();
 	void takeTurn();
 	void endTurn();
 
@@ -82,4 +80,5 @@ private:
 	bool started = false;
 	std::unique_ptr<vanguard::Planner> planner;
 	vanguard::sim::Campaigner * campaigner = nullptr;
+	vanguard::sim::Chooser * chooser = nullptr;
 };

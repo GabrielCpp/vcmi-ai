@@ -48,7 +48,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--surrender", type=float, default=None, help="the strength ratio below which a nullkiller seat's hero surrenders to an enemy hero")
     parser.add_argument("--tune", default=None, help="Nullkiller2 settings a nullkiller seat overrides, as key=value pairs split by commas")
     parser.add_argument("--profile", choices=["pawn", "knight", "rook", "queen", "king"], default=None, help="the Nullkiller2 settings profile a nullkiller seat plays with, in place of the game's difficulty")
-    parser.add_argument("--planner", choices=["kingdom", "bred", "nullkiller"], default="kingdom", help="the planner every Vanguard seat uses, where nullkiller runs Nullkiller2's own code as the base")
+    parser.add_argument("--planner", choices=["kingdom", "bred", "chooser", "nullkiller"], default="kingdom", help="the planner every Vanguard seat uses, where nullkiller runs Nullkiller2's own code as the base")
     parser.add_argument("--months", type=int, default=0, help="the simulated months a bred turn may play, by default the plugin's own")
     parser.add_argument("--turn-ms", type=int, default=0, help="the milliseconds a bred turn may plan for, by default the plugin's own")
     parser.add_argument("--rounds", type=int, default=0, help="the most times a bred turn may look and plan again in one day, by default the plugin's own")

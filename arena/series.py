@@ -29,7 +29,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--ai", nargs="+", required=True, help="one adventure AI per seat, in player order for the first match")
     parser.add_argument("--days", type=int, default=28, help="the day each game stops on")
     parser.add_argument("--out", type=Path, required=True, help="the folder the series writes to, one subfolder per match")
-    parser.add_argument("--planner", choices=["kingdom", "bred"], default="kingdom", help="the planner every Vanguard seat uses")
+    parser.add_argument("--planner", choices=["kingdom", "bred", "chooser"], default="kingdom", help="the planner every Vanguard seat uses")
     parser.add_argument("--months", type=int, default=0, help="the simulated months a bred turn may play, by default the plugin's own")
     parser.add_argument("--beyond", choices=["bare", "likeness", "truth"], default="bare", help="what a bred turn takes to lie past the fog")
     parser.add_argument("--worth", choices=["army", "lead"], default="army", help="what a bred turn judges a plan by: the sum of the hero armies, or the strongest hero")

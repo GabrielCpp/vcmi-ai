@@ -30,6 +30,7 @@
 #include "vanguard/foresight.h"
 #include "vanguard/kingdom.h"
 #include "vanguard/sim/campaigner.h"
+#include "vanguard/sim/chooser.h"
 #include "vanguard/sim/sightings.h"
 #include "vanguard/sim/start.h"
 
@@ -144,9 +145,43 @@ void VanguardAI::initGameInterface(std::shared_ptr<Environment> environment, std
 	choosePlanner();
 }
 
+vanguard::sim::Campaigner::Scout VanguardAI::makeScout()
+{
+	return [this, saved = 0, sightings = vanguard::sim::Sightings()]() mutable
+	{
+		vanguard::sim::Start start = survey(*cb, playerID, foes, false);
+		sightings.recall(start);
+		if(start.day != saved)
+			saveBelief(start, playerID);
+		saved = start.day;
+		return start;
+	};
+}
+
 void VanguardAI::choosePlanner()
 {
 	const char * choice = std::getenv("VANGUARD_PLANNER");
+	if(choice && std::string(choice) == "chooser")
+	{
+		vanguard::sim::Bearing bearing;
+		if(const char * time = std::getenv("VANGUARD_TURN_MS"))
+			bearing.time = std::chrono::milliseconds(std::max(1, std::atoi(time)));
+		if(const char * rounds = std::getenv("VANGUARD_ROUNDS"))
+			bearing.rounds = std::max(1, std::atoi(rounds));
+		if(const char * heroes = std::getenv("VANGUARD_HEROES"))
+			bearing.heroes = std::max(1, std::atoi(heroes));
+		if(const char * caution = std::getenv("VANGUARD_CAUTION"))
+			bearing.caution = std::clamp(std::atof(caution), 0.0, 1.0);
+		if(const char * strike = std::getenv("VANGUARD_STRIKE"))
+			bearing.strikeBar = std::clamp(std::atof(strike), 0.0, 1.0);
+		if(const char * experience = std::getenv("VANGUARD_EXPERIENCE"))
+			bearing.experienceGold = std::max(0.0, std::atof(experience));
+		auto chosen = std::make_unique<vanguard::sim::Chooser>(makeScout(), std::make_shared<vanguard::sim::RatioOdds>(), bearing);
+		chooser = chosen.get();
+		planner = std::move(chosen);
+		logAi->info("Vanguard %s: chooser planner, %d rounds or %d ms a turn, caution %.3f, strike %.3f, %d heroes", playerID.toString(), bearing.rounds, static_cast<int>(bearing.time->count()), bearing.caution, bearing.strikeBar, bearing.heroes);
+		return;
+	}
 	if(!choice || std::string(choice) != "bred")
 	{
 		planner = std::make_unique<vanguard::Kingdom>(vanguard::makeKingdom());
@@ -203,15 +238,7 @@ void VanguardAI::choosePlanner()
 	if(!drill.judged)
 		reckoning = std::make_shared<vanguard::sim::EveryEvening>();
 	auto bred = std::make_unique<vanguard::sim::Campaigner>(
-		[this, saved = 0, sightings = vanguard::sim::Sightings()]() mutable
-		{
-			vanguard::sim::Start start = survey(*cb, playerID, foes, false);
-			sightings.recall(start);
-			if(start.day != saved)
-				saveBelief(start, playerID);
-			saved = start.day;
-			return start;
-		},
+		makeScout(),
 		std::make_shared<vanguard::sim::Niches>(), std::make_shared<vanguard::sim::RatioOdds>(), drill, beyond, worth, reckoning);
 	campaigner = bred.get();
 	planner = std::move(bred);
@@ -359,6 +386,11 @@ void VanguardAI::takeTurn()
 			const vanguard::sim::DayRow & expects = outlook.evening;
 			logAi->info("Vanguard %s day %d: holds army %d garrison %d gold %d heroes %d taken %d", playerID.toString(), day, static_cast<int>(holds.army), static_cast<int>(holds.garrison), static_cast<int>(holds.gold), holds.heroes, holds.taken);
 			logAi->info("Vanguard %s day %d: expects army %d garrison %d gold %d heroes %d taken %d troops %d builds %d hires %d found %d won %d lost %d", playerID.toString(), day, static_cast<int>(expects.army), static_cast<int>(expects.garrison), static_cast<int>(expects.gold), expects.heroes, expects.taken, static_cast<int>(expects.tally.troopGold), static_cast<int>(expects.tally.buildGold), static_cast<int>(expects.tally.hireGold), static_cast<int>(expects.tally.foundGold), expects.won, expects.lost);
+		}
+		if(chooser)
+		{
+			const vanguard::sim::Plan & made = chooser->lastPlan();
+			logAi->info("Vanguard %s day %d: chooser lead %d, first build %d, targets %d", playerID.toString(), day, made.lead, made.builds.empty() || made.builds[0].empty() ? -1 : made.builds[0][0], static_cast<int>(made.targets.size()));
 		}
 		if(campaigner)
 		{
