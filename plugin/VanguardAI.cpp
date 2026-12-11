@@ -176,6 +176,16 @@ void VanguardAI::choosePlanner()
 			bearing.strikeBar = std::clamp(std::atof(strike), 0.0, 1.0);
 		if(const char * experience = std::getenv("VANGUARD_EXPERIENCE"))
 			bearing.experienceGold = std::max(0.0, std::atof(experience));
+		if(const char * perTown = std::getenv("VANGUARD_PER_TOWN"))
+			bearing.perTown = std::max(0, std::atoi(perTown));
+		if(const char * heroCap = std::getenv("VANGUARD_HERO_CAP"))
+			bearing.heroCap = std::max(1, std::atoi(heroCap));
+		if(const char * claimAhead = std::getenv("VANGUARD_CLAIM_AHEAD"))
+			bearing.claimAhead = std::max(0, std::atoi(claimAhead));
+		if(const char * lowDwellings = std::getenv("VANGUARD_LOW_DWELLINGS"))
+			bearing.lowDwellings = std::max(0, std::atoi(lowDwellings));
+		if(const char * flagFloor = std::getenv("VANGUARD_FLAG_FLOOR"))
+			bearing.flagFloor = std::max(0.0, std::atof(flagFloor));
 		auto chosen = std::make_unique<vanguard::sim::Chooser>(makeScout(), std::make_shared<vanguard::sim::RatioOdds>(), bearing);
 		chooser = chosen.get();
 		planner = std::move(chosen);
