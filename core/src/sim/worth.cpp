@@ -1,5 +1,6 @@
 #include "vanguard/sim/worth.h"
 
+#include "vanguard/sim/atlas.h"
 #include "vanguard/sim/campaign.h"
 #include "vanguard/sim/rulebook.h"
 
@@ -110,6 +111,30 @@ double TailWorth::of(const Rulebook & rulebook, const Position & position) const
 		if(hero.alive)
 			tail += static_cast<double>(hero.army.total()) * (hero.might - hero.born);
 	return inner->of(rulebook, position) + stretch * (tail + static_cast<double>(position.income[Res::Gold] * span) / Habits{}.armyGold);
+}
+
+int revealed(const Atlas & atlas, const Position & position)
+{
+	const int gap = std::max(1, atlas.options().lookoutGap);
+	int total = 0;
+	for(Node node = 0; node < atlas.size(); ++node)
+	{
+		const NodeInfo & info = atlas.node(node);
+		if(info.kind == NodeKind::Lookout && (position.marks[node] & Taken))
+			total += std::min(info.unseen, gap * gap);
+	}
+	return total;
+}
+
+RevealWorth::RevealWorth(std::shared_ptr<const Worth> inner, double price)
+	: inner(std::move(inner))
+	, price(price)
+{
+}
+
+double RevealWorth::of(const Rulebook & rulebook, const Position & position) const
+{
+	return inner->of(rulebook, position) + price * revealed(rulebook.atlas(), position) / Habits{}.armyGold;
 }
 
 double LastEvening::of(const std::vector<double> & evenings) const

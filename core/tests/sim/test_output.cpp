@@ -1,5 +1,6 @@
 #include "world.h"
 
+#include "vanguard/sim/breeder.h"
 #include "vanguard/sim/campaign.h"
 #include "vanguard/sim/worth.h"
 
@@ -150,4 +151,80 @@ TEST(Output, TailWorthCreditsGoldIncomePastTheHorizon)
 	const TailWorth tail(std::make_shared<const OutputWorth>(Fortnight), 5.0, Fortnight);
 	const double inner = OutputWorth(Fortnight).of(earning.rules, earning.position) - OutputWorth(Fortnight).of(world.rules, world.position);
 	EXPECT_NEAR(tail.of(earning.rules, earning.position) - tail.of(world.rules, world.position) - inner, 5.0 * Fortnight * 1000 / Habits{}.armyGold, 1e-6);
+}
+
+namespace
+{
+
+Start fogged()
+{
+	Start start = grass(11, 11);
+	std::fill(start.ground.seen.begin(), start.ground.seen.end(), 0);
+	addHero(start, 0, 0);
+	return start;
+}
+
+Node lookoutOf(const World & world)
+{
+	return world.atlas.size() - 1;
+}
+
+}
+
+TEST(Output, RevealCountsTheUnseenTilesOfASightedLookout)
+{
+	AtlasOptions options;
+	options.lookoutGap = 11;
+	World world(fogged(), options);
+	const Node lookout = lookoutOf(world);
+	ASSERT_EQ(world.atlas.node(lookout).kind, NodeKind::Lookout);
+	EXPECT_EQ(revealed(world.atlas, world.position), 0);
+	world.position.marks[lookout] |= Taken;
+	EXPECT_EQ(revealed(world.atlas, world.position), 81);
+}
+
+TEST(Output, RevealCapsALookoutAtItsCell)
+{
+	AtlasOptions options;
+	options.lookoutGap = 5;
+	World world(fogged(), options);
+	const Node lookout = lookoutOf(world);
+	ASSERT_EQ(world.atlas.node(lookout).kind, NodeKind::Lookout);
+	ASSERT_GT(world.atlas.node(lookout).unseen, 25);
+	world.position.marks[lookout] |= Taken;
+	EXPECT_EQ(revealed(world.atlas, world.position), 25);
+}
+
+TEST(Output, RevealWorthAddsThePriceOfTheSightedTiles)
+{
+	AtlasOptions options;
+	options.lookoutGap = 11;
+	World world(fogged(), options);
+	const auto inner = std::make_shared<const ArmyWorth>();
+	const RevealWorth priced(inner, 25.0);
+	const double before = priced.of(world.rules, world.position);
+	world.position.marks[lookoutOf(world)] |= Taken;
+	EXPECT_NEAR(priced.of(world.rules, world.position) - before, 25.0 * 81 / Habits{}.armyGold, 1e-6);
+}
+
+TEST(Play, ARevealPriceRanksAWalkIntoTheFogAboveStandingStill)
+{
+	Start start = grass(24, 12);
+	for(int y = 0; y < 12; ++y)
+		for(int x = 12; x < 24; ++x)
+			start.ground.seen[static_cast<size_t>(y) * 24 + x] = 0;
+	addHero(start, 0, 6);
+	AtlasOptions options;
+	options.lookoutGap = 6;
+	World world(start, options);
+	Plan still;
+	still.habits.explore = 0;
+	Plan walk;
+	const ArmyWorth army;
+	const RevealWorth priced(std::make_shared<const ArmyWorth>(), 25.0);
+	const EveryEvening reckoning;
+	const Season plain{world.rules, army, reckoning, world.position, 7, {0}, {}};
+	const Season revealing{world.rules, priced, reckoning, world.position, 7, {0}, {}};
+	EXPECT_DOUBLE_EQ(plain.score(still), plain.score(walk));
+	EXPECT_GT(revealing.score(walk), revealing.score(still));
 }

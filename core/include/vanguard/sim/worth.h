@@ -8,6 +8,7 @@
 namespace vanguard::sim
 {
 
+class Atlas;
 class Rulebook;
 
 class Worth
@@ -75,6 +76,19 @@ private:
 	std::shared_ptr<const Worth> inner;
 	double stretch;
 	int span;
+};
+
+int revealed(const Atlas & atlas, const Position & position);
+
+class RevealWorth : public Worth
+{
+public:
+	RevealWorth(std::shared_ptr<const Worth> inner, double price);
+	double of(const Rulebook & rulebook, const Position & position) const override;
+
+private:
+	std::shared_ptr<const Worth> inner;
+	double price;
 };
 
 class Reckoning
