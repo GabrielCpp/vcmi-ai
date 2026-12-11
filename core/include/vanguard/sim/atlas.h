@@ -13,6 +13,8 @@
 namespace vanguard::sim
 {
 
+inline constexpr int FlightStep = 100;
+
 using Node = int;
 inline constexpr Node NoNode = -1;
 
@@ -58,6 +60,7 @@ struct Way
 {
 	Node to = NoNode;
 	int cost = 0;
+	int flight = 0;
 	int firstStop = 0;
 	int stopCount = 0;
 	int firstSight = 0;
@@ -89,6 +92,7 @@ public:
 	Node campNode(int hero) const;
 	std::span<const Node> rivals() const;
 	std::span<const int> merchants() const;
+	std::vector<Node> within(Node node, int rangeX, int rangeY) const;
 	std::span<const Way> ways(Node from) const;
 	const Way * way(Node from, Node to) const;
 	std::span<const Stop> stops(const Way & way) const;

@@ -42,6 +42,9 @@ public:
 	bool forge(Position & position, int captain, int seat, int machine) const;
 	bool shop(Position & position, int captain, int place, int offer) const;
 	bool portal(Position & position, int captain, int seat) const;
+	bool door(Position & position, int captain, Node to) const;
+	bool fly(Position & position, int captain) const;
+	int cost(const Captain & hero, const Way & way) const;
 	int grows(const Position & position, int seat, int level) const;
 	int64_t sells(const Position & position, int seat, int weeks) const;
 	void rally(Position & position) const;

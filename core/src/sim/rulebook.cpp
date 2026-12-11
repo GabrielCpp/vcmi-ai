@@ -220,7 +220,7 @@ bool Rulebook::nears(const Position & position, Node rival, const Captain & hero
 	if(hero.to == NoNode || hero.gone <= 0)
 		return reaches(position, rival, hero.at, reach);
 	const Way * leg = atlas_.way(hero.at, hero.to);
-	int left = leg ? std::max(0, leg->cost - hero.gone) : 0;
+	int left = leg ? std::max(0, cost(hero, *leg) - hero.gone) : 0;
 	if(reaches(position, rival, hero.at, reach - hero.gone) || reaches(position, rival, hero.to, reach - left))
 		return true;
 	const int dAt = atlas_.stalk(rival, hero.at);
@@ -541,6 +541,14 @@ bool Rulebook::shop(Position & position, int captain, int place, int offer) cons
 	return true;
 }
 
+namespace
+{
+
+constexpr int DoorRangeX = 9;
+constexpr int DoorRangeY = 8;
+
+}
+
 bool Rulebook::portal(Position & position, int captain, int seat) const
 {
 	const Start & start = atlas_.start();
@@ -581,6 +589,60 @@ bool Rulebook::portal(Position & position, int captain, int seat) const
 	position.marks[node] |= Known;
 	visit(position, captain);
 	return true;
+}
+
+bool Rulebook::door(Position & position, int captain, Node to) const
+{
+	const Start & start = atlas_.start();
+	if(captain < 0 || captain >= static_cast<int>(position.captains.size()) || to < 0 || to >= atlas_.size())
+		return false;
+	Captain & hero = position.captains[captain];
+	if(!hero.alive || !hero.book || hero.to != NoNode || hero.gone != 0 || hero.points <= 0 || to == hero.at || !(position.marks[to] & Known))
+		return false;
+	const auto known = std::find_if(hero.spells.begin(), hero.spells.end(), [](const KnownSpell & spell) { return spell.key == "dimensionDoor"; });
+	if(known == hero.spells.end() || hero.mana < known->mana || hero.doors > known->mastery)
+		return false;
+	const std::vector<Node> reachable = atlas_.within(hero.at, DoorRangeX, DoorRangeY);
+	if(std::find(reachable.begin(), reachable.end(), to) == reachable.end())
+		return false;
+	for(const Captain & other : position.captains)
+		if(&other != &hero && other.alive && other.at == to && other.gone == 0)
+			return false;
+	const SpellCost & cost = known->mastery >= 3 ? start.rules.doorExpert : start.rules.door;
+	hero.mana -= known->mana;
+	hero.points = std::max(0, hero.points - cost.taken);
+	++hero.doors;
+	hero.at = to;
+	hero.aim = NoNode;
+	hero.carries = false;
+	position.marks[to] |= Known;
+	visit(position, captain);
+	return true;
+}
+
+bool Rulebook::fly(Position & position, int captain) const
+{
+	if(captain < 0 || captain >= static_cast<int>(position.captains.size()))
+		return false;
+	Captain & hero = position.captains[captain];
+	if(!hero.alive || !hero.book || hero.flying || hero.points <= 0)
+		return false;
+	const auto known = std::find_if(hero.spells.begin(), hero.spells.end(), [](const KnownSpell & spell) { return spell.key == "fly"; });
+	if(known == hero.spells.end() || hero.mana < known->mana)
+		return false;
+	hero.mana -= known->mana;
+	hero.flying = true;
+	return true;
+}
+
+int Rulebook::cost(const Captain & hero, const Way & way) const
+{
+	if(!hero.flying)
+		return way.cost;
+	const auto known = std::find_if(hero.spells.begin(), hero.spells.end(), [](const KnownSpell & spell) { return spell.key == "fly"; });
+	const int mastery = known == hero.spells.end() ? 1 : known->mastery;
+	const int penalty = mastery >= 3 ? 0 : mastery == 2 ? 20 : 40;
+	return std::min(way.cost, way.flight * (100 + penalty) / 100);
 }
 
 int Rulebook::grows(const Position & position, int seat, int level) const
@@ -813,7 +875,8 @@ bool Rulebook::march(Position & position, int index) const
 		hero.carries = false;
 		return false;
 	}
-	int spend = std::max(0, std::min(hero.points, way->cost - hero.gone));
+	const int price = cost(hero, *way);
+	int spend = std::max(0, std::min(hero.points, price - hero.gone));
 	for(const Stop & stop : atlas_.stops(*way))
 	{
 		if(stop.at <= hero.gone || stop.at > hero.gone + spend)
@@ -826,7 +889,7 @@ bool Rulebook::march(Position & position, int index) const
 	}
 	hero.gone += spend;
 	hero.points -= spend;
-	if(hero.gone < way->cost)
+	if(hero.gone < price)
 		return true;
 
 	Node reached = hero.to;
@@ -1197,6 +1260,8 @@ void Rulebook::dawn(Position & position) const
 		hero.daily = pace(position, static_cast<int>(captain));
 		hero.points = hero.daily;
 		hero.mana = std::min(hero.manaCap, hero.mana + hero.manaDaily);
+		hero.doors = 0;
+		hero.flying = false;
 		if(const int seat = seatUnder(position, static_cast<int>(captain)); seat >= 0 && guildOf(position, seat) > 0)
 			hero.mana = hero.manaCap;
 	}

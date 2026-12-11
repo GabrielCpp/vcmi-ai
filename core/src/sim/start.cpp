@@ -491,6 +491,10 @@ void write(const Start & start, std::ostream & out)
 		out << "portal " << start.rules.portal.needed << ' ' << start.rules.portal.taken << '\n';
 	if(start.rules.portalExpert != SpellCost{200, 200})
 		out << "portalexpert " << start.rules.portalExpert.needed << ' ' << start.rules.portalExpert.taken << '\n';
+	if(start.rules.door != SpellCost{0, 300})
+		out << "door " << start.rules.door.needed << ' ' << start.rules.door.taken << '\n';
+	if(start.rules.doorExpert != SpellCost{0, 200})
+		out << "doorexpert " << start.rules.doorExpert.needed << ' ' << start.rules.doorExpert.taken << '\n';
 	out << "growth " << start.rules.guardGrowth << '\n';
 	out << "sale " << text(start.rules.sale) << '\n';
 	out << "price " << text(start.rules.price) << '\n';
@@ -700,6 +704,16 @@ Start read(std::istream & in)
 		{
 			start.rules.portal.needed = line.value<int>();
 			start.rules.portal.taken = line.value<int>();
+		}
+		else if(key == "door")
+		{
+			start.rules.door.needed = line.value<int>();
+			start.rules.door.taken = line.value<int>();
+		}
+		else if(key == "doorexpert")
+		{
+			start.rules.doorExpert.needed = line.value<int>();
+			start.rules.doorExpert.taken = line.value<int>();
 		}
 		else if(key == "portalexpert")
 		{

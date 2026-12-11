@@ -12,7 +12,7 @@
 namespace vanguard::sim
 {
 
-inline constexpr int StartVersion = 11;
+inline constexpr int StartVersion = 12;
 
 enum class Renewal
 {
@@ -194,6 +194,8 @@ struct Rules
 	int64_t bookCost = 500;
 	SpellCost portal;
 	SpellCost portalExpert{200, 200};
+	SpellCost door{0, 300};
+	SpellCost doorExpert{0, 200};
 	int guardGrowth = 0;
 	Resources sale;
 	Resources price;

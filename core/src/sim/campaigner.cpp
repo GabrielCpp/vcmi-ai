@@ -257,9 +257,12 @@ private:
 		if(!marches(cast.captain))
 			return;
 		const ObjectId hero = heroes[cast.captain];
-		const Tile target = atlas.node(cast.node).tile;
+		const bool placed = cast.node != NoNode;
+		const Tile target = placed ? atlas.node(cast.node).tile : Tile{-1, -1, -1};
 		const bool done = game.cast(hero, cast.spell, target);
 		report.events.push_back(Spent{vanguard::Cast{hero, cast.spell, target}, done ? 1 : 0});
+		if(!placed)
+			return;
 		if(done && cast.captain < static_cast<int>(at.size()))
 		{
 			at[cast.captain] = cast.node;

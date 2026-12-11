@@ -1169,10 +1169,7 @@ TEST(Campaign, APortalBeatsAFourDayWalkHome)
 	const int town = addTown(start, 0, 0);
 	start.towns[town].garrison = Army(500);
 	const int hero = addHero(start, 50, 0);
-	start.heroes[hero].book = true;
-	start.heroes[hero].mana = 20;
-	start.heroes[hero].manaCap = 20;
-	start.heroes[hero].spells = {KnownSpell{"townPortal", 8, 1}};
+	bless(start, hero, 20, std::vector<KnownSpell>{KnownSpell{"townPortal", 8, 1}});
 	AtlasOptions wide = quiet();
 	wide.reach = 10000;
 	World world(start, wide);
@@ -1185,4 +1182,47 @@ TEST(Campaign, APortalBeatsAFourDayWalkHome)
 	World walker(bare, wide);
 	for(const Order & order : today(walker.rules, walker.position, plan, 6))
 		EXPECT_FALSE(std::holds_alternative<Cast>(order));
+}
+
+TEST(Campaign, TheGeneralDoorsPastAGuardItWouldLose)
+{
+	Start start = grass(30, 1);
+	const int hero = addHero(start, 0, 0);
+	bless(start, hero, 40, std::vector<KnownSpell>{KnownSpell{"dimensionDoor", 15, 1}});
+	const int guard = addPlace(start, 4, 0);
+	start.places[guard].zone = true;
+	start.places[guard].guard = 100000;
+	const int prize = addPlace(start, 8, 0);
+	start.places[prize].gift.once[Res::Gold] = 500;
+	RatioOdds odds;
+	Atlas atlas(start, quiet());
+	Rulebook rules(atlas, odds);
+	Plan plan;
+	plan.targets = {{Target{atlas.placeNode(prize), false}}};
+	const std::vector<Order> orders = today(rules, first(atlas, 1), plan, 3);
+	EXPECT_NE(std::find(orders.begin(), orders.end(), Order{(Cast{0, "dimensionDoor", atlas.placeNode(prize)})}), orders.end());
+	const Position end = oneDay(rules, first(atlas, 1), plan, 3);
+	EXPECT_EQ(end.purse[Res::Gold], 500);
+}
+
+TEST(Campaign, TheGeneralFliesWhenFlightSavesADay)
+{
+	Start start = grass(40, 4);
+	for(int y = 0; y < 4; ++y)
+		start.ground.step[start.ground.index({5, y, 0})] = 1000;
+	const int hero = addHero(start, 0, 0);
+	bless(start, hero, 20, std::vector<KnownSpell>{KnownSpell{"fly", 10, 3}});
+	const int prize = addPlace(start, 14, 0);
+	start.places[prize].gift.once[Res::Gold] = 500;
+	AtlasOptions wide = quiet();
+	wide.reach = 10000;
+	World world(start, wide);
+	Plan plan;
+	plan.targets = {{Target{world.place(prize), false}}};
+	const std::vector<Order> orders = today(world.rules, world.position, plan, 3);
+	const auto cast = std::find(orders.begin(), orders.end(), Order{(Cast{0, "fly", NoNode})});
+	const auto leg = std::find(orders.begin(), orders.end(), Order{(Leg{0, world.place(prize), false})});
+	ASSERT_NE(cast, orders.end());
+	ASSERT_NE(leg, orders.end());
+	EXPECT_LT(cast, leg);
 }

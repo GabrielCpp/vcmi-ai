@@ -737,6 +737,8 @@ Revision log:
 - R69. Section 2, Herald and Judgement. The general casts Town Portal (simulator r69). The reason: a
   general that walked four days to a town it could reach in an instant lost those days. The Herald
   gains the `Cast` order and `Commands` the `cast` call.
+- R70. Section 2, Herald and Judgement. The general casts Dimension Door and Fly (simulator r70). The
+  reason: a guard or a long detour stopped a general that held a spell to skip it.
 
 Lookups resolved:
 

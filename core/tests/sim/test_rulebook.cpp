@@ -1621,10 +1621,7 @@ Start portalStart(int mastery)
 	addTown(start, 0, 0);
 	addTown(start, 29, 3);
 	const int hero = addHero(start, 20, 0);
-	start.heroes[hero].book = true;
-	start.heroes[hero].mana = 20;
-	start.heroes[hero].manaCap = 20;
-	start.heroes[hero].spells = {KnownSpell{"townPortal", 8, mastery}};
+	bless(start, hero, 20, std::vector<KnownSpell>{KnownSpell{"townPortal", 8, mastery}});
 	return start;
 }
 
@@ -1673,4 +1670,69 @@ TEST(Rulebook, PortalFailsOnATownAnotherHeroHolds)
 	addHero(start, 29, 3);
 	World world(start);
 	EXPECT_FALSE(world.rules.portal(world.position, 0, 1));
+}
+
+namespace
+{
+
+Start doorStart(int mastery)
+{
+	Start start = grass(30, 1);
+	const int hero = addHero(start, 0, 0);
+	bless(start, hero, 40, std::vector<KnownSpell>{KnownSpell{"dimensionDoor", 15, mastery}, KnownSpell{"fly", 10, 3}});
+	const int guard = addPlace(start, 4, 0);
+	start.places[guard].zone = true;
+	start.places[guard].guard = 100000;
+	addPlace(start, 8, 0);
+	addPlace(start, 20, 0);
+	return start;
+}
+
+}
+
+TEST(Rulebook, DoorJumpsPastAGuard)
+{
+	World world(doorStart(0));
+	const Node goal = world.place(1);
+	ASSERT_TRUE(world.rules.door(world.position, 0, goal));
+	const Captain & hero = world.position.captains[0];
+	EXPECT_EQ(hero.at, goal);
+	EXPECT_EQ(hero.mana, 25);
+	EXPECT_EQ(hero.points, 1200);
+	EXPECT_FALSE(world.position.marks[world.place(0)] & Fallen);
+	EXPECT_FALSE(world.rules.door(world.position, 0, world.place(0)));
+}
+
+TEST(Rulebook, ADoorHasARangeAndACountPerDay)
+{
+	World world(doorStart(0));
+	EXPECT_FALSE(world.rules.door(world.position, 0, world.place(2)));
+	ASSERT_TRUE(world.rules.door(world.position, 0, world.place(1)));
+	EXPECT_FALSE(world.rules.door(world.position, 0, world.place(0)));
+	World twice(doorStart(1));
+	ASSERT_TRUE(twice.rules.door(twice.position, 0, twice.place(1)));
+	EXPECT_TRUE(twice.rules.door(twice.position, 0, twice.place(0)));
+	EXPECT_FALSE(twice.rules.door(twice.position, 0, twice.place(1)));
+}
+
+TEST(Rulebook, FlightCutsTheWay)
+{
+	Start start = grass(30, 4);
+	for(int y = 0; y < 4; ++y)
+		start.ground.step[start.ground.index({5, y, 0})] = 300;
+	const int hero = addHero(start, 0, 0);
+	bless(start, hero, 20, std::vector<KnownSpell>{KnownSpell{"fly", 10, 3}});
+	addPlace(start, 10, 0);
+	World world(start);
+	const Way * way = world.atlas.way(world.position.captains[0].at, world.place(0));
+	ASSERT_NE(way, nullptr);
+	EXPECT_EQ(way->flight, 1000);
+	EXPECT_EQ(world.rules.cost(world.position.captains[0], *way), way->cost);
+	ASSERT_TRUE(world.rules.fly(world.position, 0));
+	EXPECT_EQ(world.rules.cost(world.position.captains[0], *way), 1000);
+	EXPECT_LT(1000, way->cost);
+	EXPECT_EQ(world.position.captains[0].mana, 10);
+	EXPECT_FALSE(world.rules.fly(world.position, 0));
+	world.rules.dawn(world.position);
+	EXPECT_FALSE(world.position.captains[0].flying);
 }

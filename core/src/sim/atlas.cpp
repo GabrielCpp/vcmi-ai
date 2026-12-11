@@ -225,6 +225,21 @@ std::span<const Way> Atlas::ways(Node from) const
 	return {ways_.data() + wayStart_[from], ways_.data() + wayStart_[from + 1]};
 }
 
+std::vector<Node> Atlas::within(Node node, int rangeX, int rangeY) const
+{
+	std::vector<Node> found;
+	if(node < 0 || node >= size())
+		return found;
+	const Tile at = nodes_[node].tile;
+	for(Node other = 0; other < size(); ++other)
+	{
+		const NodeInfo & info = nodes_[other];
+		if(other != node && info.kind != NodeKind::Camp && info.tile.z == at.z && std::abs(info.tile.x - at.x) <= rangeX && std::abs(info.tile.y - at.y) <= rangeY)
+			found.push_back(other);
+	}
+	return found;
+}
+
 const Way * Atlas::way(Node from, Node to) const
 {
 	if(from < 0 || from >= size())
@@ -570,6 +585,9 @@ void Atlas::search(Node from, Scratch & scratch)
 		Way way;
 		way.to = to;
 		way.cost = scratch.real[index];
+		const Tile here = nodes_[from].tile;
+		const Tile there = nodes_[to].tile;
+		way.flight = here.z == there.z ? std::min(way.cost, std::max(std::abs(here.x - there.x), std::abs(here.y - there.y)) * FlightStep) : way.cost;
 		way.firstStop = static_cast<int>(stops_.size());
 		for(size_t i = 1; i < path.size(); ++i)
 			for(Node guard : scratch.zonesAt(path[i]))

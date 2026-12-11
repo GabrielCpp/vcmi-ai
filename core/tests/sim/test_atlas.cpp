@@ -477,3 +477,21 @@ TEST(Atlas, AMixedCellKeepsItsLookoutOnSeenGround)
 	EXPECT_FALSE(atlas.node(mixed).fog);
 	EXPECT_EQ(lookoutAt(atlas, {10, 3, 0}), NoNode);
 }
+
+TEST(Atlas, WithinFindsNodesAcrossABlock)
+{
+	Start start = grass(30, 20);
+	addHero(start, 5, 0);
+	const int near = addPlace(start, 14, 0);
+	const int far = addPlace(start, 15, 0);
+	const int below = addPlace(start, 5, 8);
+	const int past = addPlace(start, 5, 9);
+	Atlas atlas(start, quiet());
+	const std::vector<Node> found = atlas.within(atlas.campNode(0), 9, 8);
+	auto has = [&](int place) { return std::find(found.begin(), found.end(), atlas.placeNode(place)) != found.end(); };
+	EXPECT_TRUE(has(near));
+	EXPECT_FALSE(has(far));
+	EXPECT_TRUE(has(below));
+	EXPECT_FALSE(has(past));
+	EXPECT_EQ(std::find(found.begin(), found.end(), atlas.campNode(0)), found.end());
+}

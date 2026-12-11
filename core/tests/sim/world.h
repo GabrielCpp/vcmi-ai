@@ -103,6 +103,14 @@ inline int addHero(Start & start, int x, int y, int z = 0)
 	return static_cast<int>(start.heroes.size()) - 1;
 }
 
+inline void bless(Start & start, int hero, int mana, std::vector<KnownSpell> spells)
+{
+	start.heroes[hero].book = true;
+	start.heroes[hero].mana = mana;
+	start.heroes[hero].manaCap = mana;
+	start.heroes[hero].spells = std::move(spells);
+}
+
 inline Start corridor()
 {
 	Start start = grass(11, 2);
