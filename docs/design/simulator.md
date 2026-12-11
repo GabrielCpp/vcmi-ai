@@ -786,8 +786,16 @@ Revision log:
   - The cause. Over `runs/h0-starts28` Vanguard used 93% of Nullkiller2's movement with 91% of its hero-days. Tiles uncovered a day fell from 77 in week 1 to 26 in week 2 and 11 in week 4. No worth counts land uncovered, `poolFrom()` offers Known nodes only, and a fog lookout is Known only when its tile is seen, so the breeder keeps plans that collect what is already seen.
   - The rule. `revealed(atlas, position)` sums `min(unseen, gap * gap)` over every lookout marked Taken. `RevealWorth(inner, price)` adds `price * revealed / armyGold` to the inner worth. `Rulebook::march` marks a lookout Taken when a way passes within sight, so a plan earns the price for land it walks past.
   - Rejected. Marking fog lookouts Known. Raising the default explore habit.
-  - Replayed. Pending.
-  - Result. Pending.
+  - Replayed. Mornings 4, 8, 12, 16 and 20 of the Vanguard seat in the 36 games of `runs/h0-starts28` (180 mornings), planned with `--rolling --worth tail --reckon every --beyond likeness --months 300 --orders --fresh --reveal P`. Medians and totals over the 180, in the first drawn land unless marked seen:
+
+    | P | evening revealed seen | ahead revealed land | towns | mines | dwellings | won | lost |
+    |---|---|---|---|---|---|---|---|
+    | 0 | 48 / 10756 | 873.5 / 190760 | 0 / 31 | 6 / 1433 | 4 / 951 | 8 / 1743 | 0 / 50 |
+    | 12 | 53.5 / 11361 | 976 / 203416 | 0 / 30 | 6 / 1534 | 4.5 / 1028 | 9 / 1834 | 0 / 51 |
+    | 25 | 55 / 11523 | 1097 / 217913 | 0 / 30 | 6 / 1605 | 4 / 1057 | 10 / 1934 | 0 / 49 |
+    | 50 | 57.5 / 11680 | 1075.5 / 223823 | 0 / 27 | 6.5 / 1640 | 5 / 1023 | 9 / 1963 | 0 / 46 |
+    | 100 | 56 / 11390 | 1211 / 238077 | 0 / 26 | 7 / 1761 | 5 / 1107 | 9 / 2007 | 0 / 50 |
+  - Result. Rejected. The pass mark was a land ahead-line revealed median 1.5 times that of P=0, which is 1310. The best price, 100, reaches 1211, 1.39 times, and the seen-map median of the ahead line moves from 226 to 232.5. Holdings and won fights rise a little with the price but the plans do not go into the fog: the breeder's pool still offers Known nodes only, so a price on sighted tiles changes the order of seen targets and not the reach. The rule stays in the core and the tool as `--reveal`, with no plugin default. Next lever: let the pool offer fog lookouts (the reopen condition of decision 3).
   - Mapping. `revealed` and `RevealWorth` (`core/include/vanguard/sim/worth.h`, `core/src/sim/worth.cpp`).
   - Built. The core runs 527 tests, four new and red before the change: `Output.RevealCountsTheUnseenTilesOfASightedLookout`, `Output.RevealCapsALookoutAtItsCell`, `Output.RevealWorthAddsThePriceOfTheSightedTiles` and `Play.ARevealPriceRanksAWalkIntoTheFogAboveStandingStill`.
 
