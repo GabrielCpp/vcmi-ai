@@ -533,3 +533,43 @@ TEST(Chooser, SendsTheCourierToADwellingWhenItHasNoErrand)
 	ASSERT_FALSE(plan.targets[1].empty());
 	EXPECT_EQ(plan.targets[1].front().node, field.atlas.placeNode(1));
 }
+
+TEST(Chooser, TheLeadTakesAGuardedDwellingItBeats)
+{
+	Start start = dwelt(1000, true);
+	start.places.erase(start.places.begin());
+	Field field(start);
+	const Plan plan = field.plan();
+	ASSERT_EQ(plan.targets.size(), 3u);
+	ASSERT_NE(plan.lead, -1);
+	ASSERT_FALSE(plan.targets[plan.lead].empty());
+	EXPECT_EQ(plan.targets[plan.lead].front().node, field.atlas.placeNode(0));
+}
+
+TEST(Chooser, TheLeadKeepsAFatterPrizeOverAHolding)
+{
+	Start start = dwelt(1000, true);
+	start.heroes.resize(1);
+	start.places[0].gift.once[Res::Gold] = 1000000;
+	Field field(start);
+	const Plan plan = field.plan();
+	ASSERT_EQ(plan.targets.size(), 1u);
+	EXPECT_TRUE(plan.targets[0].empty());
+}
+
+TEST(Chooser, TheLeadNeverScouts)
+{
+	Start start = grass(40, 3);
+	fogFrom(start, 20, 100);
+	const int hero = addHero(start, 0, 0);
+	start.heroes[hero].army = Army(3000);
+	start.heroes[hero].daily = 300;
+	start.heroes[hero].points = 300;
+	Atlas atlas(start, gapped(6));
+	ASSERT_NE(fogLookout(atlas), NoNode);
+	RatioOdds odds;
+	Rulebook rules(atlas, odds);
+	const Plan plan = choose(rules, first(atlas, 1), -1, Bearing{});
+	ASSERT_EQ(plan.targets.size(), 1u);
+	EXPECT_TRUE(plan.targets[0].empty());
+}
