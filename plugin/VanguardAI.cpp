@@ -198,10 +198,21 @@ void VanguardAI::choosePlanner()
 			bearing.lowDwellings = std::max(0, std::atoi(lowDwellings));
 		if(const char * flagFloor = std::getenv("VANGUARD_FLAG_FLOOR"))
 			bearing.flagFloor = std::max(0.0, std::atof(flagFloor));
+		if(const char * given = std::getenv("VANGUARD_HAZARD"); given && *given)
+		{
+			try
+			{
+				bearing.hazard = vanguard::sim::parseHazard(given);
+			}
+			catch(const std::exception & error)
+			{
+				logAi->error("Vanguard %s: VANGUARD_HAZARD is ignored: %s", playerID.toString(), error.what());
+			}
+		}
 		auto chosen = std::make_unique<vanguard::sim::Chooser>(makeScout(), std::make_shared<vanguard::sim::RatioOdds>(), bearing);
 		chooser = chosen.get();
 		planner = std::move(chosen);
-		logAi->info("Vanguard %s: chooser planner, %d rounds or %d ms a turn, heroes %d, perTown %d, heroCap %d, caution %.3f, strike %.3f, experienceGold %.3f, claimAhead %d, lowDwellings %d, flagFloor %.3f", playerID.toString(), bearing.rounds, static_cast<int>(bearing.time->count()), bearing.heroes, bearing.perTown, bearing.heroCap, bearing.caution, bearing.strikeBar, bearing.experienceGold, bearing.claimAhead, bearing.lowDwellings, bearing.flagFloor);
+		logAi->info("Vanguard %s: chooser planner, %d rounds or %d ms a turn, heroes %d, perTown %d, heroCap %d, caution %.3f, strike %.3f, experienceGold %.3f, claimAhead %d, lowDwellings %d, flagFloor %.3f, hazard %s", playerID.toString(), bearing.rounds, static_cast<int>(bearing.time->count()), bearing.heroes, bearing.perTown, bearing.heroCap, bearing.caution, bearing.strikeBar, bearing.experienceGold, bearing.claimAhead, bearing.lowDwellings, bearing.flagFloor, bearing.hazard ? vanguard::sim::hazardText(*bearing.hazard) : std::string("none"));
 		return;
 	}
 	if(!choice || std::string(choice) != "bred")
