@@ -17,6 +17,15 @@ TEST(Scorer, ParsesNamedWeights)
 	EXPECT_THROW(parseScorer("worth=high"), std::invalid_argument);
 }
 
+TEST(Scorer, ParsesThePrizeWeight)
+{
+	const Scorer scorer = parseScorer("prize=0.5");
+	EXPECT_EQ(scorer[Feature::Prize], 0.5);
+	EXPECT_EQ(scorer[Feature::Home], 0.0);
+	EXPECT_EQ(featureName(Feature::Prize), "prize");
+	EXPECT_EQ(FeatureCount, 19u);
+}
+
 TEST(Scorer, TextRoundTrips)
 {
 	Scorer scorer;

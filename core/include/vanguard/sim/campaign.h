@@ -65,6 +65,8 @@ struct DayRow
 	int64_t lead = 0;
 };
 
+double giftGold(const Gift & gift, const Habits & habits, double wearer);
+
 DayRow dayRow(const Position & position);
 
 using Evening = std::function<void(const Position &)>;

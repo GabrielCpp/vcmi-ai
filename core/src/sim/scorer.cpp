@@ -11,7 +11,7 @@ std::string_view featureName(Feature feature)
 {
 	static constexpr std::array<std::string_view, FeatureCount> names = {
 		"worth", "days", "odds", "win", "risky", "mine", "dwelling", "neutralTown", "enemyTown",
-		"rival", "guard", "home", "lead", "share", "hazard", "threat", "experience", "bias"};
+		"rival", "guard", "home", "prize", "lead", "share", "hazard", "threat", "experience", "bias"};
 	return names[static_cast<size_t>(feature)];
 }
 

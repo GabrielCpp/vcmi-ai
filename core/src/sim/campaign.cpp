@@ -9,6 +9,22 @@
 namespace vanguard::sim
 {
 
+double giftGold(const Gift & gift, const Habits & habits, double wearer)
+{
+	double gold = 0.0;
+	if(gift.either && habits.learn)
+		gold += static_cast<double>(gift.experience) * habits.experienceGold;
+	else
+	{
+		gold += static_cast<double>(goldValue(gift.once));
+		if(!gift.either)
+			gold += static_cast<double>(gift.experience) * habits.experienceGold;
+	}
+	gold += static_cast<double>(gift.army.total()) * habits.armyGold;
+	gold += (gift.might - 1.0) * wearer * habits.armyGold;
+	return gold;
+}
+
 namespace
 {
 
@@ -226,21 +242,12 @@ Reading read(const Context & context, const Position & position, int captain, No
 			gain += net;
 		}
 		const Gift & gift = place.gift;
-		if(gift.either && habits.learn)
-			gain += static_cast<double>(gift.experience) * habits.experienceGold;
-		else
-		{
-			gain += static_cast<double>(goldValue(gift.once));
-			if(!gift.either)
-				gain += static_cast<double>(gift.experience) * habits.experienceGold;
-		}
+		gain += giftGold(gift, habits, static_cast<double>(hero.army.total()));
 		if(place.renewal == Renewal::Owned)
 		{
 			double left = std::max(0.0, static_cast<double>(context.lastDay - position.day) - days);
 			gain += static_cast<double>(goldValue(gift.daily)) * left;
 		}
-		gain += static_cast<double>(gift.army.total()) * habits.armyGold;
-		gain += (gift.might - 1.0) * static_cast<double>(hero.army.total()) * habits.armyGold;
 		for(size_t i = 0; i < gift.units.size(); ++i)
 			gain += BoughtShare * static_cast<double>(buyable(context, position, node, i) * gift.units[i].unitStrength) * habits.armyGold;
 		if(seat >= 0)

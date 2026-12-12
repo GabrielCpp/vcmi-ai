@@ -824,3 +824,77 @@ TEST(Chooser, ChoosesARivalHeroWithGoodOdds)
 	Field strong(duel(9000));
 	EXPECT_TRUE(strong.plan(-1, bearing).targets[0].empty());
 }
+
+namespace
+{
+
+Start gifted(const char * kind, int64_t gold, double might = 1.0, int x = 3)
+{
+	Start start = grass(30, 3);
+	const int hero = addHero(start, 0, 0);
+	start.heroes[hero].army = Army(3000);
+	start.heroes[hero].daily = 300;
+	start.heroes[hero].points = 300;
+	const int prize = addPlace(start, x, 0);
+	start.places[prize].kind = kind;
+	start.places[prize].gift.once[Res::Gold] = gold;
+	start.places[prize].gift.might = might;
+	return start;
+}
+
+Start leadAndSpare()
+{
+	Start start = grass(30, 3);
+	const std::pair<int, int64_t> heroes[] = {{0, 100000}, {1, 100}};
+	for(const auto & [x, force] : heroes)
+	{
+		const int hero = addHero(start, x, 0);
+		start.heroes[hero].army = Army(force);
+		start.heroes[hero].daily = 300;
+		start.heroes[hero].points = 300;
+	}
+	const int pile = addPlace(start, 3, 1);
+	start.places[pile].kind = "pile";
+	start.places[pile].gift.once[Res::Gold] = 100;
+	const int artifact = addPlace(start, 3, 2);
+	start.places[artifact].kind = "artifact";
+	start.places[artifact].gift.might = 1.05;
+	return start;
+}
+
+}
+
+TEST(Chooser, SendsAHeroToAPileWhenPrizeIsWeighed)
+{
+	Field field(gifted("pile", 1000));
+	const Node pile = field.atlas.placeNode(0);
+	const Plan plan = field.plan(-1, weighed("prize=1 worth=1 days=-1"));
+	ASSERT_FALSE(plan.targets[0].empty());
+	EXPECT_EQ(plan.targets[0].front().node, pile);
+	EXPECT_TRUE(legOf(field.day(plan), 0, pile));
+	EXPECT_EQ(field.plan(-1, weighed("worth=1 days=-1")), field.plan());
+}
+
+TEST(Chooser, PricesAnArtifactAgainstTheLeadsArmy)
+{
+	Field field(leadAndSpare());
+	const Plan plan = field.plan(-1, weighed("prize=1 worth=1 days=-1 lead=-100"));
+	ASSERT_EQ(plan.lead, 0);
+	ASSERT_FALSE(plan.targets[1].empty());
+	EXPECT_EQ(plan.targets[1].front().node, field.atlas.placeNode(1));
+}
+
+TEST(Chooser, SkipsABoostWithNoGiftOrAlreadyUsed)
+{
+	const Bearing bearing = weighed("prize=1 worth=1 days=-1");
+	Field empty(gifted("boost", 0));
+	EXPECT_TRUE(empty.plan(-1, bearing).targets[0].empty());
+	Field fresh(gifted("boost", 500));
+	ASSERT_FALSE(fresh.plan(-1, bearing).targets[0].empty());
+	Start used = gifted("boost", 500);
+	used.places[0].renewal = Renewal::PerHero;
+	Field spent(used);
+	ASSERT_FALSE(spent.plan(-1, bearing).targets[0].empty());
+	spent.position.visitedBy[spent.atlas.placeNode(0)] |= 1;
+	EXPECT_TRUE(spent.plan(-1, bearing).targets[0].empty());
+}

@@ -22,6 +22,7 @@ enum class Feature
 	Rival,
 	Guard,
 	Home,
+	Prize,
 	Lead,
 	Share,
 	Hazard,

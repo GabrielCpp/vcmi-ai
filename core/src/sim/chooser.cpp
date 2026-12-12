@@ -260,7 +260,8 @@ enum class Kind
 	EnemyTown,
 	Rival,
 	Guard,
-	Home
+	Home,
+	Prize
 };
 
 struct Candidate
@@ -290,6 +291,13 @@ std::vector<Candidate> candidates(const Rulebook & rulebook, const Position & po
 	{
 		return static_cast<double>(place.guardExperience * strength / std::max<int64_t>(1, place.guard)) * plan.habits.experienceGold;
 	};
+	const bool prizes = (*bearing.scorer)[Feature::Prize] != 0.0;
+	const double leadArmy = plan.lead >= 0 ? static_cast<double>(position.captains[plan.lead].army.total()) : 0.0;
+	const auto prizeWorth = [&](const PlaceSpec * place, uint8_t marks)
+	{
+		const bool kind = place && (place->kind == "pile" || place->kind == "chest" || place->kind == "artifact" || place->kind == "boost");
+		return prizes && kind && (marks & Known) && !(marks & Taken) ? giftGold(place->gift, plan.habits, leadArmy) : 0.0;
+	};
 	std::vector<Candidate> found;
 	for(Node node = 0; node < atlas.size(); ++node)
 	{
@@ -307,6 +315,11 @@ std::vector<Candidate> candidates(const Rulebook & rulebook, const Position & po
 			else
 				candidate.kind = place->kind == "dwelling" ? Kind::Dwelling : Kind::Mine;
 			candidate.worth = *worth;
+		}
+		else if(const double gift = prizeWorth(place, marks); gift > 0.0)
+		{
+			candidate.kind = Kind::Prize;
+			candidate.worth = gift;
 		}
 		else if(place && place->kind != "rival" && place->kind != "dwelling" && place->renewal != Renewal::Owned && place->guard > 0 && (marks & Known) && !(marks & Fallen))
 		{
@@ -404,6 +417,8 @@ void assign(const Rulebook & rulebook, const Position & position, Plan & plan, c
 		{
 			const int walk = atlas.far(hero.at, candidate.node);
 			if(walk < 0 || aimed(plan, candidate.node))
+				continue;
+			if(candidate.kind == Kind::Prize && atlas.place(candidate.node)->renewal == Renewal::PerHero && (position.visitedBy[candidate.node] & (1u << (captain % 8))))
 				continue;
 			Features features{};
 			const auto set = [&](Feature feature, double value) { features[static_cast<size_t>(feature)] = value; };
