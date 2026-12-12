@@ -35,6 +35,7 @@ add_library(vanguard_core STATIC
 	src/sim/beyond.cpp
 	src/sim/sightings.cpp
 	src/sim/rivalry.cpp
+	src/sim/hazard.cpp
 )
 target_include_directories(vanguard_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_compile_features(vanguard_core PUBLIC cxx_std_20)
@@ -74,6 +75,7 @@ if(VANGUARD_TOP_LEVEL)
 		tests/sim/test_beyond.cpp
 		tests/sim/test_sightings.cpp
 		tests/sim/test_rivalry.cpp
+		tests/sim/test_hazard.cpp
 		tests/sim/test_chooser.cpp
 	)
 	target_link_libraries(vanguard_core_tests PRIVATE vanguard_core gtest gtest_main)
