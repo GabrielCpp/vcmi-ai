@@ -135,7 +135,7 @@ def main() -> int:
     if slopes:
         fitted["rate"] = round(statistics.median(slopes), 6)
     if ratios and intercepts:
-        fitted["lead"] = round(percentile(ratios, 0.9) * math.exp(statistics.median(intercepts)), 3)
+        fitted["lead"] = round(percentile(ratios, 0.9) * math.exp(statistics.median(intercepts)))
     if reaches:
         fitted["pace"] = int(statistics.median(reaches))
 
