@@ -398,7 +398,10 @@ struct Reader
 		if(owner == player)
 			out.owner = vanguard::Owner::Us;
 		else if(owner.isValidPlayer())
+		{
 			out.owner = vanguard::Owner::Other;
+			out.player = owner.getNum();
+		}
 
 		if(object.ID == Obj::MONSTER)
 		{
@@ -672,8 +675,15 @@ sim::Start survey(CCallback & cb, PlayerColor player, const Foes & foes, bool pa
 		const bool seen = ground.seen[ground.index(tileOf(at))] != 0;
 		if(object->ID == Obj::HERO)
 		{
-			if(seen && roams(dynamic_cast<const CGHeroInstance &>(*object)))
+			const auto & hero = dynamic_cast<const CGHeroInstance &>(*object);
+			if(seen && roams(hero))
 				rivals.push_back(reader.place(*object, true));
+			else if(seen && !hero.inBoat() && (hero.getVisitedTown() || hero.isGarrisoned()))
+			{
+				sim::PlaceSpec inside = reader.place(*object, true);
+				inside.inside = true;
+				rivals.push_back(std::move(inside));
+			}
 			continue;
 		}
 		if(!seen && !pastFog)

@@ -396,6 +396,10 @@ void VanguardAI::takeTurn()
 			const vanguard::sim::DayRow & expects = outlook.evening;
 			logAi->info("Vanguard %s day %d: holds army %d garrison %d gold %d heroes %d taken %d", playerID.toString(), day, static_cast<int>(holds.army), static_cast<int>(holds.garrison), static_cast<int>(holds.gold), holds.heroes, holds.taken);
 			logAi->info("Vanguard %s day %d: expects army %d garrison %d gold %d heroes %d taken %d troops %d builds %d hires %d found %d won %d lost %d", playerID.toString(), day, static_cast<int>(expects.army), static_cast<int>(expects.garrison), static_cast<int>(expects.gold), expects.heroes, expects.taken, static_cast<int>(expects.tally.troopGold), static_cast<int>(expects.tally.buildGold), static_cast<int>(expects.tally.hireGold), static_cast<int>(expects.tally.foundGold), expects.won, expects.lost);
+			for(const vanguard::sim::DayRow & row : outlook.ahead)
+				logAi->info("Vanguard %s day %d: ahead %d day %d army %d garrison %d gold %d heroes %d taken %d won %d lost %d", playerID.toString(), day, row.day - day, row.day, static_cast<int>(row.army), static_cast<int>(row.garrison), static_cast<int>(row.gold), row.heroes, row.taken, row.won, row.lost);
+			for(const vanguard::sim::PlaceSpec & rival : outlook.rivals)
+				logAi->info("Vanguard %s day %d: sees rival %d player %s at %d,%d,%d strength %d seen %d inside %d reach %d", playerID.toString(), day, rival.id, PlayerColor(rival.player).toString(), rival.tile.x, rival.tile.y, rival.tile.z, static_cast<int>(rival.guard), day - rival.age, rival.inside ? 1 : 0, rival.reach);
 		}
 		if(chooser)
 		{
