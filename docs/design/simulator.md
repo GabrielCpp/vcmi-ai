@@ -1086,3 +1086,8 @@ Ordered by the cost of being wrong.
   - The rule. With a non-zero prize weight, `candidates` adds each known, untaken pile, chest, artifact or boost with a positive gift as a prize candidate, guarded or not, in place of a guard candidate. Its worth is `giftGold` of the gift with the lead's army total as the wearer. A boost a hero already used is skipped for that hero. With prize at zero, plans are unchanged.
   - Mapping. `giftGold` in `core/src/sim/campaign.cpp`, shared with `read`. `Feature::Prize` in `core/include/vanguard/sim/scorer.h`. `Kind::Prize`, `candidates` and `assign` in `core/src/sim/chooser.cpp`.
   - Built. The core adds one scorer test and three chooser tests.
+- r87. Section 2, the chooser (R87). `Feature::Explore` and `Kind::Lookout` follow `Prize`, so a `Scorer` holds 20 features.
+  - Who feels it. A player whose chooser seat meets neutral towns only after a rival took them, because heroes scout only when nothing else is picked.
+  - The rule. With a non-zero explore weight, `candidates` adds each lookout node that is not taken and has unseen tiles as a lookout candidate, the set the fallback of `claim` draws from. Its worth is the count of unseen tiles. A lookout another hero already aims at is skipped. With explore at zero, plans are unchanged.
+  - Mapping. `Feature::Explore` in `core/include/vanguard/sim/scorer.h`. `Kind::Lookout`, `candidates` and `assign` in `core/src/sim/chooser.cpp`.
+  - Built. The core adds one scorer test and two chooser tests.

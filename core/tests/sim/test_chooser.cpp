@@ -898,3 +898,60 @@ TEST(Chooser, SkipsABoostWithNoGiftOrAlreadyUsed)
 	spent.position.visitedBy[spent.atlas.placeNode(0)] |= 1;
 	EXPECT_TRUE(spent.plan(-1, bearing).targets[0].empty());
 }
+
+namespace
+{
+
+Start fogged(int heroes)
+{
+	Start start = grass(40, 3);
+	fogFrom(start, 20, 100);
+	for(int x = 0; x < heroes; ++x)
+	{
+		const int hero = addHero(start, x, 0);
+		start.heroes[hero].army = Army(3000);
+		start.heroes[hero].daily = 300;
+		start.heroes[hero].points = 300;
+	}
+	return start;
+}
+
+int lookouts(const Atlas & atlas)
+{
+	int count = 0;
+	for(Node node = 0; node < atlas.size(); ++node)
+		count += atlas.node(node).kind == NodeKind::Lookout;
+	return count;
+}
+
+}
+
+TEST(Chooser, SendsASpareHeroToALookoutWhenExploreIsWeighed)
+{
+	Start start = fogged(1);
+	Atlas atlas(start, gapped(40));
+	ASSERT_EQ(lookouts(atlas), 1);
+	RatioOdds odds;
+	Rulebook rules(atlas, odds);
+	const Position position = first(atlas, 1);
+	const Node lookout = fogLookout(atlas);
+	ASSERT_NE(lookout, NoNode);
+	ASSERT_GT(atlas.node(lookout).unseen, 0);
+	const Plan plan = choose(rules, position, -1, weighed("explore=1 worth=1 days=-1"));
+	ASSERT_FALSE(plan.targets[0].empty());
+	EXPECT_EQ(plan.targets[0].front().node, lookout);
+	EXPECT_EQ(choose(rules, position, -1, weighed("worth=1 days=-1")), choose(rules, position, -1, Bearing{}));
+}
+
+TEST(Chooser, SendsOnlyOneHeroToALookout)
+{
+	Start start = fogged(2);
+	Atlas atlas(start, gapped(40));
+	ASSERT_EQ(lookouts(atlas), 1);
+	RatioOdds odds;
+	Rulebook rules(atlas, odds);
+	const Position position = first(atlas, 1);
+	const Plan plan = choose(rules, position, -1, weighed("explore=1 worth=1 days=-1"));
+	ASSERT_EQ(plan.targets.size(), 2u);
+	EXPECT_EQ(plan.targets[0].size() + plan.targets[1].size(), 1u);
+}

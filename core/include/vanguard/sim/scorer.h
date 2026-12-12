@@ -23,6 +23,7 @@ enum class Feature
 	Guard,
 	Home,
 	Prize,
+	Explore,
 	Lead,
 	Share,
 	Hazard,

@@ -261,7 +261,8 @@ enum class Kind
 	Rival,
 	Guard,
 	Home,
-	Prize
+	Prize,
+	Lookout
 };
 
 struct Candidate
@@ -298,6 +299,7 @@ std::vector<Candidate> candidates(const Rulebook & rulebook, const Position & po
 		const bool kind = place && (place->kind == "pile" || place->kind == "chest" || place->kind == "artifact" || place->kind == "boost");
 		return prizes && kind && (marks & Known) && !(marks & Taken) ? giftGold(place->gift, plan.habits, leadArmy) : 0.0;
 	};
+	const bool exploring = (*bearing.scorer)[Feature::Explore] != 0.0;
 	std::vector<Candidate> found;
 	for(Node node = 0; node < atlas.size(); ++node)
 	{
@@ -307,6 +309,16 @@ std::vector<Candidate> candidates(const Rulebook & rulebook, const Position & po
 		Candidate candidate;
 		candidate.node = node;
 		candidate.hazard = hazardAt(info.tile);
+		if(info.kind == NodeKind::Lookout)
+		{
+			if(exploring && !(marks & Taken) && info.unseen > 0)
+			{
+				candidate.kind = Kind::Lookout;
+				candidate.worth = static_cast<double>(info.unseen);
+				found.push_back(candidate);
+			}
+			continue;
+		}
 		if(const std::optional<double> worth = claimWorth(rulebook, position, plan, bearing, node))
 		{
 			const int seat = info.kind == NodeKind::Seat ? info.spec : atlas.seatAt(node);
