@@ -535,3 +535,17 @@ TEST(Position, AFallenGeneralGivesWayToTheStrongest)
 	position.captains[2].alive = false;
 	EXPECT_EQ(leader(position, 1, LeaderKeep), -1);
 }
+
+TEST(Start, APlaceKeepsItsPlayerAndInsideMark)
+{
+	Start start = sample();
+	ASSERT_FALSE(start.places.empty());
+	start.places[0].player = 3;
+	start.places[0].inside = true;
+	const Start back = through(start);
+	EXPECT_EQ(back.places[0].player, 3);
+	EXPECT_TRUE(back.places[0].inside);
+	EXPECT_EQ(back, start);
+	EXPECT_EQ(through(sample()).places[0].player, -1);
+	EXPECT_FALSE(through(sample()).places[0].inside);
+}

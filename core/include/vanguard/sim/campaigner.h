@@ -72,6 +72,8 @@ struct Outlook
 {
 	DayRow morning;
 	DayRow evening;
+	std::vector<DayRow> ahead;
+	std::vector<PlaceSpec> rivals;
 	int general = -1;
 	std::chrono::milliseconds scout{0};
 	std::chrono::milliseconds breed{0};

@@ -1353,3 +1353,18 @@ TEST(Campaign, TheGeneralWalksTheWaterBeforeALegAcrossIt)
 	ASSERT_NE(leg, orders.end());
 	EXPECT_LT(cast, leg);
 }
+
+TEST(Campaign, AheadRowsAreMorningsAfterTheDawn)
+{
+	Start start = grass(12, 12);
+	addHero(start, 0, 0);
+	addRival(start, 5, 0, 5000, 1500);
+	World world(start);
+	const Plan plan;
+	const std::vector<DayRow> rows = ahead(world.rules, world.position, plan, 3, {1, 2});
+	ASSERT_EQ(rows.size(), 2u);
+	EXPECT_EQ(rows[0].day, world.position.day + 1);
+	EXPECT_EQ(rows[1].day, world.position.day + 2);
+	EXPECT_EQ(rows[0].lost, 1);
+	EXPECT_EQ(dayRow(oneDay(world.rules, world.position, plan, 3)).lost, 0);
+}

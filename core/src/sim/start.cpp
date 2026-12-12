@@ -556,6 +556,10 @@ void write(const Start & start, std::ostream & out)
 			out << " reach " << place.reach;
 		if(place.age > 0)
 			out << " age " << place.age;
+		if(place.player >= 0)
+			out << " player " << place.player;
+		if(place.inside)
+			out << " inside 1";
 		out << '\n';
 		for(const Units & units : place.gift.units)
 			out << "units " << place.id << ' ' << units.available << ' ' << units.growth << ' ' << units.unitStrength << ' ' << text(units.unitCost) << " kind " << units.kind << '\n';
@@ -818,8 +822,20 @@ Start read(std::istream & in)
 			place.gift.once = line.resources();
 			line.expect("daily");
 			place.gift.daily = line.resources();
-			place.reach = line.after("reach", 0);
-			place.age = line.after("age", 0);
+			std::string more;
+			while(line.next(more))
+			{
+				if(more == "reach")
+					place.reach = line.value<int>();
+				else if(more == "age")
+					place.age = line.value<int>();
+				else if(more == "player")
+					place.player = line.value<int>();
+				else if(more == "inside")
+					place.inside = line.flag();
+				else
+					line.fail("unknown place field: " + more);
+			}
 			start.places.push_back(std::move(place));
 		}
 		else if(key == "units")

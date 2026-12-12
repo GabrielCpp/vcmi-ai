@@ -1197,6 +1197,26 @@ Position play(const Rulebook & rulebook, Position position, const Plan & plan, i
 	return position;
 }
 
+std::vector<DayRow> ahead(const Rulebook & rulebook, Position position, const Plan & plan, int lastDay, const std::vector<int> & days)
+{
+	std::vector<DayRow> rows;
+	if(days.empty())
+		return rows;
+	const int first = position.day;
+	const int last = std::max(lastDay, first + *std::max_element(days.begin(), days.end()) - 1);
+	play(rulebook, std::move(position), plan, last, Evening([&](const Position & evening)
+	{
+		for(int k : days)
+			if(evening.day == first + k - 1)
+			{
+				Position morning = evening;
+				rulebook.dawn(morning);
+				rows.push_back(dayRow(morning));
+			}
+	}));
+	return rows;
+}
+
 Position seatsAlone(const Rulebook & rulebook, Position position, int days)
 {
 	const Plan plan;

@@ -198,7 +198,11 @@ bool Campaigner::playRound(Game & game, int round, TurnReport & report)
 	const int months = std::max(1, drill.months / share);
 	const Budget budget = drill.time ? Budget(months, *drill.time / share) : Budget(months);
 	const auto began = std::chrono::steady_clock::now();
-	Atlas atlas(scout());
+	Start seen = scout();
+	std::vector<PlaceSpec> rivals;
+	if(round == 0)
+		std::copy_if(seen.places.begin(), seen.places.end(), std::back_inserter(rivals), [](const PlaceSpec & place) { return place.kind == "rival"; });
+	Atlas atlas(std::move(seen));
 	Rulebook rulebook(atlas, *meeting);
 	const int day = atlas.start().day;
 	const int lastDay = horizon(drill, day);
@@ -237,7 +241,7 @@ bool Campaigner::playRound(Game & game, int round, TurnReport & report)
 	if(!season.seeds.empty())
 		position.random = season.seeds.front();
 	if(round == 0)
-		view = Outlook{dayRow(position), dayRow(oneDay(played, position, plan, lastDay)), plan.lead >= 0 && plan.lead < static_cast<int>(atlas.start().heroes.size()) ? atlas.start().heroes[plan.lead].id : -1};
+		view = Outlook{dayRow(position), dayRow(oneDay(played, position, plan, lastDay)), ahead(played, position, plan, lastDay, {1, 7, 14}), std::move(rivals), plan.lead >= 0 && plan.lead < static_cast<int>(atlas.start().heroes.size()) ? atlas.start().heroes[plan.lead].id : -1};
 	Herald herald(played.atlas(), game, played.meeting(), plan.habits.caution, std::clamp(plan.habits.caution, StrikeFloor, StrikeCeiling), plan.lead, round + 1 < rounds);
 	TurnReport done = herald.carryOut(today(played, std::move(position), plan, lastDay));
 	report.events.insert(report.events.end(), done.events.begin(), done.events.end());

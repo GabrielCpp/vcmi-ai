@@ -1262,3 +1262,21 @@ TEST(Orders, ShopBecomesABuyArtifactCall)
 	EXPECT_TRUE(spoke(game, "artifact sword " + std::to_string(start.heroes[0].id) + " 77"));
 	EXPECT_NE(std::find(report.events.begin(), report.events.end(), Event{(Spent{vanguard::Shop{start.heroes[0].id, 77, "sword"}, 1})}), report.events.end());
 }
+
+TEST(Campaigning, TheOutlookHoldsTheMorningsSevenAndFourteenDaysOn)
+{
+	auto told = std::make_shared<Told>();
+	Start start = choice();
+	addRival(start, 5, 5, 100, 100);
+	Recorder game(start);
+	Campaigner planner = campaigner(start, told);
+	planner.takeTurn(game);
+
+	const Outlook & outlook = planner.outlook();
+	ASSERT_EQ(outlook.ahead.size(), 3u);
+	EXPECT_EQ(outlook.ahead[0].day, start.day + 1);
+	EXPECT_EQ(outlook.ahead[1].day, start.day + 7);
+	EXPECT_EQ(outlook.ahead[2].day, start.day + 14);
+	ASSERT_EQ(outlook.rivals.size(), 1u);
+	EXPECT_EQ(outlook.rivals[0].kind, "rival");
+}

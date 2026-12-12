@@ -515,3 +515,15 @@ TEST(Atlas, WaterWaysOpenOnlyToAWaterWalker)
 	Atlas land(none, quiet());
 	EXPECT_FALSE(land.way(land.campNode(0), land.placeNode(across))->wet);
 }
+
+TEST(Atlas, AnEnemyHeroInsideATownIsNoRival)
+{
+	Start start = grass(12, 1);
+	addHero(start, 0, 0);
+	addRival(start, 6, 0, 5000, 1500);
+	const int inside = addRival(start, 8, 0, 5000, 1500);
+	start.places[inside].inside = true;
+	Atlas atlas(start, quiet());
+	EXPECT_EQ(atlas.rivals().size(), 1u);
+	EXPECT_EQ(atlas.start().places.size(), 1u);
+}

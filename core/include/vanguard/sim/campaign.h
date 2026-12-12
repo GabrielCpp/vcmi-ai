@@ -76,6 +76,8 @@ double bestPace(const Rulebook & rulebook, const Position & position, int captai
 
 Position oneDay(const Rulebook & rulebook, Position position, const Plan & plan, int lastDay);
 
+std::vector<DayRow> ahead(const Rulebook & rulebook, Position position, const Plan & plan, int lastDay, const std::vector<int> & days);
+
 Position seatsAlone(const Rulebook & rulebook, Position position, int days);
 
 struct Sell
