@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <set>
 
 namespace vanguard::sim
 {
@@ -27,6 +28,15 @@ std::vector<int> heldSeats(const Rulebook & rulebook, const Position & position)
 		if(rulebook.holds(position, seat))
 			seats.push_back(seat);
 	return seats;
+}
+
+std::vector<Node> standingRivals(const Rulebook & rulebook, const Position & position)
+{
+	std::vector<Node> rivals;
+	for(Node rival : rulebook.atlas().rivals())
+		if((position.marks[rival] & Known) && !(position.marks[rival] & Fallen))
+			rivals.push_back(rival);
+	return rivals;
 }
 
 int pickDefender(const Rulebook & rulebook, const Position & position, const Bearing & bearing, const std::vector<uint8_t> & sent, Node home, int arrives, int64_t theirs, int64_t garrison)
@@ -73,10 +83,8 @@ void defendNearest(const Rulebook & rulebook, const Position & position, const B
 	{
 		const Node home = atlas.seatNode(seat);
 		const int64_t garrison = position.seats[seat].garrison.total();
-		for(Node rival : atlas.rivals())
+		for(Node rival : standingRivals(rulebook, position))
 		{
-			if(!(position.marks[rival] & Known) || (position.marks[rival] & Fallen))
-				continue;
 			const int arrives = rulebook.threat(position, rival, home);
 			const int64_t theirs = rulebook.guardAt(position, rival);
 			if(arrives < 0 || rulebook.meeting().chance(theirs, garrison) < 0.5)
@@ -217,6 +225,213 @@ double flagWorth(const PlaceSpec & place, double armyGold, const Bearing & beari
 	return std::max(bearing.flagFloor, weekly * bearing.claimAhead / 7.0 * armyGold);
 }
 
+std::optional<double> claimWorth(const Rulebook & rulebook, const Position & position, const Plan & plan, const Bearing & bearing, Node node)
+{
+	const Atlas & atlas = rulebook.atlas();
+	const NodeInfo & info = atlas.node(node);
+	const uint8_t marks = position.marks[node];
+	if(!(marks & Known))
+		return std::nullopt;
+	const PlaceSpec * place = atlas.place(node);
+	const int seat = info.kind == NodeKind::Seat ? info.spec : atlas.seatAt(node);
+	double worth = 0.0;
+	if(seat >= 0)
+	{
+		if(rulebook.holds(position, seat))
+			return std::nullopt;
+		worth = static_cast<double>(rulebook.sells(position, seat, bearing.claimAhead / 7)) * plan.habits.armyGold;
+	}
+	if(place && place->renewal == Renewal::Owned && !(marks & Ours))
+		worth += static_cast<double>(goldValue(place->gift.daily)) * bearing.claimAhead;
+	else if(place && place->kind == "dwelling" && !(marks & (Ours | Taken)))
+		worth += flagWorth(*place, plan.habits.armyGold, bearing);
+	else if(seat < 0)
+		return std::nullopt;
+	if(bearing.hazard)
+		worth *= std::pow(1.0 - lossChance(*bearing.hazard, exposure(atlas, position, info.tile, 0)), bearing.claimAhead / 7.0);
+	return worth;
+}
+
+enum class Kind
+{
+	Mine,
+	Dwelling,
+	NeutralTown,
+	EnemyTown,
+	Rival,
+	Guard,
+	Home
+};
+
+struct Candidate
+{
+	Node node = NoNode;
+	Kind kind = Kind::Mine;
+	double worth = 0.0;
+	bool guarded = false;
+	int64_t strength = 0;
+	double hazard = 0.0;
+	double experience = 0.0;
+	double threat = 0.0;
+};
+
+std::vector<Candidate> candidates(const Rulebook & rulebook, const Position & position, const Plan & plan, const Bearing & bearing)
+{
+	const Atlas & atlas = rulebook.atlas();
+	std::set<Tile> enemy;
+	for(const PlaceSpec & place : atlas.start().places)
+		if(place.kind == "town" && place.owner == Owner::Other)
+			enemy.insert(place.tile);
+	const auto hazardAt = [&](Tile tile)
+	{
+		return bearing.hazard ? lossChance(*bearing.hazard, exposure(atlas, position, tile, 0)) : 0.0;
+	};
+	const auto experienceOf = [&](const PlaceSpec & place, int64_t strength)
+	{
+		return static_cast<double>(place.guardExperience * strength / std::max<int64_t>(1, place.guard)) * plan.habits.experienceGold;
+	};
+	std::vector<Candidate> found;
+	for(Node node = 0; node < atlas.size(); ++node)
+	{
+		const NodeInfo & info = atlas.node(node);
+		const PlaceSpec * place = atlas.place(node);
+		const uint8_t marks = position.marks[node];
+		Candidate candidate;
+		candidate.node = node;
+		candidate.hazard = hazardAt(info.tile);
+		if(const std::optional<double> worth = claimWorth(rulebook, position, plan, bearing, node))
+		{
+			const int seat = info.kind == NodeKind::Seat ? info.spec : atlas.seatAt(node);
+			if(seat >= 0)
+				candidate.kind = enemy.count(info.tile) ? Kind::EnemyTown : Kind::NeutralTown;
+			else
+				candidate.kind = place->kind == "dwelling" ? Kind::Dwelling : Kind::Mine;
+			candidate.worth = *worth;
+		}
+		else if(place && place->kind != "rival" && place->kind != "dwelling" && place->renewal != Renewal::Owned && place->guard > 0 && (marks & Known) && !(marks & Fallen))
+		{
+			candidate.kind = Kind::Guard;
+			candidate.worth = static_cast<double>(goldValue(place->gift.once)) + static_cast<double>(place->gift.army.total()) * plan.habits.armyGold;
+		}
+		else
+			continue;
+		if(place && place->guard > 0 && !(marks & Fallen))
+		{
+			candidate.guarded = true;
+			candidate.strength = rulebook.guardAt(position, node);
+			candidate.experience = experienceOf(*place, candidate.strength);
+		}
+		found.push_back(candidate);
+	}
+	for(Node rival : standingRivals(rulebook, position))
+	{
+		const PlaceSpec * place = atlas.place(rival);
+		Candidate candidate;
+		candidate.node = rival;
+		candidate.kind = Kind::Rival;
+		candidate.guarded = true;
+		candidate.strength = rulebook.guardAt(position, rival);
+		candidate.hazard = hazardAt(atlas.node(rival).tile);
+		candidate.experience = experienceOf(*place, candidate.strength);
+		found.push_back(candidate);
+	}
+	return found;
+}
+
+std::optional<Candidate> homeOf(const Rulebook & rulebook, const Position & position, const Bearing & bearing, const Captain & hero)
+{
+	const Atlas & atlas = rulebook.atlas();
+	std::optional<Candidate> home;
+	int nearest = 0;
+	for(const int seat : heldSeats(rulebook, position))
+	{
+		const Node node = atlas.seatNode(seat);
+		const int walk = atlas.far(hero.at, node);
+		if(walk >= 0 && (!home || walk < nearest))
+		{
+			Candidate candidate;
+			candidate.node = node;
+			candidate.kind = Kind::Home;
+			candidate.strength = position.seats[seat].garrison.total();
+			candidate.guarded = candidate.strength > 0;
+			if(bearing.hazard)
+				candidate.hazard = lossChance(*bearing.hazard, exposure(atlas, position, atlas.node(node).tile, candidate.strength));
+			home = candidate;
+			nearest = walk;
+		}
+	}
+	if(home)
+	{
+		int soonest = 14;
+		for(Node rival : standingRivals(rulebook, position))
+		{
+			const int arrives = rulebook.threat(position, rival, home->node);
+			if(arrives >= 0)
+				soonest = std::min(soonest, arrives);
+		}
+		home->threat = static_cast<double>(std::clamp(14 - soonest, 0, 14));
+	}
+	return home;
+}
+
+void assign(const Rulebook & rulebook, const Position & position, Plan & plan, const Bearing & bearing)
+{
+	const Atlas & atlas = rulebook.atlas();
+	const Meeting & meeting = rulebook.meeting();
+	const std::vector<Candidate> places = candidates(rulebook, position, plan, bearing);
+	std::vector<int> order;
+	double total = 0.0;
+	for(int captain = 0; captain < static_cast<int>(position.captains.size()); ++captain)
+	{
+		const Captain & hero = position.captains[captain];
+		if(!hero.alive)
+			continue;
+		total += hero.force();
+		if(plan.targets[captain].empty())
+			order.push_back(captain);
+	}
+	std::stable_sort(order.begin(), order.end(), [&](int one, int other) { return position.captains[one].force() > position.captains[other].force(); });
+	for(const int captain : order)
+	{
+		const Captain & hero = position.captains[captain];
+		const int64_t force = static_cast<int64_t>(hero.force());
+		std::vector<Candidate> options = places;
+		if(const std::optional<Candidate> home = homeOf(rulebook, position, bearing, hero))
+			options.push_back(*home);
+		Node pick = NoNode;
+		double best = 0.0;
+		for(const Candidate & candidate : options)
+		{
+			const int walk = atlas.far(hero.at, candidate.node);
+			if(walk < 0 || aimed(plan, candidate.node))
+				continue;
+			Features features{};
+			const auto set = [&](Feature feature, double value) { features[static_cast<size_t>(feature)] = value; };
+			const double win = candidate.guarded ? meeting.chance(force, candidate.strength) : 1.0;
+			set(Feature::Worth, std::log1p(candidate.worth));
+			set(Feature::Days, std::log(std::max(1.0, static_cast<double>(walk) / std::max(1, hero.daily))));
+			set(Feature::Odds, candidate.guarded ? std::log(static_cast<double>(force + 1) / static_cast<double>(candidate.strength + 1)) : 0.0);
+			set(Feature::Win, win);
+			set(Feature::Risky, win < bearing.caution ? 1.0 : 0.0);
+			set(static_cast<Feature>(static_cast<int>(Feature::Mine) + static_cast<int>(candidate.kind)), 1.0);
+			set(Feature::Lead, captain == plan.lead ? 1.0 : 0.0);
+			set(Feature::Share, total > 0.0 ? hero.force() / total : 0.0);
+			set(Feature::Hazard, candidate.hazard);
+			set(Feature::Threat, candidate.threat);
+			set(Feature::Experience, std::log1p(candidate.guarded ? candidate.experience : 0.0));
+			set(Feature::Bias, 1.0);
+			const double rated = score(*bearing.scorer, features);
+			if(rated > best && clear(rulebook, position, hero, candidate.node, bearing.caution))
+			{
+				pick = candidate.node;
+				best = rated;
+			}
+		}
+		if(pick != NoNode)
+			plan.targets[captain].push_back(Target{pick});
+	}
+}
+
 void claim(const Rulebook & rulebook, const Position & position, Plan & plan, const Bearing & bearing)
 {
 	const double caution = bearing.caution;
@@ -250,31 +465,16 @@ void claim(const Rulebook & rulebook, const Position & position, Plan & plan, co
 				}
 				continue;
 			}
-			if(!(marks & Known))
+			const std::optional<double> worth = claimWorth(rulebook, position, plan, bearing, node);
+			if(!worth)
 				continue;
 			const PlaceSpec * place = atlas.place(node);
-			const int seat = info.kind == NodeKind::Seat ? info.spec : atlas.seatAt(node);
-			double worth = 0.0;
-			if(seat >= 0)
-			{
-				if(rulebook.holds(position, seat))
-					continue;
-				worth = static_cast<double>(rulebook.sells(position, seat, bearing.claimAhead / 7)) * plan.habits.armyGold;
-			}
-			if(place && place->renewal == Renewal::Owned && !(marks & Ours))
-				worth += static_cast<double>(goldValue(place->gift.daily)) * bearing.claimAhead;
-			else if(place && place->kind == "dwelling" && !(marks & (Ours | Taken)))
-				worth += flagWorth(*place, plan.habits.armyGold, bearing);
-			else if(seat < 0)
-				continue;
-			if(bearing.hazard)
-				worth *= std::pow(1.0 - lossChance(*bearing.hazard, exposure(atlas, position, info.tile, 0)), bearing.claimAhead / 7.0);
 			if(place && place->guard > 0 && !(marks & Fallen) && meeting.chance(force, rulebook.guardAt(position, node)) < caution)
 				continue;
-			if(worth / days > best)
+			if(*worth / days > best)
 			{
 				pick = node;
-				best = worth / days;
+				best = *worth / days;
 			}
 		}
 		if(pick == NoNode)
@@ -361,6 +561,8 @@ Plan choose(const Rulebook & rulebook, const Position & position, int carriedLea
 	plan.targets.resize(position.captains.size());
 	defend(rulebook, position, bearing, plan);
 	study(rulebook, position, plan);
+	if(bearing.scorer)
+		assign(rulebook, position, plan, bearing);
 	claim(rulebook, position, plan, bearing);
 	return plan;
 }

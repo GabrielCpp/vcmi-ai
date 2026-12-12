@@ -712,3 +712,115 @@ TEST(Chooser, LeavesAHopelessTownAloneUnderAHazard)
 	ASSERT_EQ(plan.targets.size(), 1u);
 	EXPECT_TRUE(plan.targets[0].empty());
 }
+
+namespace
+{
+
+Start oneMine()
+{
+	Start start = grass(30, 3);
+	for(const auto & [x, force] : {std::pair{0, 3000}, std::pair{1, 1000}})
+	{
+		const int hero = addHero(start, x, 0);
+		start.heroes[hero].army = Army(force);
+		start.heroes[hero].daily = 300;
+		start.heroes[hero].points = 300;
+	}
+	const int mine = addPlace(start, 12, 0);
+	start.places[mine].kind = "mine";
+	start.places[mine].renewal = Renewal::Owned;
+	start.places[mine].gift.daily[Res::Gold] = 1000;
+	return start;
+}
+
+Start townOf(Owner owner)
+{
+	Start start = grass(30, 3);
+	const int hero = addHero(start, 0, 0);
+	start.heroes[hero].army = Army(3000);
+	start.heroes[hero].daily = 300;
+	start.heroes[hero].points = 300;
+	const int town = addTown(start, 10, 0);
+	start.towns[town].held = false;
+	const int place = addPlace(start, 10, 0);
+	start.places[place].kind = "town";
+	start.places[place].owner = owner;
+	return start;
+}
+
+Start duel(int64_t rival)
+{
+	Start start = grass(30, 3);
+	const int hero = addHero(start, 0, 0);
+	start.heroes[hero].army = Army(3000);
+	start.heroes[hero].daily = 300;
+	start.heroes[hero].points = 300;
+	addRival(start, 10, 0, rival, 300);
+	return start;
+}
+
+Bearing weighed(const char * text)
+{
+	Bearing bearing;
+	bearing.scorer = parseScorer(text);
+	return bearing;
+}
+
+}
+
+TEST(Chooser, StartingWeightsCopyTodaysClaims)
+{
+	const Bearing bearing = weighed("worth=1 days=-1 risky=-12 guard=-12 lead=-12");
+	for(const Start & start : {spared(0), watchedMines(), dwelt(0, true)})
+	{
+		Field field(start);
+		const Plan plain = field.plan();
+		const Plan scored = field.plan(-1, bearing);
+		ASSERT_EQ(plain.targets.size(), 3u);
+		EXPECT_FALSE(plain.targets[1].empty());
+		EXPECT_EQ(scored.targets, plain.targets);
+	}
+}
+
+TEST(Chooser, LeadTakesAnEnemyTownWhenItsWeightsFavourIt)
+{
+	const Bearing bearing = weighed("enemyTown=5 days=-1");
+	Field enemy(townOf(Owner::Other));
+	const Plan plan = enemy.plan(-1, bearing);
+	ASSERT_EQ(plan.targets.size(), 1u);
+	ASSERT_FALSE(plan.targets[0].empty());
+	EXPECT_EQ(plan.targets[0].front().node, enemy.atlas.seatNode(0));
+	EXPECT_TRUE(enemy.plan().targets[0].empty());
+	Field neutral(townOf(Owner::None));
+	EXPECT_TRUE(neutral.plan(-1, bearing).targets[0].empty());
+}
+
+TEST(Chooser, TwoHeroesNeverShareATarget)
+{
+	Field field(oneMine());
+	const Plan plan = field.plan(-1, weighed("worth=1 days=-1"));
+	ASSERT_EQ(plan.targets.size(), 2u);
+	ASSERT_FALSE(plan.targets[0].empty());
+	EXPECT_EQ(plan.targets[0].front().node, field.atlas.placeNode(0));
+	EXPECT_TRUE(plan.targets[1].empty());
+}
+
+TEST(Chooser, AHeroWithNoPositiveScoreKeepsTodaysTarget)
+{
+	Field field(spared(0));
+	const Plan plain = field.plan();
+	ASSERT_FALSE(plain.targets[1].empty());
+	EXPECT_EQ(field.plan(-1, weighed("bias=-1")), plain);
+}
+
+TEST(Chooser, ChoosesARivalHeroWithGoodOdds)
+{
+	const Bearing bearing = weighed("rival=5 win=5 days=-1 risky=-30");
+	Field weak(duel(1500));
+	const Plan sent = weak.plan(-1, bearing);
+	ASSERT_EQ(sent.targets.size(), 1u);
+	ASSERT_FALSE(sent.targets[0].empty());
+	EXPECT_EQ(sent.targets[0].front().node, weak.atlas.placeNode(0));
+	Field strong(duel(9000));
+	EXPECT_TRUE(strong.plan(-1, bearing).targets[0].empty());
+}
