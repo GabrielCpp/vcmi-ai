@@ -2,18 +2,16 @@
 from __future__ import annotations
 
 import argparse
-import json
 import re
 import sys
 from pathlib import Path
 
-ANSI = re.compile(r"\x1b\[[0-9;]*m")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from gamelog import BATTLE, DAY, HERO, OVER, games_in, lines_of, vanguard_colours  # noqa: E402
+
 AHEAD = re.compile(r"Vanguard (\w+) day (\d+): ahead (\d+) day (\d+) army (\d+)")
 HOLDS = re.compile(r"Vanguard (\w+) day (\d+): holds army (\d+)")
-DAY = re.compile(r"day (\d+):")
-BATTLE = re.compile(r"battle at (\d+,\d+,\d+): attacker army (\d+) hero (\d+), defender army (\d+), we are side (\d)")
-HERO = re.compile(r"battle hero \d+ of (\w+):")
-OVER = re.compile(r"battle over: side (\d) won")
 CAUSES = ("catch", "neutral", "other")
 RANK = {cause: index for index, cause in enumerate(CAUSES)}
 
@@ -23,15 +21,6 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("runs", type=Path, nargs="+", help="game folders, or folders with one game per subfolder")
     parser.add_argument("--replay", metavar="LABEL", help="read the ahead and holds lines from misses-LABEL.txt in each game")
     return parser.parse_args()
-
-
-def lines_of(path: Path) -> list[str]:
-    return [ANSI.sub("", line) for line in path.read_text(errors="replace").splitlines()]
-
-
-def vanguard_colours(folder: Path) -> list[str]:
-    seats = json.loads((folder / "result.json").read_text()).get("seats", [])
-    return [seat["player"] for seat in seats if seat["ai"] == "Vanguard"]
 
 
 def battles_by_day(lines: list[str], colour: str) -> dict[int, set[str]]:
@@ -51,7 +40,7 @@ def battles_by_day(lines: list[str], colour: str) -> dict[int, set[str]]:
             caught = False
             continue
         found = HERO.search(line)
-        if found and found.group(1) != colour:
+        if found and found.group(2) != colour:
             caught = True
             continue
         found = OVER.search(line)
@@ -89,12 +78,6 @@ def misses_of(folder: Path, colour: str, label: str | None) -> list[tuple[int, i
         cause = min(events, key=RANK.__getitem__) if events else "other"
         found.append((horizon, army - holds[day + horizon], cause))
     return found
-
-
-def games_in(folder: Path) -> list[Path]:
-    if (folder / "result.json").exists():
-        return [folder]
-    return [sub for sub in sorted(folder.iterdir()) if sub.is_dir() and (sub / "result.json").exists()]
 
 
 def tables(misses: list[tuple[int, int, str]]) -> list[str]:
