@@ -13,7 +13,7 @@ from reading import number, rows_at
 
 ROOT = Path(__file__).resolve().parent.parent
 LADDER = Path(__file__).resolve().parent / "ladder.py"
-KEYS = ["worth", "days", "odds", "win", "risky", "mine", "dwelling", "neutralTown", "enemyTown", "rival", "guard", "home", "lead", "share", "hazard", "threat", "experience", "bias"]
+KEYS = ["worth", "days", "odds", "win", "risky", "mine", "dwelling", "neutralTown", "enemyTown", "rival", "guard", "home", "prize", "lead", "share", "hazard", "threat", "experience", "bias"]
 WIDE = ["lead", "risky", "guard"]
 WON = 1.5
 INCOME = 0.5
