@@ -132,6 +132,8 @@ int64_t Rulebook::guardAt(const Position & position, Node node) const
 {
 	const PlaceSpec & place = *atlas_.place(node);
 	const Start & start = atlas_.start();
+	if(place.reach > 0)
+		return rivalForce(place, start.rules.rivalry, position.day - start.day + place.age);
 	int weeks = (position.day - 1) / 7 - (start.day - 1) / 7;
 	if(!place.zone || weeks <= 0)
 		return place.guard;

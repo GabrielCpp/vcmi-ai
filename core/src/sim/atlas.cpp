@@ -76,7 +76,8 @@ Atlas::Atlas(Start start, AtlasOptions options)
 	: start_(std::move(start))
 	, options_(options)
 {
-	std::erase_if(start_.places, [](const PlaceSpec & place) { return place.inside; });
+	if(!start_.rules.rivalry.inside)
+		std::erase_if(start_.places, [](const PlaceSpec & place) { return place.inside; });
 	Scratch scratch;
 	const Ground & ground = start_.ground;
 	scratch.width = ground.size.x;

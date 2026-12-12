@@ -527,3 +527,16 @@ TEST(Atlas, AnEnemyHeroInsideATownIsNoRival)
 	EXPECT_EQ(atlas.rivals().size(), 1u);
 	EXPECT_EQ(atlas.start().places.size(), 1u);
 }
+
+TEST(Atlas, AnInsideHeroIsARivalWhenTheRivalryTakesThemIn)
+{
+	Start start = grass(12, 1);
+	addHero(start, 0, 0);
+	addRival(start, 6, 0, 5000, 1500);
+	const int inside = addRival(start, 8, 0, 5000, 1500);
+	start.places[inside].inside = true;
+	start.rules.rivalry.inside = true;
+	Atlas atlas(start, quiet());
+	EXPECT_EQ(atlas.rivals().size(), 2u);
+	EXPECT_EQ(atlas.start().places.size(), 2u);
+}

@@ -48,6 +48,27 @@ TEST(Raid, ARivalStrikesAtDawnACaptainItExpectsToBeat)
 	EXPECT_EQ(world.position.clash, (Clash{world.place(rival), 1000, 5000, false}));
 }
 
+TEST(Raid, ARivalGrowsByTheRivalryRate)
+{
+	Start flat = field();
+	addRival(flat, 5, 0, 900, 1500);
+	World still(flat);
+	for(int i = 0; i < 5; ++i)
+		still.rules.dawn(still.position);
+	EXPECT_TRUE(still.position.captains[0].alive);
+
+	Start growing = field();
+	growing.rules.rivalry.rate = 0.1;
+	addRival(growing, 5, 0, 900, 1500);
+	World world(growing);
+	world.rules.dawn(world.position);
+	world.rules.dawn(world.position);
+	EXPECT_TRUE(world.position.captains[0].alive);
+	world.rules.dawn(world.position);
+	EXPECT_FALSE(world.position.captains[0].alive);
+	EXPECT_EQ(world.position.day, 4);
+}
+
 TEST(Raid, ARivalLeavesACaptainAsStrongAsItselfAlone)
 {
 	Start start = field();

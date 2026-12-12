@@ -284,7 +284,7 @@ bool Herald::sheltered(const Guard & guard, double after) const
 		const PlaceSpec & enemy = *atlas.place(rival);
 		const int reach = enemy.reach * (1 + enemy.age);
 		const int walk = atlas.stalk(rival, node);
-		if(walk >= 0 && walk <= reach && meeting.chance(static_cast<int64_t>(after), enemy.guard) < 0.5)
+		if(walk >= 0 && walk <= reach && meeting.chance(static_cast<int64_t>(after), rivalForce(enemy, start.rules.rivalry, enemy.age)) < 0.5)
 			return true;
 	}
 	return false;

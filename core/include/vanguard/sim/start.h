@@ -1,6 +1,7 @@
 #pragma once
 
 #include "vanguard/sim/army.h"
+#include "vanguard/sim/rivalry.h"
 #include "vanguard/types.h"
 
 #include <cstdint>
@@ -202,6 +203,7 @@ struct Rules
 	int guardGrowth = 0;
 	Resources sale;
 	Resources price;
+	Rivalry rivalry;
 
 	friend bool operator==(const Rules &, const Rules &) = default;
 };

@@ -487,6 +487,8 @@ void write(const Start & start, std::ostream & out)
 	out << '\n';
 	if(start.rules.bookCost != 500)
 		out << "bookcost " << start.rules.bookCost << '\n';
+	if(start.rules.rivalry != Rivalry{})
+		out << "rivalry " << rivalryText(start.rules.rivalry) << '\n';
 	if(start.rules.portal != SpellCost{})
 		out << "portal " << start.rules.portal.needed << ' ' << start.rules.portal.taken << '\n';
 	if(start.rules.portalExpert != SpellCost{200, 200})
@@ -714,6 +716,13 @@ Start read(std::istream & in)
 			start.rules.speeds = line.byKind();
 		else if(key == "bookcost")
 			start.rules.bookCost = line.value<int64_t>();
+		else if(key == "rivalry")
+		{
+			std::string pairs;
+			for(std::string pair; line.next(pair);)
+				pairs += pair + ' ';
+			start.rules.rivalry = parseRivalry(pairs);
+		}
 		else if(key == "portal")
 		{
 			start.rules.portal.needed = line.value<int>();

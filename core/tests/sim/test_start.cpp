@@ -215,6 +215,16 @@ TEST(Start, ComesBackTheSameFromItsText)
 	EXPECT_EQ(through(start), start);
 }
 
+TEST(Start, ARivalryOtherThanTheDefaultRoundTrips)
+{
+	Start start = sample();
+	EXPECT_EQ(written(start).find("rivalry"), std::string::npos);
+	start.rules.rivalry = Rivalry{14, true, 0.05, 3000, 1500};
+	EXPECT_NE(written(start).find("rivalry"), std::string::npos);
+	EXPECT_EQ(through(start), start);
+	EXPECT_EQ(through(start).rules.rivalry, start.rules.rivalry);
+}
+
 TEST(Start, AnOlderTextKnowsNoManaNoBookAndNoGuild)
 {
 	std::string text = written(sample());
