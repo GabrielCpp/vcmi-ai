@@ -1,0 +1,61 @@
+id: cpp-testing-unseeded-random-in-test
+language: cpp
+message: "a test must seed every random engine with a fixed number. Replace `std::random_device` with a literal seed"
+note: per `cpp-testing` "Determinism"
+files: ['**/tests/**/*.cpp', '**/tests/**/*.cc', '**/test_*.cpp', '**/*_test.cpp']
+rule:
+  kind: qualified_identifier
+  regex: '^std::random_device$'
+metadata:
+  path: core/tests/test_sight.cpp
+  bad:
+    - |
+      TEST(Sight, Shuffles)
+      {
+          std::random_device device;
+          std::mt19937 rng(device());
+      }
+  good:
+    - |
+      TEST(Sight, Shuffles)
+      {
+          std::mt19937 rng(42);
+      }
+    - |
+      TEST(Sight, Counts)
+      {
+          std::mt19937 rng;
+          rng.seed(7);
+      }
+---
+id: cpp-testing-sleep
+language: cpp
+message: this test sleeps. Wait on a latch or a condition the work signals, and make a slow fake wait on a latch the test releases
+note: per `cpp-testing` "Never sleep in a test, for any reason"
+files: ['**/tests/**/*.cpp', '**/tests/**/*.cc', '**/test_*.cpp', '**/*_test.cpp']
+rule:
+  kind: call_expression
+  has:
+    field: function
+    regex: '^((std::)?this_thread::sleep_(for|until)|usleep|sleep)$'
+metadata:
+  path: core/tests/test_sight.cpp
+  bad:
+    - |
+      TEST(Sight, Waits)
+      {
+          std::this_thread::sleep_for(std::chrono::milliseconds(50));
+      }
+    - |
+      TEST(Sight, Waits)
+      {
+          usleep(1000);
+      }
+  good:
+    - |
+      TEST(Sight, Waits)
+      {
+          std::latch done{1};
+          start(done);
+          done.wait();
+      }
