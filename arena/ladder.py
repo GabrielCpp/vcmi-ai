@@ -41,6 +41,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--difficulty", type=int, choices=range(5), default=None, help="the game difficulty every game plays at, 0 pawn to 4 emperor")
     parser.add_argument("--rivalry", type=Path, default=None, help="a file of key=value lines that sets how a bred or chooser seat models enemy heroes")
     parser.add_argument("--hazard", type=Path, default=None, help="a file of key=value lines that sets how a chooser seat reads the chance a held place is lost")
+    parser.add_argument("--scorer", type=Path, default=None, help="a file of key=value weights that sets how a chooser seat scores a plan")
+    parser.add_argument("--order", choices=["a", "b", "both"], default="both", help="the seat orders played: a, b or both")
     parser.add_argument("--build", type=Path, default=None, help="the build folder that holds the client and the plugin")
     return parser.parse_args()
 
@@ -49,6 +51,8 @@ def games(args: argparse.Namespace) -> list[tuple[Path, list[str], str]]:
     chosen = []
     for game_map in args.maps:
         for order, seats in (("a", list(args.ai)), ("b", list(reversed(args.ai)))):
+            if args.order not in (order, "both"):
+                continue
             chosen.append((game_map, seats, f"{game_map.stem}-{order}"))
     return chosen
 
@@ -108,6 +112,8 @@ def play(args: argparse.Namespace, game: tuple[Path, list[str], str]) -> dict[st
         command += ["--rivalry", str(args.rivalry.resolve())]
     if args.hazard:
         command += ["--hazard", str(args.hazard.resolve())]
+    if args.scorer:
+        command += ["--scorer", str(args.scorer.resolve())]
     if args.build:
         command += ["--build", str(args.build)]
     with (args.out / f"{name}.log").open("w") as log:

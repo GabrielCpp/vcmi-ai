@@ -1,0 +1,5 @@
+worth=1
+days=-1
+risky=-12
+guard=-12
+lead=-6
