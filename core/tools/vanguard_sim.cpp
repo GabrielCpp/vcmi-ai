@@ -4,6 +4,7 @@
 #include "vanguard/sim/campaign.h"
 #include "vanguard/sim/campaigner.h"
 #include "vanguard/sim/chooser.h"
+#include "vanguard/sim/sightings.h"
 #include "vanguard/sim/start.h"
 #include "vanguard/sim/worth.h"
 
@@ -11,6 +12,7 @@
 #include "guards.h"
 #include "replay.h"
 
+#include <algorithm>
 #include <functional>
 #include <array>
 #include <chrono>
@@ -1072,6 +1074,16 @@ void chosen(const Args & args, const RatioOdds & odds)
 	}
 }
 
+Bred breedMorning(const Breeder & breeder, Season & season, const Plan & before, int months, uint64_t day, bool strongest)
+{
+	if(strongest)
+		season.lead = leader(season.first, before.lead, LeaderKeep);
+	Bred bred = breeder.breed(season, before, months, day);
+	if(season.lead >= 0)
+		bred.plan.lead = season.lead;
+	return bred;
+}
+
 int mornings(const Args & args)
 {
 	int months = static_cast<int>(args.number("months", 12000));
@@ -1107,11 +1119,7 @@ int mornings(const Args & args)
 			season.lands = {whole.get()};
 		}
 		Plan before = settle(args.has("fresh") ? Brief{} : carried, atlas);
-		if(args.text("general", "bred") == "strongest")
-			season.lead = leader(season.first, before.lead, LeaderKeep);
-		Bred bred = breeder->breed(season, before, months, static_cast<uint64_t>(day));
-		if(season.lead >= 0)
-			bred.plan.lead = season.lead;
+		Bred bred = breedMorning(*breeder, season, before, months, static_cast<uint64_t>(day), args.text("general", "bred") == "strongest");
 		int was = carried.lead;
 		carried = lift(bred.plan, atlas);
 		std::printf("day %d general %d was %d settled %d carried %.0f bred %.0f kept %d:", day, carried.lead, was, before.lead, season.score(before), bred.worth, bred.kept);
@@ -1132,13 +1140,60 @@ int mornings(const Args & args)
 	return 0;
 }
 
+int misses(const Args & args)
+{
+	const int months = static_cast<int>(args.number("months", 12000));
+	const int seeds = static_cast<int>(args.number("seeds", 8));
+	const std::string colour = args.text("colour", "red");
+	Drill drill;
+	drill.ahead = static_cast<int>(args.number("ahead", drill.ahead));
+	const std::unique_ptr<Worth> worth = priced(worthNamed(args.text("worth", "army"), static_cast<int>(args.number("prospect", drill.ahead)), static_cast<int>(args.number("alone", args.number("prospect", drill.ahead))), args.real("stretch", 5.0)), args.real("reveal", 0.0));
+	const std::unique_ptr<Reckoning> reckoning = reckoningNamed(args.text("reckon", "every"));
+	const std::unique_ptr<Breeder> breeder = breederNamed(args.text("breeder", "niches"));
+	RatioOdds odds(args.real("sharpness", MeasuredSharpness), args.real("toll", MeasuredToll));
+	std::vector<Start> beliefs;
+	for(const std::string & file : args.words)
+		beliefs.push_back(load(file, args));
+	std::stable_sort(beliefs.begin(), beliefs.end(), [](const Start & a, const Start & b) { return a.day < b.day; });
+	Sightings sightings;
+	Brief carried;
+	for(Start & belief : beliefs)
+	{
+		std::erase_if(belief.places, [](const PlaceSpec & place) { return place.kind == "rival" && !place.seen; });
+		sightings.recall(belief);
+		Atlas atlas(std::move(belief));
+		const Start & start = atlas.start();
+		Rulebook rules(atlas, odds);
+		const int day = start.day;
+		const int lastDay = horizon(drill, day);
+		Season season{rules, *worth, *reckoning, first(atlas, 0), lastDay, seedsFrom(static_cast<uint64_t>(day) * 1000, seeds), {}};
+		const std::vector<std::unique_ptr<Land>> lands = landsOf(args, atlas, odds);
+		for(const std::unique_ptr<Land> & land : lands)
+			season.lands.push_back(land.get());
+		const Plan before = settle(carried, atlas);
+		Bred bred = breedMorning(*breeder, season, before, months, static_cast<uint64_t>(day), args.text("general", "strongest") == "strongest");
+		carried = lift(bred.plan, atlas);
+		const Land * land = season.seeds.empty() ? nullptr : season.landOf(season.seeds.front());
+		const Rulebook & played = land ? land->rulebook : rules;
+		const Plan plan = land ? land->named(bred.plan) : bred.plan;
+		Position position = land ? land->first : season.first;
+		if(!season.seeds.empty())
+			position.random = season.seeds.front();
+		const DayRow holds = dayRow(position);
+		std::printf("Vanguard %s day %d: holds army %d garrison %d gold %d heroes %d taken %d\n", colour.c_str(), day, static_cast<int>(holds.army), static_cast<int>(holds.garrison), static_cast<int>(holds.gold), holds.heroes, holds.taken);
+		for(const DayRow & row : ahead(played, position, plan, lastDay, {1, 7, 14}))
+			std::printf("Vanguard %s day %d: ahead %d day %d army %d garrison %d gold %d heroes %d taken %d won %d lost %d\n", colour.c_str(), day, row.day - day, row.day, static_cast<int>(row.army), static_cast<int>(row.garrison), static_cast<int>(row.gold), row.heroes, row.taken, row.won, row.lost);
+	}
+	return 0;
+}
+
 }
 
 int main(int argc, char ** argv)
 {
 	if(argc < 2)
 	{
-		std::fprintf(stderr, "usage: vanguard_sim sample|describe|play|replay|breed|roll|mornings|way ...\n");
+		std::fprintf(stderr, "usage: vanguard_sim sample|describe|play|replay|breed|roll|mornings|misses|way ...\n");
 		return 2;
 	}
 	std::string command = argv[1];
@@ -1161,6 +1216,8 @@ int main(int argc, char ** argv)
 			return roll(args);
 		if(command == "mornings")
 			return mornings(args);
+		if(command == "misses")
+			return misses(args);
 		if(command == "guards")
 			return guardsCommand(args);
 		if(command == "reach")

@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <sstream>
 #include <map>
 #include <string>
 #include <vector>
@@ -67,6 +68,18 @@ inline vanguard::sim::Start load(const std::string & path)
 inline vanguard::sim::Start load(const std::string & path, const Args & args)
 {
 	vanguard::sim::Start start = load(path);
+	if(args.has("rivalry"))
+	{
+		std::ifstream in(args.text("rivalry", ""));
+		if(!in)
+		{
+			std::fprintf(stderr, "cannot open %s\n", args.text("rivalry", "").c_str());
+			std::exit(1);
+		}
+		std::ostringstream pairs;
+		pairs << in.rdbuf();
+		start.rules.rivalry = vanguard::sim::parseRivalry(pairs.str());
+	}
 	const int64_t common = static_cast<int64_t>(args.number("sale", 0));
 	if(common <= 0)
 		return start;
