@@ -74,6 +74,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--pack", type=Path, default=None, help="a JSON file of chooser settings: " + ", ".join(PACK_KEYS))
     parser.add_argument("--difficulty", type=int, choices=range(5), default=None, help="the game difficulty, 0 pawn to 4 emperor, by default the copied settings' own")
     parser.add_argument("--rivalry", type=Path, default=None, help="a file of key=value lines (keep, inside, rate, lead, pace) that sets how a bred or chooser seat models enemy heroes, by default the plugin's own")
+    parser.add_argument("--hazard", type=Path, default=None, help="a file of key=value lines (bias, distance, odds, age, alone) that sets how a chooser seat reads the chance a held place is lost, by default none")
     parser.add_argument("--build", type=Path, default=REPO / "build", help="the build folder that holds the client and the plugin")
     parser.add_argument("--timeout", type=int, default=3600, help="seconds before the game is stopped")
     return parser.parse_args()
@@ -134,7 +135,7 @@ def read_pack(path: Path | None) -> dict[str, object]:
     return pack
 
 
-def read_rivalry(path: Path) -> str:
+def read_pairs(path: Path) -> str:
     pairs = [line.strip() for line in path.read_text().splitlines() if line.strip()]
     return ",".join(pairs)
 
@@ -165,7 +166,9 @@ def command(args: argparse.Namespace, run: Path, map_name: str) -> list[str]:
     for key, value in read_pack(args.pack).items():
         docker += ["-e", f"{PACK_KEYS[key]}={value}"]
     if args.rivalry:
-        docker += ["-e", f"VANGUARD_RIVALRY={read_rivalry(args.rivalry)}"]
+        docker += ["-e", f"VANGUARD_RIVALRY={read_pairs(args.rivalry)}"]
+    if args.hazard:
+        docker += ["-e", f"VANGUARD_HAZARD={read_pairs(args.hazard)}"]
     if args.profile:
         docker += ["-e", f"VANGUARD_PROFILE={args.profile}"]
     if args.tune:

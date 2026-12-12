@@ -40,6 +40,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--pack", type=Path, default=None, help="a JSON file of chooser settings every game plays with")
     parser.add_argument("--difficulty", type=int, choices=range(5), default=None, help="the game difficulty every game plays at, 0 pawn to 4 emperor")
     parser.add_argument("--rivalry", type=Path, default=None, help="a file of key=value lines that sets how a bred or chooser seat models enemy heroes")
+    parser.add_argument("--hazard", type=Path, default=None, help="a file of key=value lines that sets how a chooser seat reads the chance a held place is lost")
     parser.add_argument("--build", type=Path, default=None, help="the build folder that holds the client and the plugin")
     return parser.parse_args()
 
@@ -105,6 +106,8 @@ def play(args: argparse.Namespace, game: tuple[Path, list[str], str]) -> dict[st
         command += ["--difficulty", str(args.difficulty)]
     if args.rivalry:
         command += ["--rivalry", str(args.rivalry.resolve())]
+    if args.hazard:
+        command += ["--hazard", str(args.hazard.resolve())]
     if args.build:
         command += ["--build", str(args.build)]
     with (args.out / f"{name}.log").open("w") as log:
