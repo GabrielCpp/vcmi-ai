@@ -70,6 +70,7 @@ private:
 		std::vector<vanguard::Troop> theirs;
 	};
 
+	vanguard::sim::Rivalry rivalry;
 	Busy busy;
 	Foes foes;
 	Handover handover;

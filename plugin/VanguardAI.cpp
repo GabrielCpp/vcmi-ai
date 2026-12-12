@@ -150,6 +150,7 @@ vanguard::sim::Campaigner::Scout VanguardAI::makeScout()
 	return [this, saved = 0, sightings = vanguard::sim::Sightings()]() mutable
 	{
 		vanguard::sim::Start start = survey(*cb, playerID, foes, false);
+		start.rules.rivalry = rivalry;
 		sightings.recall(start);
 		if(start.day != saved)
 			saveBelief(start, playerID);
@@ -160,6 +161,17 @@ vanguard::sim::Campaigner::Scout VanguardAI::makeScout()
 
 void VanguardAI::choosePlanner()
 {
+	if(const char * given = std::getenv("VANGUARD_RIVALRY"))
+	{
+		try
+		{
+			rivalry = vanguard::sim::parseRivalry(given);
+		}
+		catch(const std::exception & error)
+		{
+			logAi->error("Vanguard %s: VANGUARD_RIVALRY is ignored: %s", playerID.toString(), error.what());
+		}
+	}
 	const char * choice = std::getenv("VANGUARD_PLANNER");
 	if(choice && std::string(choice) == "chooser")
 	{
@@ -252,7 +264,7 @@ void VanguardAI::choosePlanner()
 		std::make_shared<vanguard::sim::Niches>(), std::make_shared<vanguard::sim::RatioOdds>(), drill, beyond, worth, reckoning);
 	campaigner = bred.get();
 	planner = std::move(bred);
-	logAi->info("Vanguard %s: bred planner, %d months or %d ms a turn, %s beyond the fog, judged on day %d by %s worth%s, reveal price %.1f", playerID.toString(), drill.months, static_cast<int>(drill.time->count()), past, drill.judged.value_or(0), scored, drill.judged ? "" : " of every evening", reveal);
+	logAi->info("Vanguard %s: bred planner, %d months or %d ms a turn, %s beyond the fog, judged on day %d by %s worth%s, reveal price %.1f, rivalry keep %d inside %d rate %.4f lead %d pace %d", playerID.toString(), drill.months, static_cast<int>(drill.time->count()), past, drill.judged.value_or(0), scored, drill.judged ? "" : " of every evening", reveal, rivalry.keep, rivalry.inside ? 1 : 0, rivalry.rate, static_cast<int>(rivalry.lead), rivalry.pace);
 }
 
 void VanguardAI::yourTurn(QueryID queryID)
