@@ -72,6 +72,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--general", choices=["strongest", "bred"], default=None, help="who leads a bred plan: the strongest hero, or the hero the breeder names, by default the plugin's own")
     parser.add_argument("--rolling", action="store_true", help="let a bred turn look two weeks past today and not end on the last day")
     parser.add_argument("--pack", type=Path, default=None, help="a JSON file of chooser settings: " + ", ".join(PACK_KEYS))
+    parser.add_argument("--difficulty", type=int, choices=range(5), default=None, help="the game difficulty, 0 pawn to 4 emperor, by default the copied settings' own")
     parser.add_argument("--build", type=Path, default=REPO / "build", help="the build folder that holds the client and the plugin")
     parser.add_argument("--timeout", type=int, default=3600, help="seconds before the game is stopped")
     return parser.parse_args()
@@ -93,7 +94,7 @@ def prepare(args: argparse.Namespace) -> tuple[Path, str]:
         source = args.game_config / name
         if source.exists():
             shutil.copy(source, config / name)
-    hide_window(config / "settings.json")
+    hide_window(config / "settings.json", args.difficulty)
     enable_mods(config / "modSettings.json", [mod.name for mod in args.mod])
     shutil.copy(args.map, data / "Maps/arena" / args.map.name)
     return run, f"Maps/arena/{args.map.stem}"
@@ -108,7 +109,7 @@ def enable_mods(path: Path, names: list[str]) -> None:
     path.write_text(json.dumps(settings, indent=2) + "\n")
 
 
-def hide_window(path: Path) -> None:
+def hide_window(path: Path, difficulty: int | None = None) -> None:
     try:
         settings = json.loads(path.read_text())
     except (OSError, ValueError):
@@ -117,6 +118,8 @@ def hide_window(path: Path) -> None:
     video.update({"driver": "software", "fullscreen": False, "realFullscreen": False, "vsync": False})
     general = settings.setdefault("general", {})
     general.update({"music": 0, "sound": 0})
+    if difficulty is not None:
+        general["lastDifficulty"] = difficulty
     path.write_text(json.dumps(settings, indent=2) + "\n")
 
 
