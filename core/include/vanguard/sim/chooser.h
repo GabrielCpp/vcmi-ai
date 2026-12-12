@@ -3,6 +3,7 @@
 #include "vanguard/planner.h"
 #include "vanguard/sim/campaign.h"
 #include "vanguard/sim/campaigner.h"
+#include "vanguard/sim/hazard.h"
 #include "vanguard/sim/herald.h"
 
 #include <chrono>
@@ -27,6 +28,7 @@ struct Bearing
 	int lowDwellings = 4;
 	double flagFloor = 1000.0;
 	std::optional<std::chrono::milliseconds> time = std::chrono::milliseconds(6000);
+	std::optional<Hazard> hazard;
 };
 
 std::vector<int> hallChain(const Atlas & atlas, const Position & position, int seat, const Bearing & bearing = {});

@@ -1,8 +1,10 @@
 #include "vanguard/sim/chooser.h"
 
 #include "vanguard/judgement.h"
+#include "vanguard/sim/hazard.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace vanguard::sim
 {
@@ -18,15 +20,57 @@ bool replaced(const TownSpec & town, const Seat & state, int id)
 	return false;
 }
 
-void defend(const Rulebook & rulebook, const Position & position, const Bearing & bearing, Plan & plan)
+std::vector<int> heldSeats(const Rulebook & rulebook, const Position & position)
+{
+	std::vector<int> seats;
+	for(int seat = 0; seat < static_cast<int>(position.seats.size()); ++seat)
+		if(rulebook.holds(position, seat))
+			seats.push_back(seat);
+	return seats;
+}
+
+int pickDefender(const Rulebook & rulebook, const Position & position, const Bearing & bearing, const std::vector<uint8_t> & sent, Node home, int arrives, int64_t theirs, int64_t garrison)
 {
 	const Atlas & atlas = rulebook.atlas();
-	const Meeting & meeting = rulebook.meeting();
-	std::vector<uint8_t> sent(position.captains.size(), 0);
-	for(int seat = 0; seat < static_cast<int>(position.seats.size()); ++seat)
+	int defender = -1;
+	double best = 0.0;
+	int nearest = 0;
+	for(int captain = 0; captain < static_cast<int>(position.captains.size()); ++captain)
 	{
-		if(!rulebook.holds(position, seat))
+		const Captain & hero = position.captains[captain];
+		const int walk = atlas.far(hero.at, home);
+		const int days = (walk + std::max(1, hero.daily) - 1) / std::max(1, hero.daily);
+		if(!hero.alive || walk < 0 || days > arrives || sent[captain])
 			continue;
+		const double odds = rulebook.meeting().chance(static_cast<int64_t>(hero.force()) + garrison, theirs);
+		if(odds < bearing.caution)
+			continue;
+		const bool better = bearing.hazard ? (odds > best || (odds == best && walk < nearest)) : walk < nearest;
+		if(defender < 0 || better)
+		{
+			defender = captain;
+			best = odds;
+			nearest = walk;
+		}
+	}
+	return defender;
+}
+
+bool send(const Rulebook & rulebook, const Position & position, Plan & plan, std::vector<uint8_t> & sent, int defender, int seat)
+{
+	if(defender < 0 || rulebook.seatUnder(position, defender) == seat)
+		return false;
+	plan.targets[defender].insert(plan.targets[defender].begin(), Target{rulebook.atlas().seatNode(seat)});
+	sent[defender] = 1;
+	return true;
+}
+
+void defendNearest(const Rulebook & rulebook, const Position & position, const Bearing & bearing, Plan & plan)
+{
+	const Atlas & atlas = rulebook.atlas();
+	std::vector<uint8_t> sent(position.captains.size(), 0);
+	for(const int seat : heldSeats(rulebook, position))
+	{
 		const Node home = atlas.seatNode(seat);
 		const int64_t garrison = position.seats[seat].garrison.total();
 		for(Node rival : atlas.rivals())
@@ -35,32 +79,63 @@ void defend(const Rulebook & rulebook, const Position & position, const Bearing 
 				continue;
 			const int arrives = rulebook.threat(position, rival, home);
 			const int64_t theirs = rulebook.guardAt(position, rival);
-			if(arrives < 0 || meeting.chance(theirs, garrison) < 0.5)
+			if(arrives < 0 || rulebook.meeting().chance(theirs, garrison) < 0.5)
 				continue;
-			int defender = -1;
-			int nearest = 0;
-			for(int captain = 0; captain < static_cast<int>(position.captains.size()); ++captain)
-			{
-				const Captain & hero = position.captains[captain];
-				const int walk = atlas.far(hero.at, home);
-				const int days = (walk + std::max(1, hero.daily) - 1) / std::max(1, hero.daily);
-				if(!hero.alive || walk < 0 || days > arrives || sent[captain])
-					continue;
-				if(meeting.chance(static_cast<int64_t>(hero.force()) + garrison, theirs) < bearing.caution)
-					continue;
-				if(defender < 0 || walk < nearest)
-				{
-					defender = captain;
-					nearest = walk;
-				}
-			}
-			if(defender < 0 || rulebook.seatUnder(position, defender) == seat)
-				continue;
-			plan.targets[defender].insert(plan.targets[defender].begin(), Target{home});
-			sent[defender] = 1;
-			break;
+			const int defender = pickDefender(rulebook, position, bearing, sent, home, arrives, theirs, garrison);
+			if(send(rulebook, position, plan, sent, defender, seat))
+				break;
 		}
 	}
+}
+
+int64_t townIncome(const TownSpec & town, const Seat & state)
+{
+	int64_t gold = 0;
+	for(size_t i = 0; i < town.buildings.size(); ++i)
+		if(state.built[i] && !replaced(town, state, town.buildings[i].id))
+			gold += town.buildings[i].daily[Res::Gold];
+	return gold;
+}
+
+void defendAtRisk(const Rulebook & rulebook, const Position & position, const Bearing & bearing, Plan & plan)
+{
+	const Atlas & atlas = rulebook.atlas();
+	struct Threatened
+	{
+		int seat;
+		Exposure exposed;
+		int arrives;
+		double score;
+	};
+	std::vector<Threatened> threatened;
+	for(const int seat : heldSeats(rulebook, position))
+	{
+		const Node home = atlas.seatNode(seat);
+		const int64_t garrison = position.seats[seat].garrison.total();
+		const Exposure exposed = exposure(atlas, position, atlas.node(home).tile, garrison);
+		if(exposed.alone)
+			continue;
+		const int arrives = rulebook.threat(position, exposed.rival, home);
+		if(arrives < 0 || rulebook.meeting().chance(rulebook.guardAt(position, exposed.rival), garrison) < 0.5)
+			continue;
+		const double income = static_cast<double>(townIncome(atlas.start().towns[seat], position.seats[seat]));
+		threatened.push_back({seat, exposed, arrives, income * lossChance(*bearing.hazard, exposed)});
+	}
+	std::stable_sort(threatened.begin(), threatened.end(), [](const Threatened & one, const Threatened & other) { return one.score > other.score; });
+	std::vector<uint8_t> sent(position.captains.size(), 0);
+	for(const Threatened & town : threatened)
+	{
+		const int defender = pickDefender(rulebook, position, bearing, sent, atlas.seatNode(town.seat), town.arrives, rulebook.guardAt(position, town.exposed.rival), town.exposed.garrison);
+		send(rulebook, position, plan, sent, defender, town.seat);
+	}
+}
+
+void defend(const Rulebook & rulebook, const Position & position, const Bearing & bearing, Plan & plan)
+{
+	if(bearing.hazard)
+		defendAtRisk(rulebook, position, bearing, plan);
+	else
+		defendNearest(rulebook, position, bearing, plan);
 }
 
 void study(const Rulebook & rulebook, const Position & position, Plan & plan)
@@ -192,6 +267,8 @@ void claim(const Rulebook & rulebook, const Position & position, Plan & plan, co
 				worth += flagWorth(*place, plan.habits.armyGold, bearing);
 			else if(seat < 0)
 				continue;
+			if(bearing.hazard)
+				worth *= std::pow(1.0 - lossChance(*bearing.hazard, exposure(atlas, position, info.tile, 0)), bearing.claimAhead / 7.0);
 			if(place && place->guard > 0 && !(marks & Fallen) && meeting.chance(force, rulebook.guardAt(position, node)) < caution)
 				continue;
 			if(worth / days > best)

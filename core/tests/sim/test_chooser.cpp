@@ -586,3 +586,129 @@ TEST(Chooser, SendsTheCourierToADwellingWhenItHasNoErrand)
 	ASSERT_FALSE(plan.targets[1].empty());
 	EXPECT_EQ(plan.targets[1].front().node, field.atlas.placeNode(1));
 }
+
+namespace
+{
+
+Start watchedMines()
+{
+	Start start = grass(60, 3);
+	const std::pair<int, int64_t> heroes[] = {{0, 3000}, {1, 1000}, {2, 400}};
+	for(const auto & [y, force] : heroes)
+	{
+		const int hero = addHero(start, 0, y);
+		start.heroes[hero].army = Army(force);
+		start.heroes[hero].daily = 300;
+		start.heroes[hero].points = 300;
+	}
+	for(const int x : {6, 30})
+	{
+		const int mine = addPlace(start, x, 0);
+		start.places[mine].kind = "mine";
+		start.places[mine].renewal = Renewal::Owned;
+		start.places[mine].gift.daily[Res::Gold] = 1000;
+	}
+	addRival(start, 8, 2, 5000, 300, 1);
+	return start;
+}
+
+Hazard fitted()
+{
+	Hazard hazard;
+	hazard.bias = -2.0;
+	hazard.distance = -1.0;
+	hazard.odds = 0.5;
+	return hazard;
+}
+
+Start twoTowns()
+{
+	Start start = grass(24, 14);
+	for(const int y : {2, 12})
+	{
+		const int town = addTown(start, 10, y);
+		start.towns[town].garrison = Army(200);
+		addRival(start, 1, y, 2000, 300, 2);
+	}
+	BuildingSpec hall = building(1, 1000);
+	hall.built = true;
+	hall.daily[Res::Gold] = 500;
+	start.towns[1].buildings = {hall};
+	start.towns[1].waiting = {0};
+	const int hero = addHero(start, 12, 7);
+	start.heroes[hero].army = Army(3000);
+	start.heroes[hero].daily = 300;
+	start.heroes[hero].points = 300;
+	return start;
+}
+
+Start twoDefenders()
+{
+	Start start = grass(24, 12);
+	addTown(start, 10, 5);
+	start.towns[0].garrison = Army(200);
+	for(const auto & [x, force] : {std::pair{14, 3000}, std::pair{18, 9000}})
+	{
+		const int captain = addHero(start, x, 5);
+		start.heroes[captain].army = Army(force);
+		start.heroes[captain].daily = 300;
+		start.heroes[captain].points = 300;
+	}
+	addRival(start, 1, 5, 2000, 300, 2);
+	return start;
+}
+
+}
+
+TEST(Chooser, ClaimsTheMineFarFromAStrongRival)
+{
+	Field field(watchedMines());
+	const Plan plain = field.plan();
+	ASSERT_EQ(plain.targets.size(), 3u);
+	ASSERT_FALSE(plain.targets[1].empty());
+	EXPECT_EQ(plain.targets[1].front().node, field.atlas.placeNode(0));
+	Bearing bearing;
+	bearing.hazard = fitted();
+	const Plan wary = field.plan(-1, bearing);
+	ASSERT_FALSE(wary.targets[1].empty());
+	EXPECT_EQ(wary.targets[1].front().node, field.atlas.placeNode(1));
+}
+
+TEST(Chooser, DefendsTheThreatenedTownFirst)
+{
+	Field field(twoTowns());
+	const Plan plain = field.plan();
+	ASSERT_EQ(plain.targets.size(), 1u);
+	ASSERT_FALSE(plain.targets[0].empty());
+	EXPECT_EQ(plain.targets[0].front().node, field.atlas.seatNode(0));
+	Bearing bearing;
+	bearing.hazard = Hazard{};
+	const Plan wary = field.plan(-1, bearing);
+	ASSERT_FALSE(wary.targets[0].empty());
+	EXPECT_EQ(wary.targets[0].front().node, field.atlas.seatNode(1));
+}
+
+TEST(Chooser, DefendsWithTheBestOddsNotTheNearest)
+{
+	Field field(twoDefenders());
+	const Plan plain = field.plan();
+	ASSERT_EQ(plain.targets.size(), 2u);
+	ASSERT_FALSE(plain.targets[0].empty());
+	EXPECT_EQ(plain.targets[0].front().node, field.atlas.seatNode(0));
+	Bearing bearing;
+	bearing.hazard = Hazard{};
+	const Plan wary = field.plan(-1, bearing);
+	EXPECT_TRUE(wary.targets[0].empty() || wary.targets[0].front().node != field.atlas.seatNode(0));
+	ASSERT_FALSE(wary.targets[1].empty());
+	EXPECT_EQ(wary.targets[1].front().node, field.atlas.seatNode(0));
+}
+
+TEST(Chooser, LeavesAHopelessTownAloneUnderAHazard)
+{
+	Field field(besieged(500));
+	Bearing bearing;
+	bearing.hazard = Hazard{};
+	const Plan plan = field.plan(-1, bearing);
+	ASSERT_EQ(plan.targets.size(), 1u);
+	EXPECT_TRUE(plan.targets[0].empty());
+}
