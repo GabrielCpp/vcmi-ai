@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import statistics
 import struct
@@ -12,7 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-FLATPAK = Path.home() / ".var/app/eu.vcmi.VCMI"
+GAME_HOME = Path(os.environ.get("VANGUARD_GAME_HOME") or Path.home() / ".var/app/eu.vcmi.VCMI")
 LOG = Path("cache/vcmi/VCMI_Client_log.txt")
 NEW_TURN = re.compile(r"Sending a pack of type 7NewTurn")
 BATTLE_START = re.compile(r"Sending a pack of type 11BattleStart")
@@ -29,7 +30,7 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Print per-arm medians of guard fights read from each game's VCMI log: fights, losses, loss per value killed, fights below 1.5:1 and the top hero's share of kills.")
     parser.add_argument("arms", type=Path, nargs="+", help="ladder output folders, one subfolder per game")
     parser.add_argument("--day", type=int, default=28, help="the last day a fight is counted on")
-    parser.add_argument("--game-data", type=Path, default=FLATPAK / "data/vcmi", help="the folder with Data and Mods")
+    parser.add_argument("--game-data", type=Path, default=GAME_HOME / "data/vcmi", help="the folder with Data and Mods")
     parser.add_argument("--source", type=Path, default=REPO.parent / "vcmi", help="the VCMI source that holds config/creatures")
     return parser.parse_args()
 

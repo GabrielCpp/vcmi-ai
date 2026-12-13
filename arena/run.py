@@ -13,7 +13,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 IMAGE = "vcmi-ai-build"
-FLATPAK = Path.home() / ".var/app/eu.vcmi.VCMI"
+GAME_HOME = Path(os.environ.get("VANGUARD_GAME_HOME") or Path.home() / ".var/app/eu.vcmi.VCMI")
 GAME_FOLDERS = ("Data", "Mods", "Mp3")
 CONFIG_FILES = ("settings.json", "modSettings.json")
 COLOURS = ("red", "blue", "tan", "green", "orange", "purple", "teal", "pink")
@@ -48,8 +48,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--ai", nargs="+", required=True, help="one adventure AI per seat, in player order")
     parser.add_argument("--days", type=int, default=28, help="the day the game stops on")
     parser.add_argument("--out", type=Path, required=True, help="the folder this run writes to")
-    parser.add_argument("--game-data", type=Path, default=FLATPAK / "data/vcmi", help="the folder with Data, Mods and Mp3")
-    parser.add_argument("--game-config", type=Path, default=FLATPAK / "config/vcmi", help="the folder with settings.json")
+    parser.add_argument("--game-data", type=Path, default=GAME_HOME / "data/vcmi", help="the folder with Data, Mods and Mp3")
+    parser.add_argument("--game-config", type=Path, default=GAME_HOME / "config/vcmi", help="the folder with settings.json")
     parser.add_argument("--source", type=Path, default=REPO.parent / "vcmi", help="the VCMI source the build links its config to")
     parser.add_argument("--debug", action="store_true", help="run under gdb and print the stack when the game crashes")
     parser.add_argument("--gdb", nargs="+", default=["run", "thread apply all bt 18"], help="the gdb commands a --debug run executes")
