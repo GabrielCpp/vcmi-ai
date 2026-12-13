@@ -201,6 +201,8 @@ void VanguardAI::choosePlanner()
 			bearing.flagFloor = std::max(0.0, std::atof(flagFloor));
 		if(const char * horizon = std::getenv("VANGUARD_HORIZON"))
 			bearing.horizon = std::max(0, std::atoi(horizon));
+		if(const char * dayFloor = std::getenv("VANGUARD_DAY_FLOOR"))
+			bearing.dayFloor = std::clamp(std::atof(dayFloor), 0.01, 1.0);
 		if(const char * margin = std::getenv("VANGUARD_MARGIN"))
 			bearing.margin = std::atoi(margin) != 0;
 		if(const char * given = std::getenv("VANGUARD_HAZARD"); given && *given)
@@ -228,7 +230,7 @@ void VanguardAI::choosePlanner()
 		auto chosen = std::make_unique<vanguard::sim::Chooser>(makeScout(), std::make_shared<vanguard::sim::RatioOdds>(), bearing);
 		chooser = chosen.get();
 		planner = std::move(chosen);
-		logAi->info("Vanguard %s: chooser planner, %d rounds or %d ms a turn, heroes %d, perTown %d, heroCap %d, caution %.3f, strike %.3f, experienceGold %.3f, claimAhead %d, lowDwellings %d, flagFloor %.3f, horizon %d, margin %d, hazard %s, scorer %s", playerID.toString(), bearing.rounds, static_cast<int>(bearing.time->count()), bearing.heroes, bearing.perTown, bearing.heroCap, bearing.caution, bearing.strikeBar, bearing.experienceGold, bearing.claimAhead, bearing.lowDwellings, bearing.flagFloor, bearing.horizon, bearing.margin ? 1 : 0, bearing.hazard ? vanguard::sim::hazardText(*bearing.hazard) : std::string("none"), bearing.scorer ? vanguard::sim::scorerText(*bearing.scorer) : std::string("none"));
+		logAi->info("Vanguard %s: chooser planner, %d rounds or %d ms a turn, heroes %d, perTown %d, heroCap %d, caution %.3f, strike %.3f, experienceGold %.3f, claimAhead %d, lowDwellings %d, flagFloor %.3f, horizon %d, dayFloor %.3f, margin %d, hazard %s, scorer %s", playerID.toString(), bearing.rounds, static_cast<int>(bearing.time->count()), bearing.heroes, bearing.perTown, bearing.heroCap, bearing.caution, bearing.strikeBar, bearing.experienceGold, bearing.claimAhead, bearing.lowDwellings, bearing.flagFloor, bearing.horizon, bearing.dayFloor, bearing.margin ? 1 : 0, bearing.hazard ? vanguard::sim::hazardText(*bearing.hazard) : std::string("none"), bearing.scorer ? vanguard::sim::scorerText(*bearing.scorer) : std::string("none"));
 		return;
 	}
 	if(!choice || std::string(choice) != "bred")

@@ -1151,3 +1151,43 @@ TEST(Chooser, SendsOnlyOneHeroToALookout)
 	ASSERT_EQ(plan.targets.size(), 2u);
 	EXPECT_EQ(plan.targets[0].size() + plan.targets[1].size(), 1u);
 }
+
+namespace
+{
+
+Start nearAndFar()
+{
+	Start start = grass(20, 3);
+	const int hero = addHero(start, 0, 0);
+	start.heroes[hero].army = Army(3000);
+	start.heroes[hero].daily = 1200;
+	start.heroes[hero].points = 1200;
+	const std::pair<int, int64_t> piles[] = {{1, 600}, {10, 1000}};
+	for(const auto & [x, gold] : piles)
+	{
+		const int pile = addPlace(start, x, 0);
+		start.places[pile].kind = "pile";
+		start.places[pile].gift.once[Res::Gold] = gold;
+	}
+	return start;
+}
+
+}
+
+TEST(Chooser, AWholeDayFloorTakesTheRicherPileWithinADay)
+{
+	Field field(nearAndFar());
+	const Plan plan = field.plan(-1, weighed("worth=1 days=-1 prize=1"));
+	ASSERT_FALSE(plan.targets[0].empty());
+	EXPECT_EQ(plan.targets[0].front().node, field.atlas.placeNode(1));
+}
+
+TEST(Chooser, ALowerDayFloorTakesTheNearPileFirst)
+{
+	Field field(nearAndFar());
+	Bearing bearing = weighed("worth=1 days=-1 prize=1");
+	bearing.dayFloor = 0.05;
+	const Plan plan = field.plan(-1, bearing);
+	ASSERT_FALSE(plan.targets[0].empty());
+	EXPECT_EQ(plan.targets[0].front().node, field.atlas.placeNode(0));
+}

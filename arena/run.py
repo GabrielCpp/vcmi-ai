@@ -41,6 +41,7 @@ PACK_KEYS = {
     "flagFloor": "VANGUARD_FLAG_FLOOR",
     "horizon": "VANGUARD_HORIZON",
     "margin": "VANGUARD_MARGIN",
+    "dayFloor": "VANGUARD_DAY_FLOOR",
 }
 
 

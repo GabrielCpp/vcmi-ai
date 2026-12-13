@@ -437,7 +437,7 @@ void assign(const Rulebook & rulebook, const Position & position, Plan & plan, c
 			const auto set = [&](Feature feature, double value) { features[static_cast<size_t>(feature)] = value; };
 			const double win = candidate.guarded ? meeting.chance(force, candidate.strength) : 1.0;
 			set(Feature::Worth, std::log1p(candidate.worth));
-			set(Feature::Days, std::log(std::max(1.0, static_cast<double>(walk) / std::max(1, hero.daily))));
+			set(Feature::Days, std::log(std::max(bearing.dayFloor, static_cast<double>(walk) / std::max(1, hero.daily))));
 			set(Feature::Odds, candidate.guarded ? std::log(static_cast<double>(force + 1) / static_cast<double>(candidate.strength + 1)) : 0.0);
 			set(Feature::Win, win);
 			set(Feature::Risky, win < bearing.caution ? 1.0 : 0.0);
