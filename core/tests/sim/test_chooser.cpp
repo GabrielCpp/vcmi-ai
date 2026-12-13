@@ -1239,3 +1239,49 @@ TEST(Chooser, EveryHeroCarriesWhenAllAreCouriers)
 	EXPECT_GE(indexOf(orders, Order{(Carry{1})}), 0);
 	EXPECT_TRUE(moves(orders, 2));
 }
+
+namespace
+{
+
+Start leadAndHelper(int64_t helper)
+{
+	Start start = grass(20, 3);
+	for(const int64_t force : {int64_t{3000}, helper})
+	{
+		const int hero = addHero(start, 0, 0);
+		start.heroes[hero].army = Army(force);
+		start.heroes[hero].daily = 300;
+		start.heroes[hero].points = 300;
+	}
+	const int pile = addPlace(start, 6, 0);
+	start.places[pile].kind = "pile";
+	start.places[pile].gift.once[Res::Gold] = 1000;
+	return start;
+}
+
+}
+
+TEST(Chooser, TheGeneralLeavesAPileItsRoleDoesNotWantToItsCollector)
+{
+	Field field(leadAndHelper(1000));
+	const Plan shared = field.plan(0, weighed("worth=1 days=-1 prize=1"));
+	EXPECT_FALSE(shared.targets[0].empty());
+	EXPECT_TRUE(shared.targets[1].empty());
+	const Plan split = field.plan(0, weighed("worth=1 days=-1 prize=1 general.prize=-20"));
+	EXPECT_TRUE(split.targets[0].empty());
+	ASSERT_FALSE(split.targets[1].empty());
+	EXPECT_EQ(split.targets[1].front().node, field.atlas.placeNode(0));
+}
+
+TEST(Chooser, AHelperUnderTheCollectorShareScoresAsAScout)
+{
+	Field field(leadAndHelper(500));
+	Bearing bearing = weighed("worth=1 days=-1 prize=1 general.prize=-20 scout.prize=-20");
+	bearing.collectorShare = 0.1;
+	EXPECT_FALSE(field.plan(0, bearing).targets[1].empty());
+	bearing.collectorShare = 0.25;
+	EXPECT_TRUE(field.plan(0, bearing).targets[1].empty());
+	EXPECT_EQ(roleOf(1, 500.0, 0, 3000.0, 0.25), Role::Scout);
+	EXPECT_EQ(roleOf(1, 750.0, 0, 3000.0, 0.25), Role::Collector);
+	EXPECT_EQ(roleOf(0, 3000.0, 0, 3000.0, 0.25), Role::General);
+}

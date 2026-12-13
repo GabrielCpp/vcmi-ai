@@ -53,3 +53,27 @@ TEST(Scorer, ScoreIsTheDotProduct)
 	features[static_cast<size_t>(Feature::Rival)] = 9.0;
 	EXPECT_DOUBLE_EQ(score(scorer, features), 2.0 * 3.0 - 4.0 + 0.5);
 }
+
+TEST(Scorer, ARoleKeyOverridesTheSharedWeightForThatRoleAlone)
+{
+	const Scorer scorer = parseScorer("scout.guard=-20 guard=-12 worth=1");
+	EXPECT_EQ(scorer[Feature::Guard], -12.0);
+	EXPECT_EQ(scorer.weight(Role::Scout, Feature::Guard), -20.0);
+	EXPECT_EQ(scorer.weight(Role::General, Feature::Guard), -12.0);
+	EXPECT_EQ(scorer.weight(Role::Collector, Feature::Worth), 1.0);
+	EXPECT_EQ(parseScorer(scorerText(scorer)), scorer);
+	EXPECT_THROW(parseScorer("thief.guard=1"), std::invalid_argument);
+	EXPECT_THROW(parseScorer("scout.luck=1"), std::invalid_argument);
+}
+
+TEST(Scorer, ARoleScoresWithItsOwnWeights)
+{
+	const Scorer scorer = parseScorer("worth=2 collector.worth=5");
+	Features features{};
+	features[static_cast<size_t>(Feature::Worth)] = 3.0;
+	EXPECT_DOUBLE_EQ(score(scorer, Role::General, features), 6.0);
+	EXPECT_DOUBLE_EQ(score(scorer, Role::Collector, features), 15.0);
+	EXPECT_TRUE(scorer.weighs(Feature::Worth));
+	EXPECT_TRUE(parseScorer("scout.prize=1").weighs(Feature::Prize));
+	EXPECT_FALSE(scorer.weighs(Feature::Prize));
+}

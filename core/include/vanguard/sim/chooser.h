@@ -31,6 +31,7 @@ struct Bearing
 	int horizon = 0;
 	double dayFloor = 1.0;
 	double courierShare = 0.25;
+	double collectorShare = 0.25;
 	bool couriers = false;
 	bool margin = false;
 	std::optional<std::chrono::milliseconds> time = std::chrono::milliseconds(6000);
@@ -48,6 +49,7 @@ struct Margin
 };
 
 std::vector<Margin> margins(const Rulebook & rulebook, const Position & position, int seat, const std::vector<int> & candidates, int horizon);
+Role roleOf(int captain, double force, int lead, double leadForce, double collectorShare);
 std::vector<int> hallChain(const Atlas & atlas, const Position & position, int seat, const Bearing & bearing = {});
 Plan choose(const Rulebook & rulebook, const Position & position, int carriedLead, const Bearing & bearing);
 
