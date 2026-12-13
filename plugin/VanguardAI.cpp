@@ -1,6 +1,7 @@
 #include "StdInc.h"
 #include "VanguardAI.h"
 
+#include "BattleLog.h"
 #include "Mechanics.h"
 #include "Outfit.h"
 #include "Survey.h"
@@ -701,27 +702,7 @@ void VanguardAI::battleStart(const BattleID & battleID, const CCreatureSet * arm
 	logAi->info("Vanguard %s battle at %d,%d,%d: attacker army %d hero %d, defender army %d, we are side %d",
 		playerID.toString(), tile.x, tile.y, tile.z,
 		army1->getArmyStrength(), hero1 ? hero1->getTotalStrength() : 0, army2->getArmyStrength(), static_cast<int>(side));
-	for(const CGHeroInstance * hero : {hero1, hero2})
-		if(hero)
-			logAi->info("Vanguard %s battle hero %d of %s: level %d attack %d defence %d power %d knowledge %d mana %d of %d book %d spells %d fighting %.2f magic %.2f",
-				playerID.toString(), hero->id.getNum(), hero->getOwner().toString(), hero->level,
-				hero->getPrimSkillLevel(PrimarySkill::ATTACK), hero->getPrimSkillLevel(PrimarySkill::DEFENSE),
-				hero->getPrimSkillLevel(PrimarySkill::SPELL_POWER), hero->getPrimSkillLevel(PrimarySkill::KNOWLEDGE),
-				hero->mana, hero->manaLimit(), hero->hasSpellbook() ? 1 : 0, static_cast<int>(hero->getSpellsInSpellbook().size()),
-				hero->getFightingStrength(), hero->getMagicStrength());
-	for(const CGHeroInstance * hero : {hero1, hero2})
-	{
-		if(!hero)
-			continue;
-		std::string worn;
-		for(const auto & slot : hero->artifactsWorn)
-			if(slot.second.getArt() && !slot.second.locked)
-				worn += " " + slot.second.getArt()->getType()->getJsonKey();
-		std::string skills;
-		for(const auto & skill : hero->secSkills)
-			skills += " " + skill.first.toSkill()->getJsonKey() + ":" + std::to_string(skill.second);
-		logAi->info("Vanguard %s battle hero %d wears%s; skills%s", playerID.toString(), hero->id.getNum(), worn, skills);
-	}
+	logBattleHeroes(playerID, hero1, hero2);
 	attack.reset();
 	fighting = side;
 	if(side == BattleSide::ATTACKER && hero1 && !hero2)

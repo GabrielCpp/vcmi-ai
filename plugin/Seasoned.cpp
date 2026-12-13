@@ -2,6 +2,8 @@
 
 #include "Seasoned.h"
 
+#include "BattleLog.h"
+
 #include <Engine/Nullkiller.h>
 #include <Engine/Settings.h>
 #include <lib/battle/BattleAction.h>
@@ -20,6 +22,12 @@ Seasoned::Seasoned(int profile, double surrenderBelow, std::string battleAi)
 std::string Seasoned::getBattleAIName() const
 {
 	return battleAi.empty() ? NK2AI::AIGateway::getBattleAIName() : battleAi;
+}
+
+void Seasoned::battleStart(const BattleID & battleID, const CCreatureSet * army1, const CCreatureSet * army2, int3 tile, const CGHeroInstance * hero1, const CGHeroInstance * hero2, BattleSide side, bool replayAllowed)
+{
+	logBattleHeroes(playerID, hero1, hero2);
+	NK2AI::AIGateway::battleStart(battleID, army1, army2, tile, hero1, hero2, side, replayAllowed);
 }
 
 void Seasoned::initGameInterface(std::shared_ptr<Environment> env, std::shared_ptr<CCallback> callback)
