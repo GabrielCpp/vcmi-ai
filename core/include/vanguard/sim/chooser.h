@@ -29,11 +29,22 @@ struct Bearing
 	int lowDwellings = 4;
 	double flagFloor = 1000.0;
 	int horizon = 0;
+	bool margin = false;
 	std::optional<std::chrono::milliseconds> time = std::chrono::milliseconds(6000);
 	std::optional<Hazard> hazard;
 	std::optional<Scorer> scorer;
 };
 
+struct Margin
+{
+	int building = -1;
+	double army = 0.0;
+	int64_t gold = 0;
+
+	friend bool operator==(const Margin &, const Margin &) = default;
+};
+
+std::vector<Margin> margins(const Rulebook & rulebook, const Position & position, int seat, const std::vector<int> & candidates, int horizon);
 std::vector<int> hallChain(const Atlas & atlas, const Position & position, int seat, const Bearing & bearing = {});
 Plan choose(const Rulebook & rulebook, const Position & position, int carriedLead, const Bearing & bearing);
 

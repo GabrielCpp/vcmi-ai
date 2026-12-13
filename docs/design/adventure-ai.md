@@ -759,6 +759,7 @@ Revision log:
 - R86. Section 2, Planner (the chooser's prizes, simulator r86). A non-zero prize weight lets the scorer send a hero to piles, chests, artifacts and boosts, priced by their gift. Artifact power is priced against the lead's army. With prize at zero, plans are unchanged.
 - R87. Section 2, Planner (the chooser's fog lookouts, simulator r87). A non-zero explore weight lets the scorer send a hero to a fog lookout, worth its unseen tiles. With explore at zero, plans are unchanged.
 - R88. Section 2, Planner (the chooser's sales and build order, simulator r89). A horizon H limits the stock a seat keeps for building to the next H builds its gold reaches, with their unbuilt needs, and the chooser raises the marketplace first when the stock outruns that. With H at zero, plans are unchanged. The reason: a seat kept every unbuilt building's cost in stock and sold nothing, so wood and ore sat unsold for weeks. `VANGUARD_HORIZON` sets H in a match.
+- R89. Section 2, Planner (the chooser's build order by margin, simulator r90). With margin on and a horizon H, a seat orders its buildings by the army the kingdom's gold buys with each one built, per gold it charges, and it buys troops first only when no building adds army. With margin off or H at zero, plans are unchanged. The reason: the fixed chain builds low dwellings and halls in one order for every town, and gold spent on a hall that cannot pay back inside the horizon buys no army. `VANGUARD_MARGIN` sets it in a match.
 
 Lookups resolved:
 

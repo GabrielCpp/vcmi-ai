@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <set>
 
 namespace vanguard::sim
@@ -572,6 +573,213 @@ std::vector<int> hallChain(const Atlas & atlas, const Position & position, int s
 namespace
 {
 
+struct Lot
+{
+	int seat = 0;
+	int level = 0;
+	int64_t units = 0;
+	int64_t strength = 0;
+	int64_t price = 1;
+};
+
+struct Charge
+{
+	bool met = true;
+	int64_t gold = 0;
+	int steps = 0;
+};
+
+double armyOver(std::vector<Lot> lots, int64_t gold)
+{
+	std::stable_sort(lots.begin(), lots.end(), [](const Lot & a, const Lot & b)
+	{
+		return static_cast<double>(a.strength) / static_cast<double>(a.price) > static_cast<double>(b.strength) / static_cast<double>(b.price);
+	});
+	double bought = 0.0;
+	for(const Lot & lot : lots)
+	{
+		const int64_t count = std::min(lot.units, std::max<int64_t>(0, gold) / lot.price);
+		bought += static_cast<double>(count * lot.strength);
+		gold -= count * lot.price;
+	}
+	return bought;
+}
+
+int weekStarts(int from, int to)
+{
+	int weeks = 0;
+	for(int day = from + 1; day <= to; ++day)
+		weeks += (day - 1) % 7 == 0 ? 1 : 0;
+	return weeks;
+}
+
+int64_t priceOf(const Resources & cost)
+{
+	return std::max<int64_t>(1, goldValue(cost));
+}
+
+std::vector<Lot> supplyOf(const Rulebook & rulebook, const Position & position, int horizon)
+{
+	const Start & start = rulebook.atlas().start();
+	const int weeks = weekStarts(position.day, position.day + horizon);
+	std::vector<Lot> lots;
+	for(const int seat : heldSeats(rulebook, position))
+	{
+		const std::vector<int> & waiting = position.seats[seat].waiting;
+		for(int level = 0; level < static_cast<int>(waiting.size()); ++level)
+		{
+			const int dwelling = rulebook.dwellingOf(position, seat, level);
+			if(dwelling < 0)
+				continue;
+			const BuildingSpec & spec = start.towns[seat].buildings[dwelling];
+			lots.push_back({seat, level, waiting[level] + static_cast<int64_t>(rulebook.grows(position, seat, level)) * weeks, spec.unitStrength, priceOf(spec.unitCost)});
+		}
+	}
+	return lots;
+}
+
+Charge chargeOf(const Atlas & atlas, const Position & position, int seat, int goal)
+{
+	const TownSpec & town = atlas.start().towns[seat];
+	Charge charge;
+	charge.gold = goldValue(town.buildings[goal].cost);
+	std::set<int> seen{goal};
+	const auto walk = [&](const auto & self, int index) -> void
+	{
+		for(const int need : town.buildings[index].needs)
+		{
+			const int found = atlas.buildingIndex(seat, need);
+			if(found < 0)
+			{
+				charge.met = false;
+				continue;
+			}
+			if(position.seats[seat].built[found] || !seen.insert(found).second)
+				continue;
+			charge.gold += goldValue(town.buildings[found].cost);
+			++charge.steps;
+			self(self, found);
+		}
+	};
+	walk(walk, goal);
+	return charge;
+}
+
+int marketIndex(const Rulebook & rulebook, const Position & position, int seat)
+{
+	const TownSpec & town = rulebook.atlas().start().towns[seat];
+	for(int i = 0; i < static_cast<int>(town.buildings.size()); ++i)
+		if(town.buildings[i].market && !position.seats[seat].built[i] && !replaced(town, position.seats[seat], town.buildings[i].id))
+			return i;
+	return -1;
+}
+
+bool marketHeld(const Rulebook & rulebook, const Position & position)
+{
+	for(const int seat : heldSeats(rulebook, position))
+	{
+		const TownSpec & town = rulebook.atlas().start().towns[seat];
+		for(int i = 0; i < static_cast<int>(town.buildings.size()); ++i)
+			if(town.buildings[i].market && position.seats[seat].built[i])
+				return true;
+	}
+	return false;
+}
+
+}
+
+std::vector<Margin> margins(const Rulebook & rulebook, const Position & position, int seat, const std::vector<int> & candidates, int horizon)
+{
+	const Atlas & atlas = rulebook.atlas();
+	const TownSpec & town = atlas.start().towns[seat];
+	const Seat & state = position.seats[seat];
+	const std::vector<Lot> supply = supplyOf(rulebook, position, horizon);
+	const int64_t gold = position.purse[Res::Gold] + position.income[Res::Gold] * horizon;
+	const double base = armyOver(supply, gold);
+	std::optional<Resources> held;
+	std::vector<Margin> found;
+	for(const int index : candidates)
+	{
+		Margin margin;
+		margin.building = index;
+		margin.army = -std::numeric_limits<double>::infinity();
+		const bool valid = rulebook.holds(position, seat) && index >= 0 && index < static_cast<int>(town.buildings.size()) && !state.built[index] && !replaced(town, state, town.buildings[index].id) && !rulebook.heldElsewhere(position, seat, index);
+		const Charge charge = valid ? chargeOf(atlas, position, seat, index) : Charge{false, 0, 0};
+		if(!valid || !charge.met)
+		{
+			found.push_back(margin);
+			continue;
+		}
+		const BuildingSpec & spec = town.buildings[index];
+		int64_t daily = spec.daily[Res::Gold];
+		if(const int below = atlas.buildingIndex(seat, spec.replaces); below >= 0 && state.built[below])
+			daily -= town.buildings[below].daily[Res::Gold];
+		int64_t after = gold - charge.gold + daily * std::max(0, horizon - charge.steps);
+		if(spec.market)
+		{
+			if(!held)
+				held = rulebook.kept(position, {}, horizon);
+			for(int i = 0; i < ResCount; ++i)
+				if(i != static_cast<int>(Res::Gold))
+					after += std::max<int64_t>(0, position.purse.amount[i] - held->amount[i]) * atlas.start().rules.sale.amount[i];
+		}
+		std::vector<Lot> lots = supply;
+		if(spec.level >= 0)
+		{
+			const auto same = std::find_if(lots.begin(), lots.end(), [&](const Lot & lot) { return lot.seat == seat && lot.level == spec.level; });
+			if(same != lots.end())
+			{
+				same->strength = spec.unitStrength;
+				same->price = priceOf(spec.unitCost);
+			}
+			else
+				lots.push_back({seat, spec.level, static_cast<int64_t>(spec.growth) * (1 + weekStarts(position.day + charge.steps, position.day + horizon)), spec.unitStrength, priceOf(spec.unitCost)});
+		}
+		margin.army = armyOver(lots, after) - base;
+		margin.gold = charge.gold;
+		found.push_back(margin);
+	}
+	return found;
+}
+
+namespace
+{
+
+void byMargin(const Rulebook & rulebook, const Position & position, Plan & plan, const Bearing & bearing)
+{
+	const bool market = marketHeld(rulebook, position);
+	double best = 0.0;
+	for(const int seat : heldSeats(rulebook, position))
+	{
+		std::vector<int> options = plan.builds[seat];
+		if(const int index = market ? -1 : marketIndex(rulebook, position, seat); index >= 0)
+			options.push_back(index);
+		const std::vector<Margin> worth = margins(rulebook, position, seat, options, bearing.horizon);
+		std::vector<Margin> paying;
+		std::vector<int> rest;
+		for(size_t i = 0; i < options.size(); ++i)
+		{
+			if(worth[i].army > 0.0)
+				paying.push_back(worth[i]);
+			else if(i < plan.builds[seat].size())
+				rest.push_back(options[i]);
+		}
+		std::stable_sort(paying.begin(), paying.end(), [](const Margin & a, const Margin & b)
+		{
+			return a.army / static_cast<double>(std::max<int64_t>(1, a.gold)) > b.army / static_cast<double>(std::max<int64_t>(1, b.gold));
+		});
+		std::vector<int> order;
+		for(const Margin & margin : paying)
+		{
+			order.push_back(margin.building);
+			best = std::max(best, margin.army);
+		}
+		order.insert(order.end(), rest.begin(), rest.end());
+		plan.builds[seat] = std::move(order);
+	}
+	plan.habits.troopsFirst = !(best > 0.0);
+}
+
 void frontMarket(const Rulebook & rulebook, const Position & position, Plan & plan, int horizon)
 {
 	if(horizon <= 0)
@@ -630,6 +838,8 @@ Plan choose(const Rulebook & rulebook, const Position & position, int carriedLea
 	for(int seat = 0; seat < static_cast<int>(position.seats.size()); ++seat)
 		if(rulebook.holds(position, seat))
 			plan.builds[seat] = hallChain(atlas, position, seat, bearing);
+	if(bearing.margin && bearing.horizon > 0)
+		byMargin(rulebook, position, plan, bearing);
 	frontMarket(rulebook, position, plan, bearing.horizon);
 	plan.targets.resize(position.captains.size());
 	defend(rulebook, position, bearing, plan);

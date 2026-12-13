@@ -344,6 +344,147 @@ TEST(Chooser, PlansTroopsFirst)
 	EXPECT_TRUE(field.plan().habits.troopsFirst);
 }
 
+BuildingSpec lodging(int id, int level, int64_t cost, int growth, int64_t strength, int64_t price)
+{
+	BuildingSpec spec = building(id, cost);
+	spec.level = level;
+	spec.growth = growth;
+	spec.unitStrength = strength;
+	spec.unitCost[Res::Gold] = price;
+	return spec;
+}
+
+BuildingSpec hallOf(int id, int64_t cost, int64_t daily)
+{
+	BuildingSpec spec = building(id, cost);
+	spec.daily[Res::Gold] = daily;
+	return spec;
+}
+
+Start manor(std::vector<BuildingSpec> buildings, int64_t gold, std::vector<int> waiting)
+{
+	Start start = townStart();
+	start.purse[Res::Gold] = gold;
+	start.towns[0].buildings = std::move(buildings);
+	start.towns[0].waiting = std::move(waiting);
+	return start;
+}
+
+std::vector<Margin> marginsOf(const Field & field, std::vector<int> candidates, int horizon = 7)
+{
+	return margins(field.rules, field.position, 0, candidates, horizon);
+}
+
+Bearing margined()
+{
+	Bearing bearing;
+	bearing.horizon = 7;
+	bearing.margin = true;
+	return bearing;
+}
+
+Start tiered()
+{
+	return manor({hallOf(1, 100, 100), lodging(2, 2, 400, 10, 50, 60)}, 5000, {0, 0, 0});
+}
+
+TEST(Chooser, MarginCountsADwellingsUnitsWhenGoldSuffices)
+{
+	Field field(manor({lodging(2, 0, 400, 10, 50, 60)}, 5000, {0}));
+	EXPECT_EQ(marginsOf(field, {0}), (std::vector<Margin>{{0, 1000.0, 400}}));
+}
+
+TEST(Chooser, MarginGivesIncomeNothingWhenNoUnitsWait)
+{
+	Field field(manor({hallOf(1, 1000, 100)}, 5000, {}));
+	EXPECT_EQ(marginsOf(field, {0}), (std::vector<Margin>{{0, 0.0, 1000}}));
+}
+
+TEST(Chooser, MarginValuesIncomeWhenGoldBinds)
+{
+	BuildingSpec lair = lodging(2, 0, 400, 10, 50, 100);
+	lair.built = true;
+	Field field(manor({hallOf(1, 400, 200), lair}, 1000, {20}));
+	EXPECT_EQ(marginsOf(field, {0}), (std::vector<Margin>{{0, 500.0, 400}}));
+}
+
+TEST(Chooser, MarginChargesNeedsToTheGoal)
+{
+	BuildingSpec lair = lodging(2, 0, 400, 10, 50, 60);
+	lair.needs = {1};
+	Field field(manor({hallOf(1, 600, 0), lair}, 1100, {0}));
+	EXPECT_EQ(marginsOf(field, {1}), (std::vector<Margin>{{1, 50.0, 1000}}));
+}
+
+TEST(Chooser, MarginSwapsTheLotForAnUpgrade)
+{
+	BuildingSpec base = lodging(2, 0, 400, 10, 30, 40);
+	base.built = true;
+	BuildingSpec upgrade = lodging(3, 0, 300, 10, 50, 60);
+	upgrade.replaces = 2;
+	upgrade.needs = {2};
+	Field field(manor({base, upgrade}, 1000, {0}));
+	EXPECT_EQ(marginsOf(field, {1}), (std::vector<Margin>{{1, 200.0, 300}}));
+}
+
+TEST(Chooser, MarginSkipsABuiltBuildingAndAMissingNeed)
+{
+	BuildingSpec built = hallOf(1, 100, 10);
+	built.built = true;
+	BuildingSpec orphan = lodging(2, 0, 400, 10, 50, 60);
+	orphan.needs = {9};
+	Field field(manor({built, orphan}, 5000, {0}));
+	const std::vector<Margin> found = marginsOf(field, {0, 1});
+	ASSERT_EQ(found.size(), 2u);
+	EXPECT_LT(found[0].army, 0.0);
+	EXPECT_LT(found[1].army, 0.0);
+}
+
+TEST(Chooser, MarginRanksTheChainByArmyPerGold)
+{
+	Field field(tiered());
+	EXPECT_EQ(hallChain(field.atlas, field.position, 0), (std::vector<int>{0, 1}));
+	EXPECT_EQ(field.plan(-1, margined()).builds[0], (std::vector<int>{1, 0}));
+	Bearing off = margined();
+	off.margin = false;
+	EXPECT_EQ(field.plan(-1, off).builds[0], (std::vector<int>{0, 1}));
+}
+
+TEST(Chooser, MarginBuildsFirstWhenABuildingBeatsTroops)
+{
+	Field field(tiered());
+	EXPECT_FALSE(field.plan(-1, margined()).habits.troopsFirst);
+}
+
+TEST(Chooser, MarginKeepsTroopsFirstWhenNoBuildingPays)
+{
+	Field field(manor({hallOf(1, 100, 100)}, 5000, {}));
+	const Plan plan = field.plan(-1, margined());
+	EXPECT_TRUE(plan.habits.troopsFirst);
+	EXPECT_EQ(plan.builds[0], (std::vector<int>{0}));
+}
+
+TEST(Chooser, MarginWithNoHorizonLeavesThePlan)
+{
+	Field field(tiered());
+	Bearing bearing = margined();
+	bearing.horizon = 0;
+	EXPECT_EQ(field.plan(-1, bearing), field.plan());
+}
+
+TEST(Chooser, MarginRaisesBeforeLevyingWeakTroops)
+{
+	BuildingSpec weak = lodging(3, 0, 400, 10, 30, 40);
+	weak.built = true;
+	Field field(manor({weak, lodging(4, 2, 400, 10, 100, 50)}, 1000, {10, 0, 0}));
+	const std::vector<Order> orders = field.day(field.plan(-1, margined()));
+	const auto levy = std::find_if(orders.begin(), orders.end(), [](const Order & order) { return std::holds_alternative<Levy>(order); });
+	const int raise = indexOf(orders, Order{(Raise{0, 1})});
+	ASSERT_GE(raise, 0);
+	ASSERT_NE(levy, orders.end());
+	EXPECT_LT(raise, static_cast<int>(levy - orders.begin()));
+}
+
 TEST(Chooser, SpendsSpareGoldOnTroops)
 {
 	Start start = choice();
