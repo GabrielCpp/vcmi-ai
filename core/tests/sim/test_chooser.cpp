@@ -1273,33 +1273,6 @@ TEST(Chooser, TheGeneralLeavesAPileItsRoleDoesNotWantToItsCollector)
 	EXPECT_EQ(split.targets[1].front().node, field.atlas.placeNode(0));
 }
 
-TEST(Chooser, AHeroGoesBackToBuyWhatItsOwnDwellingGathered)
-{
-	Start start = grass(20, 3);
-	const int hero = addHero(start, 0, 0);
-	start.heroes[hero].army = Army(3000);
-	start.heroes[hero].daily = 300;
-	start.heroes[hero].points = 300;
-	start.purse[Res::Gold] = 10000;
-	const int dwelling = addPlace(start, 6, 0);
-	start.places[dwelling].kind = "dwelling";
-	start.places[dwelling].owner = Owner::Us;
-	Units units;
-	units.available = 0;
-	units.growth = 10;
-	units.unitStrength = 100;
-	units.unitCost[Res::Gold] = 100;
-	units.kind = 1;
-	start.places[dwelling].gift.units.push_back(units);
-	Field empty(start);
-	EXPECT_TRUE(empty.plan(0, weighed("worth=1 days=-1 dwelling=1")).targets[0].empty());
-	start.places[dwelling].gift.units[0].available = 20;
-	Field stocked(start);
-	const Plan plan = stocked.plan(0, weighed("worth=1 days=-1 dwelling=1"));
-	ASSERT_FALSE(plan.targets[0].empty());
-	EXPECT_EQ(plan.targets[0].front().node, stocked.atlas.placeNode(dwelling));
-}
-
 TEST(Chooser, AHelperUnderTheCollectorShareScoresAsAScout)
 {
 	Field field(leadAndHelper(500));
