@@ -37,7 +37,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--wide-sigma", type=float, default=3.0, help="the standard deviation of a step on lead, risky and guard")
     parser.add_argument("--decay", type=float, default=0.85, help="the factor the deviations shrink by each generation")
     parser.add_argument("--seed", type=int, default=None, help="the seed of the steps")
-    parser.add_argument("--fitness", choices=["army", "holdings"], default="army", help="army scores army and income shares at the last day, holdings scores towns at days 28 and 42 and exploration at day 14")
+    parser.add_argument("--fitness", choices=["army", "holdings", "both"], default="army", help="army scores army and income shares at the last day, holdings scores towns at days 28 and 42 and exploration at day 14, both is the mean of the two")
     parser.add_argument("--start-pack", type=Path, default=None, help="a chooser pack JSON whose heroes and horizon values are searched with the weights")
     parser.add_argument("--order", choices=["alternate", "a", "b", "both"], default="alternate", help="the seat orders each member plays, alternate picks a or b by generation")
     parser.add_argument("--score-only", type=Path, default=None, help="print the fitness of this ladder folder and stop")
@@ -91,6 +91,12 @@ def holdings_fitness(folder: Path) -> float | None:
 def game_fitness(folder: Path, days: int, fitness: str = "army") -> float | None:
     if fitness == "holdings":
         return holdings_fitness(folder)
+    if fitness == "both":
+        army = game_fitness(folder, days, "army")
+        holdings = holdings_fitness(folder)
+        if army is None or holdings is None:
+            return None
+        return (army + holdings) / 2
     result = folder / "result.json"
     if not result.exists() or not (folder / "stats.csv").exists():
         return None
