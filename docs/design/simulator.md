@@ -856,6 +856,13 @@ Revision log:
     | guard fights below 1.5:1 | 25.8% | 7.4% | yes (10%) |
   - Result. Missed on army share. The strike bar and the caution floor removed the cheap fights, and experience rose 18%, but Vanguard still kills half of what Nullkiller2 does (50k against 84k per game) and its hero level stays at 4. Next lever per the plan: revert the r63 reveal default to 0.
   - Mapping. `StrikeFloor`, `StrikeCeiling` (`core/src/sim/campaigner.cpp`), `CautionFloor` (`core/include/vanguard/sim/campaign.h`), `nudgeHabits` (`core/src/sim/breeder.cpp`), `arena/battles.py`.
+- r88. Section 2, the default policy. A hero scores the prize behind a guard together with the guard.
+  - Who feels it. A player who faces Vanguard sees its heroes walk past a weak monster that stands in a gap and leave the mine behind it for weeks. In `runs/series17-m1-red` a sawmill one step past a monster was never taken, because the monster alone scores its loss and no gain.
+  - The cause. `bestWay` scored only the places one way away. A way stops at a zone guard, so every prize behind a guard in a gap lay two ways away and was never read. The fallback of `orderFromDefault` reaches it only when no direct way scores above zero.
+  - The rule. For a way to a standing zone guard, `bestWay` also reads each place one way past the guard. The guard's score is the best of the guard alone and the guard with that place: both gains less both losses, over the days of both ways.
+  - Mapping. `standing` and `bestWay` in `core/src/sim/campaign.cpp`.
+  - Built. The core runs 671 tests, two new in `core/tests/sim/test_campaign.cpp`. The first was red before the rule.
+  - Checked on a saved morning. On day 7 of `runs/series17-m1-red` the forecast to day 28 beats 13 guards against 7 and takes 6 mines against 3, with no loss. The mines at 144,1 and 128,1 fall on days 8 and 12 against 20 and 28.
 
 **Lookups resolved.**
 

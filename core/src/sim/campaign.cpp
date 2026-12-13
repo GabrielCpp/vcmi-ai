@@ -511,20 +511,42 @@ struct Pace
 	double score = 0.0;
 };
 
+bool standing(const Context & context, const Position & position, Node node)
+{
+	const PlaceSpec * spec = context.atlas.place(node);
+	return spec && spec->zone && spec->guard > 0 && !(position.marks[node] & Fallen);
+}
+
 Pace bestWay(const Context & context, const Position & position, int captain)
 {
 	const Captain & hero = position.captains[captain];
+	const double armyCost = static_cast<double>(hero.army.total()) * context.plan.habits.armyGold;
+	const auto open = [&](Node node)
+	{
+		return (position.marks[node] & Known || context.atlas.node(node).kind == NodeKind::Lookout) && !claimed(context, position, captain, node);
+	};
+	const auto pace = [&](double gain, double lossShare, int cost)
+	{
+		return (gain - lossShare * armyCost) / (std::max(1.0, static_cast<double>(cost)) / std::max(1, hero.daily));
+	};
 	Pace best;
 	for(const Way & way : context.atlas.ways(hero.at))
 	{
-		if((!(position.marks[way.to] & Known) && context.atlas.node(way.to).kind != NodeKind::Lookout) || claimed(context, position, captain, way.to))
+		if(!open(way.to))
 			continue;
 		Reading reading = read(context, position, captain, way.to, &way);
 		if(!reading.allowed)
 			continue;
-		double days = std::max(1.0, static_cast<double>(way.cost)) / std::max(1, hero.daily);
-		double cost = reading.lossShare * static_cast<double>(hero.army.total()) * context.plan.habits.armyGold;
-		double score = (reading.gain - cost) / days;
+		double score = pace(reading.gain, reading.lossShare, way.cost);
+		if(standing(context, position, way.to))
+			for(const Way & beyond : context.atlas.ways(way.to))
+			{
+				if(beyond.to == hero.at || !open(beyond.to))
+					continue;
+				Reading prize = read(context, position, captain, beyond.to, &beyond);
+				if(prize.allowed)
+					score = std::max(score, pace(reading.gain + prize.gain, reading.lossShare + prize.lossShare, way.cost + beyond.cost));
+			}
 		if(score > best.score)
 			best = {way.to, score};
 	}

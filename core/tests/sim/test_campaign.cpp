@@ -548,6 +548,58 @@ TEST(Play, ADefaultCaptainAvoidsAGuardItCannotBeat)
 namespace
 {
 
+Start gapGuardStart()
+{
+	Start start = grass(13, 3);
+	for(int y = 0; y < 3; ++y)
+		start.ground.step[start.ground.index({8, y, 0})] = y == 1 ? 100 : 0;
+	const int hero = addHero(start, 5, 1);
+	start.heroes[hero].points = 800;
+	start.heroes[hero].daily = 800;
+	const int monster = addPlace(start, 8, 1);
+	start.places[monster].zone = true;
+	start.places[monster].guard = 300;
+	const int mine = addPlace(start, 11, 1);
+	start.places[mine].renewal = Renewal::Owned;
+	start.places[mine].gift.daily[Res::Gold] = 1000;
+	const int pile = addPlace(start, 0, 1);
+	start.places[pile].gift.once[Res::Gold] = 300;
+	return start;
+}
+
+}
+
+TEST(Play, TheDefaultBeatsTheGuardInTheGapBeforeTheMineBehindIt)
+{
+	FixedOdds odds;
+	Atlas atlas(gapGuardStart(), quiet());
+	Rulebook rules(atlas, odds);
+	ASSERT_EQ(atlas.way(atlas.campNode(0), atlas.placeNode(1)), nullptr);
+	Plan plan;
+	plan.habits.explore = 0;
+	const Position position = oneDay(rules, first(atlas, 1), plan, 28);
+	EXPECT_TRUE(position.marks[atlas.placeNode(0)] & Fallen);
+	EXPECT_TRUE(position.marks[atlas.placeNode(1)] & Ours);
+}
+
+TEST(Play, TheDefaultLeavesTheGuardInTheGapWhenItCannotBeatIt)
+{
+	Start start = gapGuardStart();
+	start.places[0].guard = 9000;
+	FixedOdds odds;
+	Atlas atlas(start, quiet());
+	Rulebook rules(atlas, odds);
+	Plan plan;
+	plan.habits.explore = 0;
+	const Position position = play(rules, first(atlas, 1), plan, 5);
+	EXPECT_EQ(position.lost, 0);
+	EXPECT_FALSE(position.marks[atlas.placeNode(1)] & Ours);
+	EXPECT_TRUE(position.marks[atlas.placeNode(2)] & Taken);
+}
+
+namespace
+{
+
 Start bareGuardStart()
 {
 	Start start = grass(12, 12);
