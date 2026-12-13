@@ -14,3 +14,6 @@ deps/
 .agents/runs/
 .agents/worktrees/
 .agents/operator/
+
+corpora/*/saves/
+corpora/*/views/
