@@ -18,7 +18,7 @@ WIDE = ["lead", "risky", "guard"]
 WON = 1.5
 INCOME = 0.5
 HOLDINGS = [("NumberTowns", 28), ("NumberTowns", 42), ("MapExploredRatio", 14)]
-HEROES = (2, 8)
+PACK_KEYS = (("heroes", 1.0, 2, 8), ("horizon", 2.0, 0, 14))
 KEEP = 4
 
 
@@ -38,7 +38,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--decay", type=float, default=0.85, help="the factor the deviations shrink by each generation")
     parser.add_argument("--seed", type=int, default=None, help="the seed of the steps")
     parser.add_argument("--fitness", choices=["army", "holdings"], default="army", help="army scores army and income shares at the last day, holdings scores towns at days 28 and 42 and exploration at day 14")
-    parser.add_argument("--start-pack", type=Path, default=None, help="a chooser pack JSON whose heroes value is searched with the weights")
+    parser.add_argument("--start-pack", type=Path, default=None, help="a chooser pack JSON whose heroes and horizon values are searched with the weights")
     parser.add_argument("--order", choices=["alternate", "a", "b", "both"], default="alternate", help="the seat orders each member plays, alternate picks a or b by generation")
     parser.add_argument("--score-only", type=Path, default=None, help="print the fitness of this ladder folder and stop")
     return parser.parse_args()
@@ -155,17 +155,23 @@ def play_member(args: argparse.Namespace, generation: int, index: int, folder: P
 def step(args: argparse.Namespace, mean: dict[str, float], generation: int, rng: random.Random) -> dict[str, float]:
     shrink = args.decay ** generation
     moved = {key: mean[key] + rng.gauss(0, (args.wide_sigma if key in WIDE else args.sigma) * shrink) for key in KEYS}
-    if "heroes" in mean:
-        moved["heroes"] = float(min(HEROES[1], max(HEROES[0], round(mean["heroes"] + rng.gauss(0, 1.0 * shrink)))))
+    for key, sigma, low, high in PACK_KEYS:
+        if key in mean:
+            moved[key] = float(min(high, max(low, round(mean[key] + rng.gauss(0, sigma * shrink)))))
     return moved
 
 
-def read_heroes(path: Path) -> float:
-    return float(json.loads(path.read_text())["heroes"])
+def pack_keys(mean: dict[str, float]) -> list[str]:
+    return [key for key, _, _, _ in PACK_KEYS if key in mean]
 
 
-def write_heroes(path: Path, heroes: float) -> None:
-    path.write_text(json.dumps({"heroes": int(round(heroes))}))
+def read_pack(path: Path, keys: list[str]) -> dict[str, float]:
+    record = json.loads(path.read_text())
+    return {key: float(record[key]) for key in keys}
+
+
+def write_pack(path: Path, values: dict[str, float], keys: list[str]) -> None:
+    path.write_text(json.dumps({key: int(round(values[key])) for key in keys}))
 
 
 def main() -> int:
@@ -181,7 +187,11 @@ def main() -> int:
     rng = random.Random(args.seed)
     mean = read_vector(args.start)
     if args.start_pack:
-        mean["heroes"] = float(int(json.loads(args.start_pack.read_text())["heroes"]))
+        record = json.loads(args.start_pack.read_text())
+        for key, _, _, _ in PACK_KEYS:
+            if key in record:
+                mean[key] = float(int(record[key]))
+    keys = pack_keys(mean)
     for generation in range(args.generations):
         folder = args.out / f"g{generation}"
         folder.mkdir(exist_ok=True)
@@ -189,19 +199,20 @@ def main() -> int:
         scored = []
         for index, vector in enumerate(members):
             file = folder / f"member-{index}.txt"
-            pack = folder / f"member-{index}.json" if "heroes" in mean else None
+            pack = folder / f"member-{index}.json" if keys else None
             if file.exists():
                 vector = read_vector(file)
                 if pack is not None and pack.exists():
-                    vector["heroes"] = read_heroes(pack)
+                    vector.update(read_pack(pack, keys))
             else:
                 write_vector(file, vector)
             if pack is not None:
                 if pack.exists():
-                    vector["heroes"] = read_heroes(pack)
+                    vector.update(read_pack(pack, keys))
                 else:
-                    vector["heroes"] = float(round(vector["heroes"]))
-                    write_heroes(pack, vector["heroes"])
+                    for key in keys:
+                        vector[key] = float(round(vector[key]))
+                    write_pack(pack, vector, keys)
             play_member(args, generation, index, folder / f"member-{index}", file, pack)
             fitness, games, broken = score_folder(folder / f"member-{index}", args.days, len(args.maps), args.fitness)
             scored.append({"member": index, "fitness": fitness, "games": games, "broken": broken, "vector": vector})
@@ -210,8 +221,8 @@ def main() -> int:
         best = sorted(scored, key=lambda member: member["fitness"], reverse=True)[:KEEP]
         mean = {key: sum(member["vector"][key] for member in best) / len(best) for key in mean}
         write_vector(args.out / f"scorer-g{generation}.txt", mean)
-        if "heroes" in mean:
-            write_heroes(args.out / f"scorer-g{generation}.json", mean["heroes"])
+        if keys:
+            write_pack(args.out / f"scorer-g{generation}.json", mean, keys)
         print(f"g{generation}: best {best[0]['fitness']:.4f} member {best[0]['member']}, the old mean scored {scored[0]['fitness']:.4f}, new mean in scorer-g{generation}.txt", flush=True)
     return 0
 
