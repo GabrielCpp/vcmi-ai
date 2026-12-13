@@ -830,6 +830,8 @@ Plan choose(const Rulebook & rulebook, const Position & position, int carriedLea
 	plan.habits.troopsFirst = true;
 	plan.habits.experienceGold = bearing.experienceGold;
 	plan.habits.horizon = bearing.horizon;
+	plan.habits.courierShare = bearing.courierShare;
+	plan.habits.couriers = bearing.couriers;
 	int held = 0;
 	for(int seat = 0; seat < static_cast<int>(position.seats.size()); ++seat)
 		held += rulebook.holds(position, seat) ? 1 : 0;

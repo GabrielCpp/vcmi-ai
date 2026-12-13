@@ -42,6 +42,8 @@ PACK_KEYS = {
     "horizon": "VANGUARD_HORIZON",
     "margin": "VANGUARD_MARGIN",
     "dayFloor": "VANGUARD_DAY_FLOOR",
+    "courierShare": "VANGUARD_COURIER_SHARE",
+    "couriers": "VANGUARD_COURIERS",
 }
 
 

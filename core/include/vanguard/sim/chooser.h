@@ -30,6 +30,8 @@ struct Bearing
 	double flagFloor = 1000.0;
 	int horizon = 0;
 	double dayFloor = 1.0;
+	double courierShare = 0.25;
+	bool couriers = false;
 	bool margin = false;
 	std::optional<std::chrono::milliseconds> time = std::chrono::milliseconds(6000);
 	std::optional<Hazard> hazard;

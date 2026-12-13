@@ -30,7 +30,6 @@ namespace
 
 constexpr int OrdersPerDay = 16;
 constexpr double BoughtShare = 0.5;
-constexpr double CourierShare = 0.25;
 
 struct Reading
 {
@@ -481,12 +480,12 @@ Errand fetch(const Context & context, const Position & position, int captain)
 bool courier(const Context & context, Position & position, int captain)
 {
 	const int lead = general(position);
-	if(lead < 0 || captain == lead || captain != courierOf(position, lead))
+	if(lead < 0 || captain == lead || (!context.plan.habits.couriers && captain != courierOf(position, lead)))
 		return false;
 	Errand best = errand(context, position, captain);
 	if(best.score <= 0.0)
 		return false;
-	const double bar = CourierShare * static_cast<double>(position.captains[lead].army.total());
+	const double bar = context.plan.habits.courierShare * static_cast<double>(position.captains[lead].army.total());
 	const bool own = static_cast<double>(position.captains[captain].army.total()) >= bar;
 	if(best.from >= 0 && best.via != NoNode && own && static_cast<double>(position.seats[best.from].garrison.total()) < bar)
 	{
@@ -566,7 +565,7 @@ bool orderFromDefault(const Context & context, Position & position, int captain)
 			return false;
 		halt(position.captains[captain]);
 	}
-	const Errand toChief = captain == courierOf(position, general(position)) ? errand(context, position, captain) : Errand{};
+	const Errand toChief = context.plan.habits.couriers || captain == courierOf(position, general(position)) ? errand(context, position, captain) : Errand{};
 	if(toChief.score > bestScore)
 	{
 		if(toChief.via == NoNode)

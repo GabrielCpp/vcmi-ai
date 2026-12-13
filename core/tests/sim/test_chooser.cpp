@@ -1191,3 +1191,51 @@ TEST(Chooser, ALowerDayFloorTakesTheNearPileFirst)
 	ASSERT_FALSE(plan.targets[0].empty());
 	EXPECT_EQ(plan.targets[0].front().node, field.atlas.placeNode(0));
 }
+
+namespace
+{
+
+Start threeAbreast()
+{
+	Start start = grass(20, 3);
+	const std::pair<int, int64_t> heroes[] = {{0, 3000}, {5, 1000}, {13, 400}};
+	for(const auto & [x, force] : heroes)
+	{
+		const int hero = addHero(start, x, 0);
+		start.heroes[hero].army = Army(force);
+		start.heroes[hero].daily = 300;
+		start.heroes[hero].points = 300;
+	}
+	return start;
+}
+
+bool moves(const std::vector<Order> & orders, int captain)
+{
+	return std::any_of(orders.begin(), orders.end(), [captain](const Order & order) {
+		const Leg * leg = std::get_if<Leg>(&order);
+		return (leg && leg->captain == captain) || order == Order{(Carry{captain})};
+	});
+}
+
+}
+
+TEST(Chooser, OneCourierCarriesWhenTheOthersStay)
+{
+	Field field(threeAbreast());
+	Bearing bearing;
+	bearing.courierShare = 0.1;
+	const std::vector<Order> orders = field.day(field.plan(-1, bearing));
+	EXPECT_GE(indexOf(orders, Order{(Carry{1})}), 0);
+	EXPECT_FALSE(moves(orders, 2));
+}
+
+TEST(Chooser, EveryHeroCarriesWhenAllAreCouriers)
+{
+	Field field(threeAbreast());
+	Bearing bearing;
+	bearing.courierShare = 0.1;
+	bearing.couriers = true;
+	const std::vector<Order> orders = field.day(field.plan(-1, bearing));
+	EXPECT_GE(indexOf(orders, Order{(Carry{1})}), 0);
+	EXPECT_TRUE(moves(orders, 2));
+}
