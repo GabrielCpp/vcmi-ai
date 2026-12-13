@@ -1,12 +1,13 @@
 build/
 .ccache/
 runs/
-build-core/
+build-*/
 
-build-core-release/
-build-trial*/
-build-surrender/
-build-battle*/
+*.o
+*.a
+*.so
+__pycache__/
+*.pyc
 
 deps/
 
