@@ -750,6 +750,8 @@ void VanguardAI::playerBlocked(int reason, bool start)
 void VanguardAI::heroVisit(const CGHeroInstance * visitor, const CGObjectInstance * visitedObj, bool start)
 {
 	busy.visit(start);
+	if(start)
+		logVisit(playerID, visitor, visitedObj);
 	if(start && visitedObj && visitor && visitor->getOwner() == playerID)
 	{
 		std::lock_guard lock(visitedMx);

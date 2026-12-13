@@ -30,6 +30,13 @@ void Seasoned::battleStart(const BattleID & battleID, const CCreatureSet * army1
 	NK2AI::AIGateway::battleStart(battleID, army1, army2, tile, hero1, hero2, side, replayAllowed);
 }
 
+void Seasoned::heroVisit(const CGHeroInstance * visitor, const CGObjectInstance * visitedObj, bool start)
+{
+	if(start)
+		logVisit(playerID, visitor, visitedObj);
+	NK2AI::AIGateway::heroVisit(visitor, visitedObj, start);
+}
+
 void Seasoned::initGameInterface(std::shared_ptr<Environment> env, std::shared_ptr<CCallback> callback)
 {
 	NK2AI::AIGateway::initGameInterface(env, callback);
