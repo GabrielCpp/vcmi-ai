@@ -7,6 +7,8 @@
 namespace vanguard::sim
 {
 
+int64_t affordable(const Resources & purse, int64_t keep, const Resources & cost);
+
 struct Delivery
 {
 	Army garrison;

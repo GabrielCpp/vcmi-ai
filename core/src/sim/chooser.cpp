@@ -300,6 +300,20 @@ std::vector<Candidate> candidates(const Rulebook & rulebook, const Position & po
 		const bool kind = place && (place->kind == "pile" || place->kind == "chest" || place->kind == "artifact" || place->kind == "boost");
 		return prizes && kind && (marks & Known) && !(marks & Taken) ? giftGold(place->gift, plan.habits, leadArmy) : 0.0;
 	};
+	const auto stockWorth = [&](Node node)
+	{
+		const PlaceSpec * place = atlas.place(node);
+		if(!place || place->kind != "dwelling" || !(position.marks[node] & Ours) || place->guard > 0)
+			return 0.0;
+		double worth = 0.0;
+		for(size_t i = 0; i < place->gift.units.size(); ++i)
+		{
+			const Units & units = place->gift.units[i];
+			const int64_t waiting = position.stock[atlas.unitsBase(node) + static_cast<int>(i)];
+			worth += static_cast<double>(std::min<int64_t>(waiting, affordable(position.purse, 0, units.unitCost)) * units.unitStrength) * plan.habits.armyGold;
+		}
+		return worth;
+	};
 	const bool exploring = bearing.scorer->weighs(Feature::Explore);
 	std::vector<Candidate> found;
 	for(Node node = 0; node < atlas.size(); ++node)
@@ -328,6 +342,11 @@ std::vector<Candidate> candidates(const Rulebook & rulebook, const Position & po
 			else
 				candidate.kind = place->kind == "dwelling" ? Kind::Dwelling : Kind::Mine;
 			candidate.worth = *worth;
+		}
+		else if(const double waiting = stockWorth(node); waiting > 0.0)
+		{
+			candidate.kind = Kind::Dwelling;
+			candidate.worth = waiting;
 		}
 		else if(const double gift = prizeWorth(place, marks); gift > 0.0)
 		{

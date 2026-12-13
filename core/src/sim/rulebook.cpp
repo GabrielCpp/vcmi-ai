@@ -33,6 +33,8 @@ int64_t experienceFor(const std::vector<int64_t> & levels, int level)
 	return static_cast<int64_t>(std::llround(total));
 }
 
+}
+
 int64_t affordable(const Resources & purse, int64_t keep, const Resources & cost)
 {
 	int64_t most = std::numeric_limits<int64_t>::max();
@@ -47,6 +49,9 @@ int64_t affordable(const Resources & purse, int64_t keep, const Resources & cost
 	}
 	return most;
 }
+
+namespace
+{
 
 Resources scaled(const Resources & cost, int64_t count)
 {
