@@ -29,7 +29,8 @@ public:
 	std::vector<int> refit(Position & position, int seat, int64_t keep) const;
 	int64_t refits(const Position & position, int seat, const Army & army, int64_t keep) const;
 	bool hire(Position & position, int seat) const;
-	Resources sell(Position & position) const;
+	Resources sell(Position & position, const std::vector<std::vector<int>> & builds = {}, int horizon = 0) const;
+	Resources kept(const Position & position, const std::vector<std::vector<int>> & builds, int horizon) const;
 	bool buy(Position & position, Res resource, int64_t amount) const;
 	bool muster(Position & position, int captain) const;
 	bool leave(Position & position, int captain) const;
@@ -88,6 +89,8 @@ private:
 	int64_t promote(const Position & position, int seat, const std::vector<Army *> & armies, Resources & purse, int64_t keep, std::vector<int> * done) const;
 	void collect(Position & position, int seat) const;
 	Resources kept(const Position & position) const;
+	Resources waitingCost(const Position & position, int seat) const;
+	std::vector<int> due(const Position & position, int seat, const std::vector<int> & order, int horizon, int64_t budget) const;
 	void handOver(Position & position, int captain) const;
 	int64_t speedOf(const Troop & troop) const;
 };

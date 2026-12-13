@@ -1034,12 +1034,23 @@ void chosen(const Args & args, const RatioOdds & odds)
 		const Start & start = atlas.start();
 		Position position = first(atlas, 0);
 		position.random = static_cast<uint64_t>(start.day) * 1000;
-		const Plan plan = choose(rules, position, -1, Bearing{});
+		Bearing bearing;
+		bearing.horizon = static_cast<int>(args.number("horizon", 0));
+		const Plan plan = choose(rules, position, -1, bearing);
 		const int lastDay = start.day + static_cast<int>(args.number("ahead", 14));
 		const std::vector<Order> given = today(rules, position, plan, lastDay);
 		const Position evening = oneDay(rules, position, plan, lastDay);
 		std::printf("%s day %d\n", file.c_str(), start.day);
 		heroLines("", atlas, plan, given, evening);
+		std::printf("trade");
+		for(const Order & order : given)
+		{
+			if(const Sell * sale = std::get_if<Sell>(&order))
+				std::printf(" sell %d x%lld", static_cast<int>(sale->resource), static_cast<long long>(sale->amount));
+			else if(const Raise * raise = std::get_if<Raise>(&order))
+				std::printf(" raise %d:%s", raise->seat, atlas.start().towns[raise->seat].buildings[raise->building].name.c_str());
+		}
+		std::printf("\n");
 		int roaming = 0;
 		int couriers = 0;
 		int lookouts = 0;

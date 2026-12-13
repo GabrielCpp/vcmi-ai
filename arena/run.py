@@ -39,6 +39,7 @@ PACK_KEYS = {
     "claimAhead": "VANGUARD_CLAIM_AHEAD",
     "lowDwellings": "VANGUARD_LOW_DWELLINGS",
     "flagFloor": "VANGUARD_FLAG_FLOOR",
+    "horizon": "VANGUARD_HORIZON",
 }
 
 

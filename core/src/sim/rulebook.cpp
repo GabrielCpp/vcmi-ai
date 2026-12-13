@@ -1074,6 +1074,17 @@ int64_t Rulebook::buy(Position & position, int seat, int dwelling, int64_t count
 	return units;
 }
 
+Resources Rulebook::waitingCost(const Position & position, int seat) const
+{
+	const TownSpec & town = atlas_.start().towns[seat];
+	const Seat & state = position.seats[seat];
+	Resources cost;
+	for(size_t level = 0; level < state.waiting.size(); ++level)
+		if(int dwelling = dwellingOf(position, seat, static_cast<int>(level)); dwelling >= 0 && state.waiting[level] > 0)
+			cost += scaled(town.buildings[dwelling].unitCost, state.waiting[level]);
+	return cost;
+}
+
 Resources Rulebook::kept(const Position & position) const
 {
 	const Start & start = atlas_.start();
@@ -1087,14 +1098,79 @@ Resources Rulebook::kept(const Position & position) const
 		for(size_t i = 0; i < town.buildings.size(); ++i)
 			if(!state.built[i])
 				kept += town.buildings[i].cost;
-		for(size_t level = 0; level < state.waiting.size(); ++level)
-			if(int dwelling = dwellingOf(position, static_cast<int>(seat), static_cast<int>(level)); dwelling >= 0 && state.waiting[level] > 0)
-				kept += scaled(town.buildings[dwelling].unitCost, state.waiting[level]);
+		kept += waitingCost(position, static_cast<int>(seat));
 	}
 	return kept;
 }
 
-Resources Rulebook::sell(Position & position) const
+std::vector<int> Rulebook::due(const Position & position, int seat, const std::vector<int> & order, int horizon, int64_t budget) const
+{
+	const TownSpec & town = atlas_.start().towns[seat];
+	const Seat & state = position.seats[seat];
+	const int count = static_cast<int>(town.buildings.size());
+	std::vector<int> chosen;
+	std::vector<uint8_t> counted(count, 0);
+	int64_t spent = 0;
+	bool full = false;
+	const auto take = [&](int index)
+	{
+		if(full || counted[index] || state.built[index])
+			return;
+		const int64_t price = town.buildings[index].cost[Res::Gold];
+		if(static_cast<int>(chosen.size()) >= horizon || spent + price > budget)
+		{
+			full = true;
+			return;
+		}
+		counted[index] = 1;
+		spent += price;
+		chosen.push_back(index);
+	};
+	const auto walk = [&](const auto & self, int index, std::vector<int> & path) -> void
+	{
+		if(std::find(path.begin(), path.end(), index) != path.end())
+			return;
+		path.push_back(index);
+		for(int need : town.buildings[index].needs)
+			if(const int found = atlas_.buildingIndex(seat, need); found >= 0 && !full)
+				self(self, found, path);
+		path.pop_back();
+		take(index);
+	};
+	for(int goal : order)
+	{
+		if(full)
+			break;
+		if(goal < 0 || goal >= count || state.built[goal] || heldElsewhere(position, seat, goal))
+			continue;
+		std::vector<int> path;
+		walk(walk, goal, path);
+	}
+	return chosen;
+}
+
+Resources Rulebook::kept(const Position & position, const std::vector<std::vector<int>> & builds, int horizon) const
+{
+	if(horizon <= 0)
+		return kept(position);
+	const Start & start = atlas_.start();
+	const int64_t budget = position.purse[Res::Gold] + position.income[Res::Gold] * horizon;
+	static const std::vector<int> none;
+	Resources kept;
+	for(size_t seat = 0; seat < position.seats.size(); ++seat)
+	{
+		const TownSpec & town = start.towns[seat];
+		if(!holds(position, static_cast<int>(seat)))
+			continue;
+		kept += waitingCost(position, static_cast<int>(seat));
+		const std::vector<int> & order = seat < builds.size() ? builds[seat] : none;
+		for(int index : due(position, static_cast<int>(seat), order, horizon, budget))
+			kept += town.buildings[index].cost;
+	}
+	return kept;
+}
+
+Resources Rulebook::sell(Position & position, const std::vector<std::vector<int>> & builds, int horizon) const
 {
 	const Resources & prices = atlas_.start().rules.sale;
 	const int gold = static_cast<int>(Res::Gold);
@@ -1104,7 +1180,7 @@ Resources Rulebook::sell(Position & position) const
 		open = open || (i != gold && prices.amount[i] > 0 && position.purse.amount[i] > 0);
 	if(!open)
 		return sold;
-	const Resources held = kept(position);
+	const Resources held = horizon > 0 ? kept(position, builds, horizon) : kept(position);
 	for(int i = 0; i < ResCount; ++i)
 	{
 		const int64_t spare = position.purse.amount[i] - held.amount[i];

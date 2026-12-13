@@ -634,6 +634,8 @@ void write(const Start & start, std::ostream & out)
 				<< " horde " << building.hordeLevel << ' ' << building.hordeGrowth;
 			if(building.guild != 0)
 				out << " guild " << building.guild;
+			if(building.market)
+				out << " market 1";
 			out << " needs";
 			for(int need : building.needs)
 				out << ' ' << need;
@@ -995,6 +997,11 @@ Start read(std::istream & in)
 			if(more == "guild")
 			{
 				building.guild = line.value<int>();
+				more = line.word();
+			}
+			if(more == "market")
+			{
+				building.market = line.flag();
 				more = line.word();
 			}
 			if(more != "needs")

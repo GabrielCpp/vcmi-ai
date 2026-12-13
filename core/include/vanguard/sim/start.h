@@ -150,6 +150,7 @@ struct BuildingSpec
 	int hordeLevel = -1;
 	int hordeGrowth = 0;
 	int guild = 0;
+	bool market = false;
 	std::vector<int> needs;
 
 	friend bool operator==(const BuildingSpec &, const BuildingSpec &) = default;

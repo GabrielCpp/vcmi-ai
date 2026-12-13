@@ -1098,3 +1098,8 @@ Ordered by the cost of being wrong.
   - The rule. With a non-zero explore weight, `candidates` adds each lookout node that is not taken and has unseen tiles as a lookout candidate, the set the fallback of `claim` draws from. Its worth is the count of unseen tiles. A lookout another hero already aims at is skipped. With explore at zero, plans are unchanged.
   - Mapping. `Feature::Explore` in `core/include/vanguard/sim/scorer.h`. `Kind::Lookout`, `candidates` and `assign` in `core/src/sim/chooser.cpp`.
   - Built. The core adds one scorer test and two chooser tests.
+- r89. Section 2, the chooser and the market (R88). `Habits::horizon` and `Bearing::horizon` hold H, and `BuildingSpec::market` flags a marketplace.
+  - Who feels it. A player whose chooser seat sells nothing while its purse holds wood and ore it will not spend for weeks.
+  - The rule. With H above 0, a sale keeps the cost of the waiting units and of the next H unbuilt buildings in each held seat's build order, with each goal's unbuilt needs first, while the gold in the purse and H days of income reach them. The chooser puts the seat's marketplace first in its build order when no held seat has one and some resource other than gold exceeds what that stock keeps. With H at 0, plans are unchanged.
+  - Mapping. `Rulebook::kept`, `Rulebook::due` and `Rulebook::sell` in `core/src/sim/rulebook.cpp`. `frontMarket` in `core/src/sim/chooser.cpp`. The start text writes ` market 1` after the guild token, and its version stays. `townSpecOf` in `plugin/Survey.cpp` flags the marketplace, and `VANGUARD_HORIZON` and `arena/run.py` pack key `horizon` set H.
+  - Built. The core adds five rulebook tests, one campaigner test, one start test and five chooser tests.

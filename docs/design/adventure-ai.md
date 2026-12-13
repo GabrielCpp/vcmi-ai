@@ -758,6 +758,7 @@ Revision log:
 - R85. Section 2, Planner (the chooser's targets, simulator r85). An optional weighted scorer assigns a target to every hero, the strongest first and the lead included. It rates holdings, guards, rival heroes and home from named features. A hero with no positive score keeps today's choice. With no scorer, plans are unchanged. The weights are meant to be searched. The reason: claim fixes one rule for the spare heroes and never sends the lead or a hero at an enemy hero, so no search can reach those choices. `VANGUARD_SCORER` sets the weights in a match.
 - R86. Section 2, Planner (the chooser's prizes, simulator r86). A non-zero prize weight lets the scorer send a hero to piles, chests, artifacts and boosts, priced by their gift. Artifact power is priced against the lead's army. With prize at zero, plans are unchanged.
 - R87. Section 2, Planner (the chooser's fog lookouts, simulator r87). A non-zero explore weight lets the scorer send a hero to a fog lookout, worth its unseen tiles. With explore at zero, plans are unchanged.
+- R88. Section 2, Planner (the chooser's sales and build order, simulator r89). A horizon H limits the stock a seat keeps for building to the next H builds its gold reaches, with their unbuilt needs, and the chooser raises the marketplace first when the stock outruns that. With H at zero, plans are unchanged. The reason: a seat kept every unbuilt building's cost in stock and sold nothing, so wood and ore sat unsold for weeks. `VANGUARD_HORIZON` sets H in a match.
 
 Lookups resolved:
 

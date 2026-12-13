@@ -277,6 +277,22 @@ TEST(Orders, TodaySellsTheSpareBeforeItBuilds)
 	EXPECT_EQ(orders[1], Order{(Raise{0, 0})});
 }
 
+TEST(Orders, TodaySellsPastTheHorizon)
+{
+	Start start = choice();
+	start.rules.sale[Res::Ore] = 30;
+	start.towns[0].buildings[0].cost[Res::Ore] = 4;
+	start.towns[0].buildings[1].cost[Res::Ore] = 6;
+	start.purse[Res::Ore] = 20;
+	World world(start);
+	Plan plan;
+	plan.builds = {{0, 1}};
+	plan.habits.horizon = 1;
+	std::vector<Order> orders = today(world.rules, world.position, plan, 3);
+	ASSERT_GE(orders.size(), 1u);
+	EXPECT_EQ(orders[0], Order{(Sell{Res::Ore, 16})});
+}
+
 TEST(Orders, ALegStopsAtEachGuardOnTheWay)
 {
 	World world(guarded());

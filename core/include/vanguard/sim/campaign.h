@@ -27,6 +27,7 @@ struct Habits
 	double armyGold = 0.7;
 	double experienceGold = 1.0;
 	int64_t reserve = 0;
+	int horizon = 0;
 	int heroes = 2;
 	bool learn = false;
 	bool dwell = true;

@@ -28,6 +28,7 @@ struct Bearing
 	int claimAhead = 14;
 	int lowDwellings = 4;
 	double flagFloor = 1000.0;
+	int horizon = 0;
 	std::optional<std::chrono::milliseconds> time = std::chrono::milliseconds(6000);
 	std::optional<Hazard> hazard;
 	std::optional<Scorer> scorer;

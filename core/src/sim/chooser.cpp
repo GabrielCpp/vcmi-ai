@@ -569,6 +569,50 @@ std::vector<int> hallChain(const Atlas & atlas, const Position & position, int s
 	return chain;
 }
 
+namespace
+{
+
+void frontMarket(const Rulebook & rulebook, const Position & position, Plan & plan, int horizon)
+{
+	if(horizon <= 0)
+		return;
+	const Start & start = rulebook.atlas().start();
+	const int seats = static_cast<int>(position.seats.size());
+	int target = -1;
+	int market = -1;
+	for(int seat = 0; seat < seats; ++seat)
+	{
+		if(!rulebook.holds(position, seat))
+			continue;
+		const TownSpec & town = start.towns[seat];
+		for(int i = 0; i < static_cast<int>(town.buildings.size()); ++i)
+		{
+			if(!town.buildings[i].market)
+				continue;
+			if(position.seats[seat].built[i])
+				return;
+			if(target < 0)
+			{
+				target = seat;
+				market = i;
+			}
+		}
+	}
+	if(target < 0)
+		return;
+	const Resources held = rulebook.kept(position, plan.builds, horizon);
+	bool spare = false;
+	for(int i = 0; i < ResCount; ++i)
+		spare = spare || (i != static_cast<int>(Res::Gold) && position.purse.amount[i] > held.amount[i]);
+	if(!spare)
+		return;
+	std::vector<int> & order = plan.builds[target];
+	order.erase(std::remove(order.begin(), order.end(), market), order.end());
+	order.insert(order.begin(), market);
+}
+
+}
+
 Plan choose(const Rulebook & rulebook, const Position & position, int carriedLead, const Bearing & bearing)
 {
 	const Atlas & atlas = rulebook.atlas();
@@ -577,6 +621,7 @@ Plan choose(const Rulebook & rulebook, const Position & position, int carriedLea
 	plan.habits.caution = bearing.caution;
 	plan.habits.troopsFirst = true;
 	plan.habits.experienceGold = bearing.experienceGold;
+	plan.habits.horizon = bearing.horizon;
 	int held = 0;
 	for(int seat = 0; seat < static_cast<int>(position.seats.size()); ++seat)
 		held += rulebook.holds(position, seat) ? 1 : 0;
@@ -585,6 +630,7 @@ Plan choose(const Rulebook & rulebook, const Position & position, int carriedLea
 	for(int seat = 0; seat < static_cast<int>(position.seats.size()); ++seat)
 		if(rulebook.holds(position, seat))
 			plan.builds[seat] = hallChain(atlas, position, seat, bearing);
+	frontMarket(rulebook, position, plan, bearing.horizon);
 	plan.targets.resize(position.captains.size());
 	defend(rulebook, position, bearing, plan);
 	study(rulebook, position, plan);

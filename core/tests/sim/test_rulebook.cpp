@@ -106,6 +106,68 @@ TEST(Rulebook, ASaleKeepsWhatTheWaitingUnitsCost)
 	EXPECT_EQ(world.rules.sell(world.position)[Res::Sulfur], 2);
 }
 
+Start stocked()
+{
+	Start start = choice();
+	start.rules.sale[Res::Wood] = 25;
+	start.towns[0].buildings[0].cost[Res::Gold] = 100;
+	start.towns[0].buildings[0].cost[Res::Wood] = 10;
+	start.towns[0].buildings[1].cost[Res::Gold] = 100;
+	start.towns[0].buildings[1].cost[Res::Wood] = 10;
+	start.purse[Res::Wood] = 25;
+	return start;
+}
+
+TEST(Rulebook, ASaleWithAHorizonKeepsOnlyTheNextBuilds)
+{
+	World world(stocked());
+	EXPECT_EQ(world.rules.sell(world.position, {{0, 1}}, 1)[Res::Wood], 15);
+	EXPECT_EQ(world.position.purse[Res::Wood], 10);
+}
+
+TEST(Rulebook, ASaleWithAHorizonKeepsOnlyWhatTheGoldReaches)
+{
+	Start start = stocked();
+	start.towns[0].buildings[0].cost[Res::Gold] = 600;
+	start.towns[0].buildings[1].cost[Res::Gold] = 600;
+	World world(start);
+	world.position.income = Resources{};
+	EXPECT_EQ(world.rules.sell(world.position, {{0, 1}}, 2)[Res::Wood], 15);
+}
+
+TEST(Rulebook, ASaleWithAHorizonKeepsAGoalsUnbuiltNeeds)
+{
+	Start start = stocked();
+	start.towns[0].buildings[1].needs = {start.towns[0].buildings[0].id};
+	World one(start);
+	EXPECT_EQ(one.rules.sell(one.position, {{1}}, 1)[Res::Wood], 15);
+	World two(start);
+	EXPECT_EQ(two.rules.sell(two.position, {{1}}, 2)[Res::Wood], 5);
+}
+
+TEST(Rulebook, ASaleWithAHorizonStillKeepsWhatWaitingUnitsCost)
+{
+	Start start = stocked();
+	start.rules.sale[Res::Sulfur] = 50;
+	start.towns[0].buildings[1].built = true;
+	start.towns[0].buildings[1].unitCost[Res::Sulfur] = 1;
+	start.towns[0].waiting = {3};
+	start.purse[Res::Sulfur] = 5;
+	World world(start);
+	const Resources sold = world.rules.sell(world.position, {{0}}, 1);
+	EXPECT_EQ(sold[Res::Sulfur], 2);
+	EXPECT_EQ(sold[Res::Wood], 15);
+}
+
+TEST(Rulebook, ASaleWithNoHorizonKeepsEveryUnbuiltBuilding)
+{
+	World plain(stocked());
+	World listed(stocked());
+	const Resources sold = plain.rules.sell(plain.position);
+	EXPECT_EQ(listed.rules.sell(listed.position, {{0, 1}}, 0), sold);
+	EXPECT_EQ(sold[Res::Wood], 5);
+}
+
 TEST(Rulebook, ASeatWithNoMarketSellsNothing)
 {
 	Start start = choice();

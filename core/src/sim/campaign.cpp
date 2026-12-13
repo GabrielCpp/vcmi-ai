@@ -1005,7 +1005,7 @@ void act(const Context & context, Position & position)
 
 void trade(const Context & context, Position & position)
 {
-	const Resources sold = context.rulebook.sell(position);
+	const Resources sold = context.rulebook.sell(position, context.plan.builds, context.plan.habits.horizon);
 	if(context.orders)
 		for(int i = 0; i < ResCount; ++i)
 			if(sold.amount[i] > 0)

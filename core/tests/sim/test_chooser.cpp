@@ -283,6 +283,61 @@ TEST(Chooser, HallChainPutsUpgradesAndHighDwellingsLast)
 	EXPECT_EQ(hallChain(field.atlas, field.position, 0), (std::vector<int>{2, 1, 0, 3, 4}));
 }
 
+Start marketTown(int64_t lairWood, bool built)
+{
+	Start start = hamletOf(true);
+	start.rules.sale[Res::Wood] = 25;
+	start.purse[Res::Wood] = 50;
+	start.towns[0].buildings[2].cost[Res::Wood] = lairWood;
+	BuildingSpec market = building(4, 100);
+	market.market = true;
+	market.built = built;
+	start.towns[0].buildings.push_back(market);
+	return start;
+}
+
+TEST(Chooser, PutsTheMarketFirstWhenTheStockOutrunsTheHorizon)
+{
+	Field field(marketTown(0, false));
+	Bearing bearing;
+	bearing.horizon = 1;
+	std::vector<int> chain = hallChain(field.atlas, field.position, 0, bearing);
+	chain.insert(chain.begin(), 3);
+	EXPECT_EQ(field.plan(-1, bearing).builds[0], chain);
+}
+
+TEST(Chooser, LeavesTheChainWithAMarketBuilt)
+{
+	Field field(marketTown(0, true));
+	Bearing bearing;
+	bearing.horizon = 1;
+	EXPECT_EQ(field.plan(-1, bearing).builds[0], hallChain(field.atlas, field.position, 0, bearing));
+}
+
+TEST(Chooser, LeavesTheChainWhenTheHorizonNeedsTheStock)
+{
+	Field field(marketTown(50, false));
+	Bearing bearing;
+	bearing.horizon = 1;
+	EXPECT_EQ(field.plan(-1, bearing).builds[0], hallChain(field.atlas, field.position, 0, bearing));
+}
+
+TEST(Chooser, LeavesTheChainAndHabitsWithNoHorizon)
+{
+	Field field(marketTown(0, false));
+	const Plan plan = field.plan();
+	EXPECT_EQ(plan.builds[0], hallChain(field.atlas, field.position, 0));
+	EXPECT_EQ(plan.habits.horizon, 0);
+}
+
+TEST(Chooser, PlanCarriesTheHorizon)
+{
+	Field field(hamletOf(true));
+	Bearing bearing;
+	bearing.horizon = 7;
+	EXPECT_EQ(field.plan(-1, bearing).habits.horizon, 7);
+}
+
 TEST(Chooser, PlansTroopsFirst)
 {
 	Field field(hamletOf(true));

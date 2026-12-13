@@ -217,6 +217,7 @@ sim::TownSpec townSpecOf(CCallback & cb, const CGTownInstance & town, bool held)
 			continue;
 		out.buildings.push_back(buildingOf(town, *building));
 		out.buildings.back().lone = id == BuildingID::CAPITOL;
+		out.buildings.back().market = id == BuildingID::MARKETPLACE;
 	}
 
 	if(held)

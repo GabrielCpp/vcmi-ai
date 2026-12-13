@@ -215,6 +215,15 @@ TEST(Start, ComesBackTheSameFromItsText)
 	EXPECT_EQ(through(start), start);
 }
 
+TEST(Start, AMarketRoundTrips)
+{
+	Start start = sample();
+	EXPECT_EQ(written(start).find(" market"), std::string::npos);
+	start.towns[0].buildings[0].market = true;
+	EXPECT_NE(written(start).find(" market 1"), std::string::npos);
+	EXPECT_EQ(through(start), start);
+}
+
 TEST(Start, ARivalryOtherThanTheDefaultRoundTrips)
 {
 	Start start = sample();
