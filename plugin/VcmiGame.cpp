@@ -24,6 +24,8 @@
 #include "lib/mapObjects/CGHeroInstance.h"
 #include "lib/mapObjects/CGResource.h"
 #include "lib/mapObjects/CGTownInstance.h"
+#include "lib/mapObjects/CQuest.h"
+#include "lib/mapObjects/CRewardableObject.h"
 #include "lib/mapObjects/IMarket.h"
 #include "lib/spells/CSpellHandler.h"
 #include "lib/mapObjects/MiscObjects.h"
@@ -178,12 +180,21 @@ bool isFort(BuildingID building)
 
 bool isBoost(const CGObjectInstance * object)
 {
-	return object->ID == Obj::ARENA
-		|| object->ID == Obj::MARLETTO_TOWER
-		|| object->ID == Obj::GARDEN_OF_REVELATION
-		|| object->ID == Obj::MERCENARY_CAMP
-		|| object->ID == Obj::STAR_AXIS
-		|| object->ID == Obj::LEARNING_STONE;
+	const auto * rewardable = dynamic_cast<const CRewardableObject *>(object);
+	if(!rewardable || !rewardable->Slots().empty() || dynamic_cast<const CGSeerHut *>(object))
+		return false;
+	bool lasting = false;
+	for(const auto & info : rewardable->configuration.info)
+	{
+		if(info.visitType != Rewardable::EEventType::EVENT_FIRST_VISIT)
+			continue;
+		const Rewardable::Reward & reward = info.reward;
+		if(!reward.guards.empty())
+			return false;
+		const bool primary = std::any_of(reward.primary.begin(), reward.primary.end(), [](si32 points) { return points > 0; });
+		lasting = lasting || primary || reward.heroExperience > 0 || reward.heroLevel > 0 || !reward.secondary.empty() || !reward.spells.empty() || !reward.grantedArtifacts.empty() || !reward.creatures.empty();
+	}
+	return lasting;
 }
 
 int64_t repeatGold(const CGObjectInstance * object)

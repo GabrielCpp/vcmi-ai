@@ -301,16 +301,77 @@ sim::HeroSpec heroSpecOf(const CGHeroInstance & hero)
 	return out;
 }
 
-sim::Gift boostGift(const CGObjectInstance & object)
+double artifactMight(const CArtifact & artifact);
+
+sim::Gift rewardGift(const Rewardable::Reward & reward, const CGHeroInstance * hero)
 {
 	sim::Gift gift;
-	if(object.ID == Obj::ARENA)
-		gift.might = PointMight * PointMight;
-	else if(object.ID == Obj::MARLETTO_TOWER || object.ID == Obj::MERCENARY_CAMP)
-		gift.might = PointMight;
-	else if(object.ID == Obj::LEARNING_STONE)
-		gift.experience = StoneExperience;
+	int points = 0;
+	for(si32 primary : reward.primary)
+		points += std::max(0, primary);
+	for(const auto & skill : reward.secondary)
+		points += std::max(0, skill.second);
+	points += static_cast<int>(reward.spells.size());
+	gift.might = std::pow(PointMight, points);
+	for(const ArtifactID & artifact : reward.grantedArtifacts)
+		gift.might *= artifactMight(*artifact.toArtifact());
+	gift.experience = std::max(0, reward.heroExperience);
+	if(reward.heroLevel > 0)
+		gift.experience += hero ? static_cast<int64_t>(LIBRARY->heroh->reqExp(hero->level + reward.heroLevel) - LIBRARY->heroh->reqExp(hero->level)) : StoneExperience * reward.heroLevel;
+	for(int index = 0; index < vanguard::ResCount; ++index)
+		gift.once.amount[index] = std::max<int64_t>(0, reward.resources[index]);
+	for(const auto & creature : reward.creatures)
+		if(creature.getCreature())
+			sim::join(gift.army, sim::Troop{creature.getId().getNum(), static_cast<int64_t>(creature.getCreature()->getAIValue()) * creature.getCount()});
 	return gift;
+}
+
+double giftScale(const sim::Gift & gift)
+{
+	return std::log(gift.might) / std::log(PointMight) + static_cast<double>(gift.experience) / StoneExperience;
+}
+
+sim::Gift boostGift(const CGObjectInstance & object, const CGHeroInstance * hero)
+{
+	const auto * rewardable = dynamic_cast<const CRewardableObject *>(&object);
+	if(!rewardable)
+		return {};
+	std::vector<ui32> offered = hero ? rewardable->getAvailableRewards(hero, Rewardable::EEventType::EVENT_FIRST_VISIT) : std::vector<ui32>{};
+	if(!hero)
+		for(ui32 index = 0; index < rewardable->configuration.info.size(); ++index)
+			if(rewardable->configuration.info[index].visitType == Rewardable::EEventType::EVENT_FIRST_VISIT)
+				offered.push_back(index);
+	std::vector<sim::Gift> gifts;
+	for(ui32 index : offered)
+		gifts.push_back(rewardGift(rewardable->configuration.info[index].reward, hero));
+	if(gifts.empty())
+		return {};
+	const Rewardable::ESelectMode mode = rewardable->configuration.selectMode;
+	if(mode == Rewardable::SELECT_FIRST)
+		return gifts.front();
+	if(mode == Rewardable::SELECT_PLAYER)
+		return *std::max_element(gifts.begin(), gifts.end(), [](const sim::Gift & left, const sim::Gift & right) { return giftScale(left) < giftScale(right); });
+	sim::Gift out;
+	const double share = mode == Rewardable::SELECT_ALL ? 1.0 : 1.0 / static_cast<double>(gifts.size());
+	double logMight = 0.0;
+	double experience = 0.0;
+	std::array<double, vanguard::ResCount> once{};
+	for(const sim::Gift & gift : gifts)
+	{
+		logMight += share * std::log(gift.might);
+		experience += share * static_cast<double>(gift.experience);
+		for(int index = 0; index < vanguard::ResCount; ++index)
+			once[index] += share * static_cast<double>(gift.once.amount[index]);
+		if(mode == Rewardable::SELECT_ALL)
+			for(const sim::Troop & troop : gift.army.troops)
+				if(troop.strength > 0)
+					sim::join(out.army, troop);
+	}
+	out.might = std::exp(logMight);
+	out.experience = static_cast<int64_t>(experience);
+	for(int index = 0; index < vanguard::ResCount; ++index)
+		out.once.amount[index] = static_cast<int64_t>(once[index]);
+	return out;
 }
 
 double artifactMight(const CArtifact & artifact)
@@ -492,7 +553,7 @@ struct Reader
 			case vanguard::PrizeKind::Boost:
 				out.kind = "boost";
 				out.renewal = sim::Renewal::PerHero;
-				out.gift = boostGift(object);
+				out.gift = boostGift(object, heroes.empty() ? nullptr : heroes.front());
 				break;
 			case vanguard::PrizeKind::Town:
 				out.kind = "town";
