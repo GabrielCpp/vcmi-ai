@@ -50,7 +50,7 @@ PACK_KEYS = {
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Play one AI-only VCMI game without a window and score it.")
-    parser.add_argument("--map", type=Path, required=True, help="the .vmap or .h3m file to play")
+    parser.add_argument("--map", type=Path, required=True, help="the .vmap or .h3m file to play, or a .vsgm1 save to play on from")
     parser.add_argument("--ai", nargs="+", required=True, help="one adventure AI per seat, in player order")
     parser.add_argument("--days", type=int, default=28, help="the day the game stops on")
     parser.add_argument("--out", type=Path, required=True, help="the folder this run writes to")
@@ -105,6 +105,10 @@ def prepare(args: argparse.Namespace) -> tuple[Path, str]:
             shutil.copy(source, config / name)
     hide_window(config / "settings.json", args.difficulty)
     enable_mods(config / "modSettings.json", [mod.name for mod in args.mod])
+    if args.map.suffix == ".vsgm1":
+        (data / "Saves/arena").mkdir()
+        shutil.copy(args.map, data / "Saves/arena" / args.map.name)
+        return run, f"Saves/arena/{args.map.stem}"
     shutil.copy(args.map, data / "Maps/arena" / args.map.name)
     return run, f"Maps/arena/{args.map.stem}"
 
@@ -217,7 +221,8 @@ def command(args: argparse.Namespace, run: Path, map_name: str) -> list[str]:
         docker += ["-v", f"{DEPS}:/work/deps:ro"]
     docker += ["-w", "/work/build/bin", IMAGE]
 
-    client = ["./vcmiclient", "--headless", "--nointro", "--testmap", map_name]
+    start = "--testsave" if map_name.startswith("Saves/") else "--testmap"
+    client = ["./vcmiclient", "--headless", "--nointro", start, map_name]
     for name in args.ai:
         client += ["--ai", name]
     client += ["--arena-days", str(args.days), "--arena-out", "/arena/stats.csv"]

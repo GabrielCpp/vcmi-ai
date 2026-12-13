@@ -62,6 +62,7 @@ A bred seat's horizon ends on `--days`. `--rolling` gives it the two-week rollin
 `--build <dir>` runs the plugin from another build tree, such as a copy of `build/` made while a series uses the first.
 
 The scripts start the container themselves and read the game data from the VCMI flatpak under `~/.var/app/eu.vcmi.VCMI`.
+`run.py --map <save.vsgm1>` loads a VCMI save and plays on from it, every seat an AI. With `--days <save day + 1> --starts`, it writes the saved kingdom as a Vanguard view.
 `run.py --debug` runs the game under gdb and prints every thread's stack on a crash.
 
 ## Where the C++ skills do not apply here
