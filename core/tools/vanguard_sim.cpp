@@ -1036,6 +1036,14 @@ void chosen(const Args & args, const RatioOdds & odds)
 		position.random = static_cast<uint64_t>(start.day) * 1000;
 		Bearing bearing;
 		bearing.horizon = static_cast<int>(args.number("horizon", 0));
+		bearing.dayFloor = args.real("dayFloor", bearing.dayFloor);
+		bearing.couriers = args.has("couriers");
+		bearing.collectorShare = args.real("collectorShare", bearing.collectorShare);
+		if(args.has("scorer"))
+		{
+			std::ifstream in(args.text("scorer", ""));
+			bearing.scorer = parseScorer(std::string(std::istreambuf_iterator<char>(in), {}));
+		}
 		const Plan plan = choose(rules, position, -1, bearing);
 		const int lastDay = start.day + static_cast<int>(args.number("ahead", 14));
 		const std::vector<Order> given = today(rules, position, plan, lastDay);
