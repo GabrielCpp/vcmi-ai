@@ -7,6 +7,7 @@ namespace vanguard::sim
 
 constexpr double MeasuredToll = 1.55;
 constexpr double MeasuredSharpness = 6.0;
+constexpr double MeasuredBoldness = 0.1;
 
 struct Result
 {

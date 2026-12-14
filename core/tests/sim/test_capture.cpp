@@ -118,6 +118,23 @@ TEST(Capture, ATakenTownLostToARivalStopsPaying)
 	EXPECT_EQ(world.position.income[Res::Gold], 0);
 }
 
+TEST(Capture, ARivalWithNoBoldnessLeavesTheTownItCouldTake)
+{
+	Start start = frontier();
+	int rival = addPlace(start, 12, 1);
+	start.places[rival].kind = "rival";
+	start.places[rival].owner = Owner::Other;
+	start.places[rival].guard = 5000;
+	start.places[rival].reach = 700;
+	World world(start);
+	const Rulebook timid(world.atlas, world.odds, 0.0);
+	world.travel(0, world.atlas.seatNode(0));
+	timid.dawn(world.position);
+	EXPECT_TRUE(world.position.captains[0].alive);
+	EXPECT_TRUE(timid.holds(world.position, 0));
+	EXPECT_EQ(world.position.income[Res::Gold], 500);
+}
+
 TEST(Capture, ATownNotHeldFillsAtHalfRateAndAtFullRateOnceHeld)
 {
 	World world(frontier());

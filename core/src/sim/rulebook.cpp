@@ -92,9 +92,10 @@ void rank(std::vector<Lot> & offers)
 
 }
 
-Rulebook::Rulebook(const Atlas & atlas, const Meeting & meeting)
+Rulebook::Rulebook(const Atlas & atlas, const Meeting & meeting, double boldness)
 	: atlas_(atlas)
 	, meeting_(meeting)
+	, boldness_(boldness)
 {
 }
 
@@ -305,6 +306,8 @@ void Rulebook::raid(Position & position, Node rival) const
 		if(!manned[s] && holds(position, static_cast<int>(s)) && reaches(position, rival, atlas_.seatNode(static_cast<int>(s)), reachOf(position, rival)))
 			weigh(-1, static_cast<int>(s), position.seats[s].garrison.total(), 1.0);
 	if(stake < 0)
+		return;
+	if(boldness_ < 1.0 && static_cast<double>(splitmix(position.random) >> 11) * 0x1.0p-53 >= boldness_)
 		return;
 
 	Result result = ours > 0 ? meeting_.meet(ours, theirs, splitmix(position.random)) : Result{};

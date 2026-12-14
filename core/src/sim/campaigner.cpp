@@ -203,13 +203,13 @@ bool Campaigner::playRound(Game & game, int round, TurnReport & report)
 	if(round == 0)
 		std::copy_if(seen.places.begin(), seen.places.end(), std::back_inserter(rivals), [](const PlaceSpec & place) { return place.kind == "rival"; });
 	Atlas atlas(std::move(seen));
-	Rulebook rulebook(atlas, *meeting);
+	Rulebook rulebook(atlas, *meeting, drill.boldness);
 	const int day = atlas.start().day;
 	const int lastDay = horizon(drill, day);
 
 	std::vector<std::unique_ptr<Land>> lands;
 	for(Start & land : beyond->lands(atlas.start(), drill.lands))
-		lands.push_back(std::make_unique<Land>(std::move(land), atlas, *meeting));
+		lands.push_back(std::make_unique<Land>(std::move(land), atlas, *meeting, drill.boldness));
 
 	Season season{rulebook, *worth, *reckoning, first(atlas, 0), lastDay, {}, {}};
 	for(const std::unique_ptr<Land> & land : lands)

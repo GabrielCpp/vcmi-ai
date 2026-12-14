@@ -45,9 +45,9 @@ std::vector<Node> namesIn(const Atlas & from, const Atlas & to)
 	return names;
 }
 
-Land::Land(Start start, const Atlas & seen, const Meeting & meeting)
+Land::Land(Start start, const Atlas & seen, const Meeting & meeting, double boldness)
 	: atlas(std::move(start), seen.options())
-	, rulebook(atlas, meeting)
+	, rulebook(atlas, meeting, boldness)
 	, first(sim::first(atlas, 0))
 	, names(namesIn(seen, atlas))
 {

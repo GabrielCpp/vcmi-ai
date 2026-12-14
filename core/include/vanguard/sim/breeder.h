@@ -60,6 +60,7 @@ struct Bred
 	int kept = 0;
 	int kinds = 1;
 	std::vector<Rank> ranked;
+	std::vector<Rank> asked;
 };
 
 struct Budget
@@ -105,14 +106,21 @@ public:
 	Bred breed(const Season & season, Plan from, const Budget & budget, uint64_t seed) const override;
 };
 
+struct Opening
+{
+	int captain = -1;
+	Node goal = NoNode;
+};
+
 class Neighbourhood : public Breeder
 {
 public:
-	explicit Neighbourhood(int ranks = 10);
+	explicit Neighbourhood(int ranks = 10, std::vector<Opening> asked = {});
 	Bred breed(const Season & season, Plan from, const Budget & budget, uint64_t seed) const override;
 
 private:
 	int ranks;
+	std::vector<Opening> asked;
 };
 
 }

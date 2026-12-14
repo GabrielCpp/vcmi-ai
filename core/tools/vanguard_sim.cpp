@@ -27,6 +27,7 @@
 #include <random>
 #include <set>
 #include <stdexcept>
+#include <sstream>
 #include <string>
 
 using vanguard::Owner;
@@ -430,7 +431,7 @@ int play(const Args & args)
 	Atlas atlas(start);
 	auto atlasTo = Clock::now();
 	RatioOdds odds;
-	Rulebook rules(atlas, odds);
+	Rulebook rules(atlas, odds, args.real("boldness", MeasuredBoldness));
 	ArmyWorth worth;
 	Plan plan;
 
@@ -571,7 +572,7 @@ std::vector<std::unique_ptr<Land>> landsOf(const Args & args, const Atlas & atla
 			std::ofstream out(args.text("save", "") + "-" + std::to_string(lands.size()) + ".txt");
 			write(land, out);
 		}
-		lands.push_back(std::make_unique<Land>(std::move(land), atlas, meeting));
+		lands.push_back(std::make_unique<Land>(std::move(land), atlas, meeting, args.real("boldness", MeasuredBoldness)));
 	}
 	const double spent = 1000.0 * static_cast<double>(std::clock() - from) / CLOCKS_PER_SEC;
 	for(const std::unique_ptr<Land> & land : lands)
@@ -638,7 +639,7 @@ int breed(const Args & args)
 	int seeds = static_cast<int>(args.number("seeds", 8));
 	Atlas atlas(setup.start);
 	RatioOdds odds;
-	Rulebook rules(atlas, odds);
+	Rulebook rules(atlas, odds, args.real("boldness", MeasuredBoldness));
 	const std::unique_ptr<Worth> chosen = priced(worthNamed(args.text("worth", "army")), args.real("reveal", 0.0));
 	const Worth & worth = *chosen;
 	const std::unique_ptr<Reckoning> reckoning = reckoningNamed(args.text("reckon", "last"));
@@ -652,7 +653,7 @@ int breed(const Args & args)
 	}
 	std::unique_ptr<Land> whole;
 	if(!args.text("whole", "").empty())
-		whole = std::make_unique<Land>(joined(setup.start, load(args.text("whole", ""))), atlas, odds);
+		whole = std::make_unique<Land>(joined(setup.start, load(args.text("whole", ""))), atlas, odds, args.real("boldness", MeasuredBoldness));
 	if(args.text("beyond", "bare") == "truth")
 	{
 		if(!whole)
@@ -739,6 +740,38 @@ int wayCommand(const Args & args)
 
 void spot(const Atlas & atlas, Node node);
 
+int strikes(const Args & args)
+{
+	RatioOdds odds(args.real("sharpness", MeasuredSharpness), args.real("toll", MeasuredToll));
+	for(const std::string & file : args.words)
+	{
+		Atlas atlas(load(file, args));
+		Rulebook rules(atlas, odds, args.real("boldness", MeasuredBoldness));
+		const Position morning = first(atlas, 0);
+		for(Node rival : atlas.rivals())
+		{
+			Position after = morning;
+			for(Node other : atlas.rivals())
+				if(other != rival)
+					after.marks[other] |= Fallen;
+			rules.dawn(after);
+			if(after.clash.at != rival)
+				continue;
+			std::printf("day %d strike", atlas.start().day);
+			spot(atlas, rival);
+			std::printf(" ours %lld theirs %lld won %d", static_cast<long long>(after.clash.ours), static_cast<long long>(after.clash.theirs), after.clash.won ? 1 : 0);
+			for(size_t c = 0; c < atlas.start().heroes.size() && c < after.captains.size(); ++c)
+				if(morning.captains[c].alive && !after.captains[c].alive)
+					std::printf(" hero %d", atlas.start().heroes[c].id);
+			for(size_t s = 0; s < atlas.start().towns.size(); ++s)
+				if(rules.holds(morning, static_cast<int>(s)) && !rules.holds(after, static_cast<int>(s)))
+					std::printf(" town %d", atlas.start().towns[s].id);
+			std::printf("\n");
+		}
+	}
+	return 0;
+}
+
 int roll(const Args & args)
 {
 	Setup setup(args);
@@ -751,7 +784,7 @@ int roll(const Args & args)
 		setup.start = joined(setup.start, load(args.text("whole", "")), !args.has("lifted"));
 	Atlas atlas(setup.start);
 	RatioOdds odds;
-	Rulebook rules(atlas, odds);
+	Rulebook rules(atlas, odds, args.real("boldness", MeasuredBoldness));
 	const std::unique_ptr<Worth> chosen = priced(worthNamed(args.text("worth", "army"), static_cast<int>(args.number("prospect", Drill{}.ahead))), args.real("reveal", 0.0));
 	const Worth & worth = *chosen;
 	const std::unique_ptr<Reckoning> reckoning = reckoningNamed(args.text("reckon", "last"));
@@ -849,6 +882,33 @@ void spot(const Atlas & atlas, Node node)
 	const PlaceSpec * place = atlas.place(node);
 	const char * kind = place ? place->kind.c_str() : info.kind == NodeKind::Seat ? "seat" : info.kind == NodeKind::Lookout ? "lookout" : "camp";
 	std::printf(" %s@%d,%d", kind, info.tile.x, info.tile.y);
+}
+
+std::vector<Opening> openingsAsked(const Atlas & atlas, const std::string & text)
+{
+	std::vector<Opening> asked;
+	std::stringstream list(text);
+	std::string item;
+	while(std::getline(list, item, ';'))
+	{
+		int hero = 0;
+		int x = 0;
+		int y = 0;
+		if(std::sscanf(item.c_str(), "%d:%d,%d", &hero, &x, &y) != 3)
+			throw std::runtime_error("weigh wants hero:x,y, got " + item);
+		const std::vector<HeroSpec> & heroes = atlas.start().heroes;
+		const auto found = std::find_if(heroes.begin(), heroes.end(), [&](const HeroSpec & each) { return each.id == hero; });
+		if(found == heroes.end())
+			throw std::runtime_error("no hero " + std::to_string(hero));
+		Node goal = NoNode;
+		for(Node node = 0; node < atlas.size() && goal == NoNode; ++node)
+			if(atlas.node(node).tile.x == x && atlas.node(node).tile.y == y)
+				goal = node;
+		if(goal == NoNode)
+			throw std::runtime_error("no place at " + item);
+		asked.push_back(Opening{static_cast<int>(found - heroes.begin()), goal});
+	}
+	return asked;
 }
 
 void heroLines(const char * label, const Atlas & atlas, const Plan & plan, const std::vector<Order> & given, const Position & evening)
@@ -1146,7 +1206,7 @@ void chosen(const Args & args, const RatioOdds & odds)
 	for(const std::string & file : args.words)
 	{
 		Atlas atlas(load(file, args));
-		Rulebook rules(atlas, odds);
+		Rulebook rules(atlas, odds, args.real("boldness", MeasuredBoldness));
 		const Start & start = atlas.start();
 		Position position = first(atlas, 0);
 		position.random = static_cast<uint64_t>(start.day) * 1000;
@@ -1241,7 +1301,7 @@ int mornings(const Args & args)
 	{
 		Atlas atlas(load(file, args));
 		const Start & start = atlas.start();
-		Rulebook rules(atlas, odds);
+		Rulebook rules(atlas, odds, args.real("boldness", MeasuredBoldness));
 		int day = start.day;
 		Season season{rules, *worth, *reckoning, first(atlas, 0), horizon(drill, day), seedsFrom(static_cast<uint64_t>(day) * 1000, seeds), {}};
 		if(args.has("dawn"))
@@ -1252,11 +1312,13 @@ int mornings(const Args & args)
 		std::unique_ptr<Land> whole;
 		if(args.text("beyond", "bare") == "truth")
 		{
-			whole = std::make_unique<Land>(joined(start, load(args.text("whole", ""))), atlas, odds);
+			whole = std::make_unique<Land>(joined(start, load(args.text("whole", ""))), atlas, odds, args.real("boldness", MeasuredBoldness));
 			season.lands = {whole.get()};
 		}
 		Plan before = settle(args.has("fresh") ? Brief{} : carried, atlas);
-		Bred bred = breedMorning(*breeder, season, before, months, static_cast<uint64_t>(day), args.text("general", "bred") == "strongest");
+		const std::vector<Opening> asked = openingsAsked(atlas, args.text("weigh", ""));
+		const std::unique_ptr<Breeder> weighing = asked.empty() ? nullptr : std::make_unique<Neighbourhood>(static_cast<int>(args.number("ranked", 10)), asked);
+		Bred bred = breedMorning(weighing ? *weighing : *breeder, season, before, months, static_cast<uint64_t>(day), args.text("general", "bred") == "strongest");
 		int was = carried.lead;
 		carried = lift(bred.plan, atlas);
 		std::printf("day %d general %d was %d settled %d carried %.0f bred %.0f kept %d:", day, carried.lead, was, before.lead, season.score(before), bred.worth, bred.kept);
@@ -1269,6 +1331,12 @@ int mornings(const Args & args)
 			orders(rules, season, bred.plan, args.has("trace"));
 		if(args.has("ranked"))
 			ranks(season, bred, static_cast<size_t>(args.number("ranked", 10)));
+		for(size_t a = 0; a < bred.asked.size(); ++a)
+		{
+			std::printf("weighed %d->", start.heroes[asked[a].captain].id);
+			spot(atlas, asked[a].goal);
+			std::printf(" worth %.0f (%.0f below #1)\n", bred.asked[a].worth, bred.worth - bred.asked[a].worth);
+		}
 		if(args.has("force") || args.has("raise"))
 		{
 			const Plan told = forced(args, atlas, bred.plan);
@@ -1302,7 +1370,7 @@ int misses(const Args & args)
 		sightings.recall(belief);
 		Atlas atlas(std::move(belief));
 		const Start & start = atlas.start();
-		Rulebook rules(atlas, odds);
+		Rulebook rules(atlas, odds, args.real("boldness", MeasuredBoldness));
 		const int day = start.day;
 		const int lastDay = horizon(drill, day);
 		Season season{rules, *worth, *reckoning, first(atlas, 0), lastDay, seedsFrom(static_cast<uint64_t>(day) * 1000, seeds), {}};
@@ -1353,6 +1421,8 @@ int main(int argc, char ** argv)
 			return wayCommand(args);
 		if(command == "roll")
 			return roll(args);
+		if(command == "strikes")
+			return strikes(args);
 		if(command == "mornings")
 			return mornings(args);
 		if(command == "misses")

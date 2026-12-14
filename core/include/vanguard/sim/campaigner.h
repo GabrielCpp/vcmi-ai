@@ -64,6 +64,7 @@ struct Drill
 	int rounds = 4;
 	double leadMargin = 0.5;
 	bool strongestLeads = false;
+	double boldness = MeasuredBoldness;
 };
 
 int horizon(const Drill & drill, int day);

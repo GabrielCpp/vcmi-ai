@@ -18,7 +18,7 @@ struct Delivery
 class Rulebook
 {
 public:
-	Rulebook(const Atlas & atlas, const Meeting & meeting);
+	Rulebook(const Atlas & atlas, const Meeting & meeting, double boldness = 1.0);
 
 	const Atlas & atlas() const;
 	const Meeting & meeting() const;
@@ -72,6 +72,7 @@ public:
 private:
 	const Atlas & atlas_;
 	const Meeting & meeting_;
+	double boldness_;
 
 	bool fight(Position & position, int captain, Node guard) const;
 	void fall(Position & position, int captain) const;

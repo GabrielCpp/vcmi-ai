@@ -17,7 +17,7 @@ struct Land
 	Position first;
 	std::vector<Node> names;
 
-	Land(Start start, const Atlas & seen, const Meeting & meeting);
+	Land(Start start, const Atlas & seen, const Meeting & meeting, double boldness = 1.0);
 	Land(const Land &) = delete;
 	Land & operator=(const Land &) = delete;
 
