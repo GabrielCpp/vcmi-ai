@@ -296,7 +296,7 @@ void VanguardAI::choosePlanner()
 		reckoning = std::make_shared<vanguard::sim::EveryEvening>();
 	auto bred = std::make_unique<vanguard::sim::Campaigner>(
 		makeScout(),
-		std::make_shared<vanguard::sim::Niches>(), std::make_shared<vanguard::sim::RatioOdds>(), drill, beyond, worth, reckoning);
+		std::make_shared<vanguard::sim::Neighbourhood>(), std::make_shared<vanguard::sim::RatioOdds>(), drill, beyond, worth, reckoning);
 	campaigner = bred.get();
 	planner = std::move(bred);
 	logAi->info("Vanguard %s: bred planner, %d months or %d ms a turn, %s beyond the fog, judged on day %d by %s worth%s, reveal price %.1f, rivalry keep %d inside %d rate %.4f lead %d pace %d", playerID.toString(), drill.months, static_cast<int>(drill.time->count()), past, drill.judged.value_or(0), scored, drill.judged ? "" : " of every evening", reveal, rivalry.keep, rivalry.inside ? 1 : 0, rivalry.rate, static_cast<int>(rivalry.lead), rivalry.pace);
