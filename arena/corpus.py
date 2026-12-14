@@ -20,8 +20,12 @@ def parse() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def day_of(save: Path) -> int:
+def number_of(save: Path) -> int:
     return int(save.stem)
+
+
+def day_of(view: Path) -> int:
+    return int(view.stem.split("-")[2])
 
 
 def army(spec: str) -> int:
@@ -54,20 +58,21 @@ def curve_line(view: Path, day: int) -> str:
     return f"{day}\t{len(heroes)}\t{levels}\t{armies}\t{towns}\t{dwellings}\t{mines}\t{gold}"
 
 
-def read_day(entry: Path, save: Path, seat: int) -> Path | None:
-    day = day_of(save)
-    run = REPO / "runs/corpus" / entry.name / f"day-{day}"
-    subprocess.run(
-        [sys.executable, str(REPO / "arena/run.py"), "--map", str(save), "--ai", "Vanguard", "--planner", "chooser",
-         "--days", str(day + 1), "--starts", "--timeout", "120", "--out", str(run)],
-        check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-    )
-    views = sorted((run / "starts").glob(f"belief-{seat}-*.txt"), key=lambda path: int(path.stem.split("-")[2]))
+def read_day(entry: Path, save: Path, seat: int) -> tuple[int, Path] | None:
+    run = REPO / "runs/corpus" / entry.name / f"save-{number_of(save)}"
+    if not any((run / "starts").glob(f"belief-{seat}-*.txt")):
+        subprocess.run(
+            [sys.executable, str(REPO / "arena/run.py"), "--map", str(save), "--ai", "Vanguard", "--planner", "chooser",
+             "--days", "2", "--starts", "--timeout", "120", "--out", str(run)],
+            check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+    views = sorted((run / "starts").glob(f"belief-{seat}-*.txt"), key=day_of)
     if not views:
         return None
+    day = day_of(views[0])
     kept = entry / "views" / f"day-{day}.txt"
     shutil.copy(views[0], kept)
-    return kept
+    return day, kept
 
 
 def main() -> int:
@@ -76,18 +81,20 @@ def main() -> int:
     (entry / "saves").mkdir(parents=True, exist_ok=True)
     (entry / "views").mkdir(exist_ok=True)
     shutil.copy(args.map, entry / args.map.name)
-    saves = sorted(args.saves.glob("*.vsgm1"), key=day_of)
+    saves = sorted(args.saves.glob("*.vsgm1"), key=number_of)
     for save in saves:
         shutil.copy(save, entry / "saves" / save.name)
-    lines = ["day\theroes\tlevels\tarmies\ttowns\tdwellings\tmines\tgold"]
+    days: dict[int, Path] = {}
     for save in saves:
-        view = read_day(entry, entry / "saves" / save.name, args.seat)
-        if view is None:
-            print(f"day {day_of(save)}: no view", file=sys.stderr)
+        read = read_day(entry, entry / "saves" / save.name, args.seat)
+        if read is None:
+            print(f"save {number_of(save)}: no view", file=sys.stderr)
             continue
-        lines.append(curve_line(view, day_of(save)))
+        days[read[0]] = read[1]
+    lines = ["day\theroes\tlevels\tarmies\ttowns\tdwellings\tmines\tgold"]
+    lines += [curve_line(days[day], day) for day in sorted(days)]
     (entry / "curve.tsv").write_text("\n".join(lines) + "\n")
-    print(f"{len(lines) - 1} of {len(saves)} days read into {entry}")
+    print(f"{len(days)} days from {len(saves)} saves read into {entry}")
     return 0
 
 
