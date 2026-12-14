@@ -46,6 +46,12 @@ struct Pool
 
 Pool poolFrom(const Atlas & atlas, const std::vector<uint8_t> & marks);
 
+struct Rank
+{
+	Plan plan;
+	double worth = 0.0;
+};
+
 struct Bred
 {
 	Plan plan;
@@ -53,6 +59,7 @@ struct Bred
 	int months = 0;
 	int kept = 0;
 	int kinds = 1;
+	std::vector<Rank> ranked;
 };
 
 struct Budget
@@ -96,6 +103,16 @@ class Niches : public Breeder
 {
 public:
 	Bred breed(const Season & season, Plan from, const Budget & budget, uint64_t seed) const override;
+};
+
+class Neighbourhood : public Breeder
+{
+public:
+	explicit Neighbourhood(int ranks = 10);
+	Bred breed(const Season & season, Plan from, const Budget & budget, uint64_t seed) const override;
+
+private:
+	int ranks;
 };
 
 }

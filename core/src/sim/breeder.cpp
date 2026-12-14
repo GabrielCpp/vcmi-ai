@@ -1,7 +1,10 @@
 #include "vanguard/sim/breeder.h"
 
 #include <algorithm>
+#include <chrono>
+#include <initializer_list>
 #include <cmath>
+#include <limits>
 #include <numeric>
 
 namespace vanguard::sim
@@ -379,6 +382,522 @@ Bred Niches::breed(const Season & season, Plan from, const Budget & budget, uint
 	best.plan = elites[top].plan;
 	best.worth = elites[top].total / count;
 	best.kinds = static_cast<int>(filled.size());
+	return best;
+}
+
+namespace
+{
+
+enum class Cut
+{
+	Few,
+	Tail,
+	Habit,
+	Move
+};
+
+enum class Mend
+{
+	Any,
+	Near,
+	Build
+};
+
+constexpr int Cuts = 4;
+constexpr int Mends = 3;
+
+constexpr int Segment = 25;
+constexpr double StartHeat = 0.02;
+constexpr double EndHeat = 0.0002;
+constexpr int StaleLimit = 1000;
+
+struct Wheel
+{
+	std::vector<double> weights;
+	std::vector<double> earned;
+	std::vector<int> uses;
+
+	explicit Wheel(int count)
+		: weights(count, 1.0)
+		, earned(count, 0.0)
+		, uses(count, 0)
+	{
+	}
+
+	int spin(Dice & dice) const
+	{
+		double total = sum(weights);
+		double at = dice.between(0.0, total);
+		for(size_t i = 0; i < weights.size(); ++i)
+		{
+			at -= weights[i];
+			if(at <= 0.0)
+				return static_cast<int>(i);
+		}
+		return static_cast<int>(weights.size()) - 1;
+	}
+
+	void reward(int index, double amount)
+	{
+		earned[index] += amount;
+		++uses[index];
+	}
+
+	void turn()
+	{
+		for(size_t i = 0; i < weights.size(); ++i)
+		{
+			if(uses[i] > 0)
+				weights[i] = std::max(0.1, 0.8 * weights[i] + 0.2 * earned[i] / uses[i]);
+			earned[i] = 0.0;
+			uses[i] = 0;
+		}
+	}
+};
+
+size_t goalCount(const Plan & plan)
+{
+	size_t total = 0;
+	for(const std::vector<Target> & route : plan.targets)
+		total += route.size();
+	for(const std::vector<int> & queue : plan.builds)
+		total += queue.size();
+	return total;
+}
+
+struct Choice
+{
+	std::vector<Order> today;
+	Rank rank;
+};
+
+struct Ladder
+{
+	std::vector<Choice> choices;
+
+	void offer(std::vector<Order> today, const Plan & plan, double worth)
+	{
+		for(Choice & choice : choices)
+		{
+			if(choice.today != today)
+				continue;
+			if(worth > choice.rank.worth || (worth == choice.rank.worth && goalCount(plan) < goalCount(choice.rank.plan)))
+				choice.rank = Rank{plan, worth};
+			return;
+		}
+		choices.push_back(Choice{std::move(today), Rank{plan, worth}});
+	}
+
+	std::vector<Rank> top(int size) const
+	{
+		std::vector<Rank> ranks;
+		for(const Choice & choice : choices)
+			ranks.push_back(choice.rank);
+		std::stable_sort(ranks.begin(), ranks.end(), [](const Rank & a, const Rank & b) { return a.worth > b.worth; });
+		if(static_cast<int>(ranks.size()) > size)
+			ranks.resize(size);
+		return ranks;
+	}
+};
+
+int captainsOf(const Plan & plan, const Start & start)
+{
+	return std::max({1, plan.habits.heroes, static_cast<int>(start.heroes.size())});
+}
+
+std::vector<Node> goalsOf(const Pool & pool)
+{
+	std::vector<Node> goals = pool.left;
+	goals.insert(goals.end(), pool.fog.begin(), pool.fog.end());
+	return goals;
+}
+
+Node anchorOf(const Season & season, const Plan & plan, int captain)
+{
+	if(captain < static_cast<int>(plan.targets.size()) && !plan.targets[captain].empty())
+		return plan.targets[captain].back().node;
+	if(captain < static_cast<int>(season.first.captains.size()))
+		return season.first.captains[captain].at;
+	return NoNode;
+}
+
+int distance(const Atlas & atlas, Node from, Node to)
+{
+	if(from == NoNode || to == NoNode)
+		return std::numeric_limits<int>::max() / 2;
+	const Way * way = atlas.way(from, to);
+	return way ? way->cost : std::numeric_limits<int>::max() / 2;
+}
+
+void cut(Plan & plan, Cut kind, const Start & start, Dice & dice)
+{
+	std::vector<std::pair<int, int>> items;
+	for(size_t c = 0; c < plan.targets.size(); ++c)
+		for(size_t i = 0; i < plan.targets[c].size(); ++i)
+			items.emplace_back(static_cast<int>(c), static_cast<int>(i));
+	switch(kind)
+	{
+	case Cut::Few:
+	{
+		int builds = 0;
+		for(const std::vector<int> & queue : plan.builds)
+			builds += static_cast<int>(queue.size());
+		const int removals = 1 + dice.below(3);
+		for(int r = 0; r < removals; ++r)
+		{
+			const int total = static_cast<int>(items.size()) + builds;
+			if(total == 0)
+				return;
+			int pick = dice.below(total);
+			if(pick < static_cast<int>(items.size()))
+			{
+				auto [c, i] = items[pick];
+				plan.targets[c].erase(plan.targets[c].begin() + i);
+				items.clear();
+				for(size_t cc = 0; cc < plan.targets.size(); ++cc)
+					for(size_t ii = 0; ii < plan.targets[cc].size(); ++ii)
+						items.emplace_back(static_cast<int>(cc), static_cast<int>(ii));
+				continue;
+			}
+			pick -= static_cast<int>(items.size());
+			for(std::vector<int> & queue : plan.builds)
+			{
+				if(pick < static_cast<int>(queue.size()))
+				{
+					queue.erase(queue.begin() + pick);
+					--builds;
+					break;
+				}
+				pick -= static_cast<int>(queue.size());
+			}
+		}
+		return;
+	}
+	case Cut::Tail:
+	{
+		if(items.empty())
+			return;
+		auto [c, i] = items[dice.below(static_cast<int>(items.size()))];
+		plan.targets[c].erase(plan.targets[c].begin() + i, plan.targets[c].end());
+		return;
+	}
+	case Cut::Habit:
+		if(dice.below(5) == 0)
+			plan.lead = dice.below(static_cast<int>(start.heroes.size()) + 1) - 1;
+		else
+			nudgeHabits(plan.habits, start.rules, dice);
+		return;
+	case Cut::Move:
+	{
+		if(items.empty())
+			return;
+		auto [c, i] = items[dice.below(static_cast<int>(items.size()))];
+		const Target moved = plan.targets[c][i];
+		plan.targets[c].erase(plan.targets[c].begin() + i);
+		const int to = dice.below(captainsOf(plan, start));
+		if(static_cast<int>(plan.targets.size()) <= to)
+			plan.targets.resize(to + 1);
+		plan.targets[to].insert(plan.targets[to].begin() + dice.below(static_cast<int>(plan.targets[to].size()) + 1), moved);
+		return;
+	}
+	}
+}
+
+class Search
+{
+public:
+	Search(const Season & season, const Budget & budget, uint64_t seed, Bred & best)
+		: season(season)
+		, atlas(season.rulebook.atlas())
+		, start(atlas.start())
+		, budget(budget)
+		, count(static_cast<int>(season.seeds.size()))
+		, began(Budget::Clock::now())
+		, dice(seed)
+		, cuts(Cuts)
+		, mends(Mends)
+		, best(best)
+	{
+	}
+
+	double score(const Plan & plan)
+	{
+		double total = 0.0;
+		for(uint64_t each : season.seeds)
+			total += season.month(plan, each);
+		best.months += count;
+		const double worth = total / count;
+		Position morning = season.first;
+		morning.random = season.seeds.front();
+		ladder.offer(today(season.rulebook, morning, plan, season.lastDay), plan, worth);
+		if(worth > best.worth)
+		{
+			best.worth = worth;
+			best.plan = plan;
+			++best.kept;
+		}
+		return worth;
+	}
+
+	double fraction() const
+	{
+		double done = budget.months > 0 ? static_cast<double>(best.months) / budget.months : 1.0;
+		if(budget.until)
+		{
+			const double whole = std::chrono::duration<double>(*budget.until - began).count();
+			const double spent = std::chrono::duration<double>(Budget::Clock::now() - began).count();
+			done = std::max(done, whole > 0.0 ? spent / whole : 1.0);
+		}
+		return std::clamp(done, 0.0, 1.0);
+	}
+
+	bool affords(int months) const
+	{
+		return budget.covers(best.months + months);
+	}
+
+	void run(Plan current, double currentWorth, int captain, Node pinned, double until)
+	{
+		const double from = fraction();
+		if(!affords(count + 4))
+			return;
+		std::vector<Node> goals = goalsOf(poolOf(season, current));
+		++best.months;
+		int iteration = 0;
+		int stale = 0;
+		while(affords(count + 3) && fraction() < until && stale < StaleLimit)
+		{
+			Plan child = current;
+			const int cutKind = cuts.spin(dice);
+			const int mendKind = mends.spin(dice);
+			cut(child, static_cast<Cut>(cutKind), start, dice);
+			mend(child, static_cast<Mend>(mendKind), goals);
+			pin(child, captain, pinned);
+			if(season.lead >= 0)
+				child.lead = season.lead;
+			if(child == current || !affords(count))
+			{
+				++stale;
+				continue;
+			}
+			stale = 0;
+			const double before = best.worth;
+			const double worth = score(child);
+			const double span = std::max(1e-9, until - from);
+			const double heat = StartHeat * std::pow(EndHeat / StartHeat, std::clamp((fraction() - from) / span, 0.0, 1.0));
+			const double change = (worth - currentWorth) / std::max(1.0, std::abs(currentWorth));
+			double earned = 0.0;
+			if(worth > before)
+				earned = 6.0;
+			else if(worth > currentWorth)
+				earned = 3.0;
+			else if(dice.between(0.0, 1.0) < std::exp(change / heat))
+				earned = 1.0;
+			if(earned > 0.0)
+			{
+				current = std::move(child);
+				currentWorth = worth;
+				goals = goalsOf(poolOf(season, current));
+				++best.months;
+			}
+			cuts.reward(cutKind, earned);
+			mends.reward(mendKind, earned);
+			if(++iteration % Segment == 0)
+			{
+				cuts.turn();
+				mends.turn();
+			}
+		}
+	}
+
+	std::vector<std::pair<int, Node>> openings(const Plan & plan, int perHero)
+	{
+		if(!affords(count + 1))
+			return {};
+		const std::vector<Node> goals = goalsOf(poolOf(season, plan));
+		++best.months;
+		std::vector<std::pair<int, Node>> found;
+		for(int c = 0; c < static_cast<int>(start.heroes.size()) && c < static_cast<int>(season.first.captains.size()); ++c)
+		{
+			const Captain & hero = season.first.captains[c];
+			if(!hero.alive)
+				continue;
+			const Node first = c < static_cast<int>(plan.targets.size()) && !plan.targets[c].empty() ? plan.targets[c].front().node : NoNode;
+			std::vector<std::pair<int, Node>> near;
+			for(Node goal : goals)
+				if(goal != first)
+					near.emplace_back(distance(atlas, hero.at, goal), goal);
+			std::sort(near.begin(), near.end());
+			for(int i = 0; i < perHero && i < static_cast<int>(near.size()); ++i)
+				found.emplace_back(c, near[i].second);
+		}
+		return found;
+	}
+
+	static void pin(Plan & plan, int captain, Node pinned)
+	{
+		if(captain < 0 || pinned == NoNode)
+			return;
+		if(static_cast<int>(plan.targets.size()) <= captain)
+			plan.targets.resize(captain + 1);
+		std::vector<Target> & route = plan.targets[captain];
+		if(!route.empty() && route.front().node == pinned)
+			return;
+		route.erase(std::remove_if(route.begin(), route.end(), [&](const Target & target) { return target.node == pinned; }), route.end());
+		route.insert(route.begin(), Target{pinned, false});
+	}
+
+	Ladder ladder;
+
+private:
+	void mend(Plan & plan, Mend kind, const std::vector<Node> & goals)
+	{
+		const int captains = captainsOf(plan, start);
+		if(kind == Mend::Build)
+		{
+			if(start.towns.empty())
+				return;
+			const int seat = dice.below(static_cast<int>(start.towns.size()));
+			const std::vector<BuildingSpec> & buildings = start.towns[seat].buildings;
+			std::vector<int> open;
+			for(int b = 0; b < static_cast<int>(buildings.size()); ++b)
+				if(!buildings[b].built)
+					open.push_back(b);
+			if(open.empty())
+				return;
+			if(static_cast<int>(plan.builds.size()) <= seat)
+				plan.builds.resize(seat + 1);
+			const int building = open[dice.below(static_cast<int>(open.size()))];
+			const int slots = static_cast<int>(plan.builds[seat].size()) + 1;
+			placeBest(plan, {0, dice.below(slots), slots - 1}, [&](Plan & trial, int at) { trial.builds[seat].insert(trial.builds[seat].begin() + std::min(at, static_cast<int>(trial.builds[seat].size())), building); });
+			return;
+		}
+		if(goals.empty())
+			return;
+		const int captain = dice.below(captains);
+		if(static_cast<int>(plan.targets.size()) <= captain)
+			plan.targets.resize(captain + 1);
+		auto holds = [&](const std::vector<Target> & route, Node goal) { return std::any_of(route.begin(), route.end(), [&](const Target & target) { return target.node == goal; }); };
+		if(kind == Mend::Any)
+		{
+			const int adds = 1 + dice.below(2);
+			for(int a = 0; a < adds; ++a)
+			{
+				std::vector<Target> & route = plan.targets[captain];
+				const Node goal = goals[dice.below(static_cast<int>(goals.size()))];
+				if(holds(route, goal))
+					continue;
+				route.insert(route.begin() + dice.below(static_cast<int>(route.size()) + 1), Target{goal, dice.below(4) == 0});
+			}
+			return;
+		}
+		const Node anchor = anchorOf(season, plan, captain);
+		Node nearest = NoNode;
+		int closest = std::numeric_limits<int>::max();
+		for(int look = 0; look < 6; ++look)
+		{
+			const Node goal = goals[dice.below(static_cast<int>(goals.size()))];
+			if(holds(plan.targets[captain], goal))
+				continue;
+			const int far = distance(atlas, anchor, goal);
+			if(far < closest)
+			{
+				closest = far;
+				nearest = goal;
+			}
+		}
+		if(nearest == NoNode)
+			return;
+		const int slots = static_cast<int>(plan.targets[captain].size()) + 1;
+		placeBest(plan, {slots - 1, dice.below(slots), 0}, [&](Plan & trial, int at) {
+			std::vector<Target> & route = trial.targets[captain];
+			route.insert(route.begin() + std::min(at, static_cast<int>(route.size())), Target{nearest, false});
+		});
+	}
+
+	template<typename Place>
+	void placeBest(Plan & plan, std::initializer_list<int> positions, Place place)
+	{
+		Plan chosen;
+		double chosenWorth = 0.0;
+		bool tried = false;
+		for(int at : positions)
+		{
+			if(!affords(static_cast<int>(season.seeds.size()) + 2))
+				break;
+			Plan trial = plan;
+			place(trial, at);
+			const double worth = screen(trial);
+			if(!tried || worth > chosenWorth)
+			{
+				chosen = std::move(trial);
+				chosenWorth = worth;
+				tried = true;
+			}
+		}
+		if(tried)
+			plan = std::move(chosen);
+	}
+
+	double screen(const Plan & plan)
+	{
+		++best.months;
+		return season.month(plan, season.seeds.front());
+	}
+
+	const Season & season;
+	const Atlas & atlas;
+	const Start & start;
+	const Budget & budget;
+	int count;
+	Budget::Clock::time_point began;
+	Dice dice;
+	Wheel cuts;
+	Wheel mends;
+	Bred & best;
+};
+
+constexpr double MainShare = 0.4;
+constexpr int OpeningsPerHero = 4;
+
+}
+
+Neighbourhood::Neighbourhood(int ranks)
+	: ranks(std::max(1, ranks))
+{
+}
+
+Bred Neighbourhood::breed(const Season & season, Plan from, const Budget & budget, uint64_t seed) const
+{
+	if(season.seeds.empty())
+		return Bred{std::move(from), 0.0, 0, 0, 1, {}};
+	Bred best;
+	best.plan = std::move(from);
+	if(season.lead >= 0)
+		best.plan.lead = season.lead;
+	Search search(season, budget, seed, best);
+	const Plan opening = best.plan;
+	best.worth = -std::numeric_limits<double>::infinity();
+	const double worth = search.score(opening);
+	best.kept = 0;
+	search.run(opening, worth, -1, NoNode, MainShare);
+	const std::vector<std::pair<int, Node>> openings = search.openings(best.plan, OpeningsPerHero);
+	const double each = openings.empty() ? 0.0 : (1.0 - MainShare) / static_cast<double>(openings.size());
+	for(size_t i = 0; i < openings.size() && search.affords(3); ++i)
+	{
+		Plan child = best.plan;
+		Search::pin(child, openings[i].first, openings[i].second);
+		if(!search.affords(static_cast<int>(season.seeds.size())))
+			break;
+		const double childWorth = search.score(child);
+		search.run(child, childWorth, openings[i].first, openings[i].second, MainShare + each * static_cast<double>(i + 1));
+	}
+	best.ranked = search.ladder.top(ranks);
+	if(!best.ranked.empty())
+	{
+		best.plan = best.ranked.front().plan;
+		best.worth = best.ranked.front().worth;
+	}
 	return best;
 }
 

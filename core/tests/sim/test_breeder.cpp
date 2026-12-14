@@ -102,7 +102,7 @@ class EveryBreeder : public testing::TestWithParam<std::shared_ptr<Breeder>>
 {
 };
 
-INSTANTIATE_TEST_SUITE_P(Breeding, EveryBreeder, testing::Values(std::make_shared<Evolution>(), std::make_shared<Niches>()));
+INSTANTIATE_TEST_SUITE_P(Breeding, EveryBreeder, testing::Values(std::make_shared<Evolution>(), std::make_shared<Niches>(), std::make_shared<Neighbourhood>()));
 
 TEST_P(EveryBreeder, ABredPlanBeatsTheDefaultWhereTheDefaultBuildsWrong)
 {
@@ -150,6 +150,22 @@ TEST_P(EveryBreeder, NoSeedsGiveThePlanBack)
 	Bred bred = GetParam()->breed(bench.season, plan, 100, 1);
 	EXPECT_EQ(bred.plan, plan);
 	EXPECT_EQ(bred.months, 0);
+}
+
+TEST(Breeding, ANeighbourhoodRanksDistinctPlansBestFirst)
+{
+	Bench bench(choice());
+	Bred bred = Neighbourhood(4).breed(bench.season, Plan{}, 400, 1);
+	ASSERT_FALSE(bred.ranked.empty());
+	EXPECT_LE(bred.ranked.size(), 4u);
+	EXPECT_EQ(bred.ranked.front().plan, bred.plan);
+	EXPECT_EQ(bred.ranked.front().worth, bred.worth);
+	for(size_t i = 1; i < bred.ranked.size(); ++i)
+	{
+		EXPECT_GE(bred.ranked[i - 1].worth, bred.ranked[i].worth);
+		EXPECT_NE(bred.ranked[i - 1].plan, bred.ranked[i].plan);
+		EXPECT_EQ(bench.season.score(bred.ranked[i].plan), bred.ranked[i].worth);
+	}
 }
 
 TEST(Breeding, NichesKeepTheBestPlanOfEachKind)

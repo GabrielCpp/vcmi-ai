@@ -516,6 +516,8 @@ std::unique_ptr<Breeder> breederNamed(const std::string & name)
 		return std::make_unique<Evolution>();
 	if(name == "niches")
 		return std::make_unique<Niches>();
+	if(name == "neighbourhood")
+		return std::make_unique<Neighbourhood>();
 	throw std::runtime_error("unknown breeder " + name);
 }
 
@@ -954,6 +956,120 @@ void orders(const Rulebook & rules, const Season & season, const Plan & plan, bo
 	aheadLine("in the land ", land.rulebook, there, named, season.lastDay, trace);
 }
 
+std::vector<std::string> goalWords(const Atlas & atlas, const Plan & plan)
+{
+	const Start & start = atlas.start();
+	std::vector<std::string> words;
+	char text[96];
+	for(size_t c = 0; c < plan.targets.size(); ++c)
+		for(const Target & target : plan.targets[c])
+		{
+			const NodeInfo & info = atlas.node(target.node);
+			const PlaceSpec * place = atlas.place(target.node);
+			const char * kind = place ? place->kind.c_str() : info.kind == NodeKind::Seat ? "seat" : info.kind == NodeKind::Lookout ? "lookout" : "camp";
+			std::snprintf(text, sizeof(text), "h%zu:%s@%d,%d", c, kind, info.tile.x, info.tile.y);
+			words.emplace_back(text);
+		}
+	for(size_t seat = 0; seat < plan.builds.size() && seat < start.towns.size(); ++seat)
+		for(int building : plan.builds[seat])
+			if(building >= 0 && building < static_cast<int>(start.towns[seat].buildings.size()))
+				words.push_back("t" + std::to_string(seat) + ":" + start.towns[seat].buildings[building].name);
+	return words;
+}
+
+void ranks(const Season & season, const Bred & bred, size_t shown)
+{
+	const Atlas & atlas = season.rulebook.atlas();
+	const Start & start = atlas.start();
+	std::vector<std::string> above;
+	for(size_t r = 0; r < bred.ranked.size() && r < shown; ++r)
+	{
+		const Rank & rank = bred.ranked[r];
+		const Plan & plan = rank.plan;
+		const Position end = season.end(plan, season.seeds.front());
+		const DayRow row = dayRow(end);
+		std::printf("rank %zu worth %.0f", r + 1, rank.worth);
+		if(r > 0)
+			std::printf(" (%.0f below #%zu)", bred.ranked[r - 1].worth - rank.worth, r);
+		std::printf(" | heroes %d lead %d reserve %lld book %d forge %d dwell %d troopsFirst %d\n", plan.habits.heroes, plan.lead, static_cast<long long>(plan.habits.reserve), plan.habits.book ? 1 : 0, plan.habits.forge ? 1 : 0, plan.habits.dwell ? 1 : 0, plan.habits.troopsFirst ? 1 : 0);
+		std::printf("  day %d army %lld garrison %lld income %lld gold %lld level %d heroes %d taken %d won %d lost %d troopGold %lld buildGold %lld hireGold %lld soldGold %lld\n", row.day, static_cast<long long>(row.army), static_cast<long long>(row.garrison), static_cast<long long>(row.income), static_cast<long long>(row.gold), row.level, row.heroes, row.taken, row.won, row.lost, static_cast<long long>(row.tally.troopGold), static_cast<long long>(row.tally.buildGold), static_cast<long long>(row.tally.hireGold), static_cast<long long>(row.tally.soldGold));
+		for(size_t c = 0; c < plan.targets.size(); ++c)
+		{
+			if(plan.targets[c].empty())
+				continue;
+			if(c < start.heroes.size())
+				std::printf("  hero %d:", start.heroes[c].id);
+			else
+				std::printf("  hired %zu:", c);
+			for(const Target & target : plan.targets[c])
+				spot(atlas, target.node);
+			std::printf("\n");
+		}
+		for(size_t seat = 0; seat < plan.builds.size() && seat < start.towns.size(); ++seat)
+		{
+			if(plan.builds[seat].empty())
+				continue;
+			std::printf("  town %d builds:", start.towns[seat].id);
+			for(int building : plan.builds[seat])
+				if(building >= 0 && building < static_cast<int>(start.towns[seat].buildings.size()))
+					std::printf(" %s", start.towns[seat].buildings[building].name.c_str());
+			std::printf("\n");
+		}
+		Position morning = season.first;
+		morning.random = season.seeds.front();
+		std::printf("  today:");
+		for(const Order & order : today(season.rulebook, morning, plan, season.lastDay))
+		{
+			if(const Leg * leg = std::get_if<Leg>(&order))
+			{
+				if(leg->captain < static_cast<int>(start.heroes.size()))
+					std::printf(" %d->", start.heroes[leg->captain].id);
+				else
+					std::printf(" hired%d->", leg->captain);
+				spot(atlas, leg->to);
+			}
+			else if(const Raise * raise = std::get_if<Raise>(&order))
+				std::printf(" build:%s", start.towns[raise->seat].buildings[raise->building].name.c_str());
+			else if(const Call * call = std::get_if<Call>(&order))
+				std::printf(" hire@town%d", start.towns[call->seat].id);
+			else if(const Levy * levy = std::get_if<Levy>(&order))
+				std::printf(" recruit:L%d*%d", levy->level, levy->count);
+			else if(const Sell * sell = std::get_if<Sell>(&order))
+				std::printf(" sell:%d*%lld", static_cast<int>(sell->resource), static_cast<long long>(sell->amount));
+			else if(const Buy * buy = std::get_if<Buy>(&order))
+				std::printf(" buy:%d*%lld", static_cast<int>(buy->resource), static_cast<long long>(buy->amount));
+			else if(std::holds_alternative<Study>(order))
+				std::printf(" spellbook");
+			else if(std::holds_alternative<Forge>(order))
+				std::printf(" machine");
+			else if(std::holds_alternative<Shop>(order))
+				std::printf(" artifact");
+			else if(std::holds_alternative<Carry>(order))
+				std::printf(" carry");
+			else if(const Refit * refit = std::get_if<Refit>(&order))
+				std::printf(" upgrade@town%d", start.towns[refit->seat].id);
+			else if(const Venture * venture = std::get_if<Venture>(&order))
+				std::printf(" h%d->edge@%d,%d", venture->captain, venture->to.x, venture->to.y);
+			else if(const Cast * cast = std::get_if<Cast>(&order))
+				std::printf(" h%d:cast:%s", cast->captain, cast->spell.c_str());
+		}
+		std::printf("\n");
+		const std::vector<std::string> words = goalWords(atlas, plan);
+		if(r > 0)
+		{
+			std::printf("  against #%zu:", r);
+			for(const std::string & word : words)
+				if(std::find(above.begin(), above.end(), word) == above.end())
+					std::printf(" +%s", word.c_str());
+			for(const std::string & word : above)
+				if(std::find(words.begin(), words.end(), word) == words.end())
+					std::printf(" -%s", word.c_str());
+			std::printf("\n");
+		}
+		above = words;
+	}
+}
+
 Plan forced(const Args & args, const Atlas & atlas, Plan plan)
 {
 	const Start & start = atlas.start();
@@ -1128,6 +1244,8 @@ int mornings(const Args & args)
 		Rulebook rules(atlas, odds);
 		int day = start.day;
 		Season season{rules, *worth, *reckoning, first(atlas, 0), horizon(drill, day), seedsFrom(static_cast<uint64_t>(day) * 1000, seeds), {}};
+		if(args.has("dawn"))
+			rules.dawn(season.first);
 		const std::vector<std::unique_ptr<Land>> lands = landsOf(args, atlas, odds);
 		for(const std::unique_ptr<Land> & land : lands)
 			season.lands.push_back(land.get());
@@ -1149,6 +1267,8 @@ int mornings(const Args & args)
 			leads(season, bred.plan, start);
 		if(args.has("orders"))
 			orders(rules, season, bred.plan, args.has("trace"));
+		if(args.has("ranked"))
+			ranks(season, bred, static_cast<size_t>(args.number("ranked", 10)));
 		if(args.has("force") || args.has("raise"))
 		{
 			const Plan told = forced(args, atlas, bred.plan);
