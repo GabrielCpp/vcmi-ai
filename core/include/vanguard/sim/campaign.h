@@ -40,12 +40,21 @@ struct Habits
 	friend bool operator==(const Habits &, const Habits &) = default;
 };
 
+struct Hiring
+{
+	int day = 0;
+	int seat = 0;
+
+	friend bool operator==(const Hiring &, const Hiring &) = default;
+};
+
 struct Plan
 {
 	std::vector<std::vector<int>> builds;
 	std::vector<std::vector<Target>> targets;
 	Habits habits;
 	int lead = -1;
+	std::vector<Hiring> hires;
 
 	friend bool operator==(const Plan &, const Plan &) = default;
 };

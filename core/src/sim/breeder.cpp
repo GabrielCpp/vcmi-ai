@@ -635,12 +635,17 @@ public:
 		for(size_t w = 0; w < watched.size(); ++w)
 		{
 			const int captain = watched[w].captain;
+			const int seat = watched[w].seat;
+			const bool calls = seat >= 0 && std::any_of(orders.begin(), orders.end(), [&](const Order & order) {
+				const Call * call = std::get_if<Call>(&order);
+				return call && call->seat == seat;
+			});
 			const bool heads = captain < static_cast<int>(plan.targets.size()) && !plan.targets[captain].empty() && plan.targets[captain].front().node == watched[w].goal;
 			const bool walks = heads || std::any_of(orders.begin(), orders.end(), [&](const Order & order) {
 				const Leg * leg = std::get_if<Leg>(&order);
 				return leg && leg->captain == captain && leg->to == watched[w].goal;
 			});
-			if(walks && worth > opens[w].worth)
+			if((seat >= 0 ? calls : walks) && worth > opens[w].worth)
 				opens[w] = Rank{plan, worth};
 		}
 		ladder.offer(std::move(orders), plan, worth);
@@ -670,7 +675,7 @@ public:
 		return budget.covers(best.months + months);
 	}
 
-	void run(Plan current, double currentWorth, int captain, Node pinned, double until)
+	void run(Plan current, double currentWorth, const Opening & pinned, double until)
 	{
 		const double from = fraction();
 		if(!affords(count + 4))
@@ -686,7 +691,7 @@ public:
 			const int mendKind = mends.spin(dice);
 			cut(child, static_cast<Cut>(cutKind), start, dice);
 			mend(child, static_cast<Mend>(mendKind), goals);
-			pin(child, captain, pinned);
+			pin(child, pinned);
 			if(season.lead >= 0)
 				child.lead = season.lead;
 			if(child == current || !affords(count))
@@ -745,11 +750,23 @@ public:
 			for(int i = 0; i < perHero && i < static_cast<int>(near.size()); ++i)
 				found.push_back(Opening{c, near[i].second});
 		}
+		if(season.first.purse.covers(start.rules.hireCost))
+			for(int s = 0; s < static_cast<int>(season.first.seats.size()); ++s)
+				if(season.rulebook.holds(season.first, s))
+					found.push_back(Opening{-1, NoNode, s});
 		return found;
 	}
 
-	static void pin(Plan & plan, int captain, Node pinned)
+	void pin(Plan & plan, const Opening & opening) const
 	{
+		if(opening.seat >= 0)
+		{
+			const Hiring today{start.day, opening.seat};
+			if(std::find(plan.hires.begin(), plan.hires.end(), today) == plan.hires.end())
+				plan.hires.push_back(today);
+		}
+		const int captain = opening.captain;
+		const Node pinned = opening.goal;
 		if(captain < 0 || pinned == NoNode)
 			return;
 		if(static_cast<int>(plan.targets.size()) <= captain)
@@ -899,7 +916,7 @@ Bred Neighbourhood::breed(const Season & season, Plan from, const Budget & budge
 	best.worth = -std::numeric_limits<double>::infinity();
 	const double worth = search.score(opening);
 	best.kept = 0;
-	search.run(opening, worth, -1, NoNode, MainShare);
+	search.run(opening, worth, Opening{}, MainShare);
 	std::vector<Opening> openings = asked;
 	const std::vector<Opening> near = search.openings(best.plan, OpeningsPerHero);
 	openings.insert(openings.end(), near.begin(), near.end());
@@ -908,9 +925,9 @@ Bred Neighbourhood::breed(const Season & season, Plan from, const Budget & budge
 	for(size_t i = 0; i < openings.size(); ++i)
 	{
 		Plan child = main;
-		Search::pin(child, openings[i].captain, openings[i].goal);
+		search.pin(child, openings[i]);
 		if(search.affords(static_cast<int>(season.seeds.size()) + 3))
-			search.run(child, search.score(child), openings[i].captain, openings[i].goal, MainShare + each * static_cast<double>(i + 1));
+			search.run(child, search.score(child), openings[i], MainShare + each * static_cast<double>(i + 1));
 	}
 	best.asked = search.opens;
 	best.ranked = search.ladder.top(ranks);

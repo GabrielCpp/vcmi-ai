@@ -2,6 +2,7 @@
 
 #include <sstream>
 
+#include "vanguard/sim/campaign.h"
 #include "vanguard/sim/start.h"
 
 using namespace vanguard;
@@ -280,6 +281,19 @@ TEST(Raid, ARivalTakesAnEmptySeatInReach)
 	world.rules.dawn(world.position);
 	EXPECT_FALSE(world.rules.holds(world.position, 0));
 	EXPECT_EQ(world.position.lost, 1);
+}
+
+TEST(Raid, AHeroHiredInATownOnTheNightOfTheThreatKeepsIt)
+{
+	Start start = besieged(0);
+	start.rules.tavern = {Army(2000), Army(2000)};
+	World world(start);
+	Plan bare;
+	bare.habits.heroes = 1;
+	Plan hiring = bare;
+	hiring.hires = {Hiring{world.position.day, 0}};
+	EXPECT_TRUE(world.rules.holds(play(world.rules, world.position, hiring, world.position.day + 1), 0));
+	EXPECT_FALSE(world.rules.holds(play(world.rules, world.position, bare, world.position.day + 1), 0));
 }
 
 TEST(Raid, ARivalTakesALostSeatOnce)

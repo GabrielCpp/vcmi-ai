@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "vanguard/sim/breeder.h"
 
 #include "world.h"
@@ -166,6 +167,31 @@ TEST(Breeding, ANeighbourhoodRanksDistinctPlansBestFirst)
 		EXPECT_NE(bred.ranked[i - 1].plan, bred.ranked[i].plan);
 		EXPECT_EQ(bench.season.score(bred.ranked[i].plan), bred.ranked[i].worth);
 	}
+}
+
+TEST(Breeding, ANeighbourhoodHiresInTheThreatenedTownOnTheNightOfTheThreat)
+{
+	Start start = grass(30, 30);
+	start.purse[Res::Gold] = 2500;
+	start.rules.hireCost[Res::Gold] = 2500;
+	start.rules.tavern = {Army(2000), Army(2000)};
+	addTown(start, 2, 2);
+	const int far = addTown(start, 25, 25);
+	BuildingSpec hall = building(1, 0);
+	hall.built = true;
+	hall.daily[Res::Gold] = 2000;
+	start.towns[far].buildings = {hall};
+	addHero(start, 0, 0);
+	addRival(start, 28, 25, 1500, 400);
+	World world(start);
+	MusterWorth worth(14);
+	LastEvening reckoning;
+	Season season{world.rules, worth, reckoning, world.position, world.position.day + 3, {1, 2}, {}};
+	Plan bare;
+	bare.habits.heroes = 1;
+	Bred bred = Neighbourhood(4).breed(season, bare, 400, 1);
+	EXPECT_TRUE(world.rules.holds(play(world.rules, world.position, bred.plan, world.position.day + 1), far));
+	EXPECT_NE(std::find(bred.plan.hires.begin(), bred.plan.hires.end(), Hiring{world.position.day, far}), bred.plan.hires.end());
 }
 
 TEST(Breeding, NichesKeepTheBestPlanOfEachKind)

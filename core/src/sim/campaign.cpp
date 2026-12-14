@@ -1148,6 +1148,9 @@ void day(Context & context, Position & position)
 	const Habits & habits = context.plan.habits;
 	const Rules & rules = context.atlas.start().rules;
 	const int seats = static_cast<int>(position.seats.size());
+	for(const Hiring & hire : context.plan.hires)
+		if(hire.day == position.day && hire.seat >= 0 && hire.seat < seats && context.rulebook.hire(position, hire.seat) && context.orders)
+			context.orders->push_back(Call{hire.seat});
 	if(habits.troopsFirst)
 	{
 		context.keep = saving(context, position);

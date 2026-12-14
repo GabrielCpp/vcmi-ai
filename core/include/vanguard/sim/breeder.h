@@ -110,6 +110,7 @@ struct Opening
 {
 	int captain = -1;
 	Node goal = NoNode;
+	int seat = -1;
 };
 
 class Neighbourhood : public Breeder
