@@ -784,6 +784,37 @@ int strikes(const Args & args)
 
 Bred breedMorning(const Breeder & breeder, Season & season, const Plan & before, int months, uint64_t day, bool strongest);
 
+void printPlans(const Outlook & outlook, const Start & start, const Atlas & atlas, const Position & position, const std::vector<uint8_t> & before, const std::vector<std::vector<bool>> & built, int day)
+{
+	for(const auto & [hero, ids] : outlook.legs)
+	{
+		std::printf("Vanguard roll day %d: plans legs %d:", day, hero);
+		for(int id : ids)
+			std::printf(" %d", id);
+		std::printf("\n");
+	}
+	const std::pair<Pledge, const char *> pledges[] = {{Pledge::Fell, "fights"}, {Pledge::Owned, "owns"}, {Pledge::Taken, "takes"}, {Pledge::Built, "builds"}};
+	for(const auto & [kind, word] : pledges)
+	{
+		std::printf("Vanguard roll day %d: plans %s", day, word);
+		for(const Promise & promise : outlook.promised)
+			if(promise.kind == kind)
+				std::printf(" %d:%d:%d", promise.day, promise.id, promise.by);
+		std::printf("\n");
+	}
+	for(size_t place = 0; place < start.places.size(); ++place)
+	{
+		const Node node = atlas.placeNode(static_cast<int>(place));
+		const uint8_t fresh = position.marks[node] & ~before[node] & (Fallen | Ours | Taken);
+		if(fresh)
+			std::printf("Vanguard roll day %d: hero -1 take %d at 0 arrived\n", day, start.places[place].id);
+	}
+	for(size_t seat = 0; seat < start.towns.size() && seat < position.seats.size() && seat < built.size(); ++seat)
+		for(size_t b = 0; b < start.towns[seat].buildings.size() && b < position.seats[seat].built.size() && b < built[seat].size(); ++b)
+			if(position.seats[seat].built[b] && !built[seat][b])
+				std::printf("Vanguard roll day %d: town %d builds %d: 1\n", day, start.towns[seat].id, start.towns[seat].buildings[b].id);
+}
+
 int roll(const Args & args)
 {
 	Setup setup(args);
@@ -845,6 +876,8 @@ int roll(const Args & args)
 			const vanguard::TurnReport turn = planner.takeTurn(stage);
 			stage.endDay();
 			forecasts.push_back(planner.bred().worth);
+			if(args.has("plans"))
+				printPlans(planner.outlook(), setup.start, atlas, position, before, built, day);
 			if(args.has("takes"))
 			{
 				int fell = 0;

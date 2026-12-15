@@ -52,6 +52,7 @@ game, so a match can run beside other work without taking its cores.
 `run.py --starts` saves the start and each day's view of a bred seat under the run's `starts/` folder.
 Each bred turn writes two lines to `client.out`. `holds` is the seat's morning and `expects` is the evening its plan counts on. Read them beside `stats.csv` to find the gold, troops or fights that did not arrive.
 `build-core-release/vanguard_sim roll <start>` replays a saved start in the simulator and plans again every `--every` days, as a bred seat does in a match.
+`roll --plans` prints each fogged morning's legs and promises, and the places taken and buildings built that day, in the game's own `plans` log format.
 `build-core-release/vanguard_sim mornings <starts...> --leads` plans each saved morning with yesterday's plan carried and prints the general it names.
 `mornings <start> --rolling --worth prospect --reckon every --orders` plans one saved morning the way a match turn does and prints each hero's legs and the fights the plan holds. `--ahead <days>` sets how far past the morning the plan looks, and `--toll` and `--sharpness` set the fight odds.
 `build-core-release/vanguard_sim guards <start>` lists the guards the strongest hero could reach within `--days`, each with its odds and the prizes behind it.
