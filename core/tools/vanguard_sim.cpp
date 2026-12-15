@@ -793,9 +793,13 @@ int roll(const Args & args)
 	const std::unique_ptr<Reckoning> reckoning = reckoningNamed(args.text("reckon", "last"));
 	std::unique_ptr<Breeder> breeder = breederNamed(args.text("breeder", "niches"));
 	Position position = first(atlas, seed);
+	if(args.text("beyond", "bare") == "truth")
+		for(size_t place = 0; place < setup.start.places.size(); ++place)
+			position.marks[atlas.placeNode(static_cast<int>(place))] |= Known;
 	Plan plan;
 	std::vector<DayRow> log;
 	std::vector<double> forecasts;
+	std::vector<int> towns;
 	while(true)
 	{
 		int day = position.day;
@@ -812,6 +816,12 @@ int roll(const Args & args)
 		const std::vector<uint8_t> before = position.marks;
 		position = oneDay(rules, std::move(position), plan, horizon);
 		log.push_back(dayRow(position));
+		int held = 0;
+		for(int seat = 0; seat < static_cast<int>(position.seats.size()); ++seat)
+			held += rules.holds(position, seat) ? 1 : 0;
+		for(size_t place = 0; place < setup.start.places.size(); ++place)
+			held += setup.start.places[place].kind == "town" && (position.marks[atlas.placeNode(static_cast<int>(place))] & Ours) ? 1 : 0;
+		towns.push_back(held);
 		if(args.has("takes"))
 		{
 			int lookouts = 0;
@@ -850,6 +860,9 @@ int roll(const Args & args)
 	std::printf("forecast by day:");
 	for(double forecast : forecasts)
 		std::printf(" %.0f", forecast);
+	std::printf("\ntowns by day:");
+	for(int held : towns)
+		std::printf(" %d", held);
 	std::printf("\nrolled worth %.0f\n", worth.of(rules, position));
 	return 0;
 }
