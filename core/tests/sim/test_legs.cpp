@@ -89,3 +89,13 @@ TEST(Legs, BuildsJoinTheStartTownInOrderAndAnUnknownOneIsReported)
 	EXPECT_EQ(legs.plan.builds, expected);
 	EXPECT_EQ(legs.unmatched, std::vector<std::string>{"build:99"});
 }
+
+TEST(Legs, SharesGoToEachListedHeroAndTheHoldToTheGarrison)
+{
+	Map map;
+	Atlas atlas(map.start, quiet());
+	std::istringstream text("hero 99 3,3,0:resource\nshare 71 2\nshare 99 1\nhold 4\n");
+	const Legs legs = routed(atlas, text);
+	EXPECT_EQ(legs.plan.shares, (std::vector<int>{0, 2, 1}));
+	EXPECT_EQ(legs.plan.hold, 4);
+}

@@ -1215,6 +1215,8 @@ Position play(const Rulebook & rulebook, Position position, const Plan & plan, i
 {
 	Context context{rulebook, rulebook.atlas(), plan, lastDay, nullptr, {}};
 	position.lead = plan.lead;
+	position.shares = plan.shares;
+	position.hold = plan.hold;
 
 	while(position.day <= lastDay)
 	{
@@ -1271,6 +1273,8 @@ Position oneDay(const Rulebook & rulebook, Position position, const Plan & plan,
 {
 	Context context{rulebook, rulebook.atlas(), plan, lastDay, nullptr, {}};
 	position.lead = plan.lead;
+	position.shares = plan.shares;
+	position.hold = plan.hold;
 	day(context, position);
 	return position;
 }
@@ -1280,6 +1284,8 @@ std::vector<Order> today(const Rulebook & rulebook, Position position, const Pla
 	std::vector<Order> orders;
 	Context context{rulebook, rulebook.atlas(), plan, lastDay, &orders, {}};
 	position.lead = plan.lead;
+	position.shares = plan.shares;
+	position.hold = plan.hold;
 	day(context, position);
 	return orders;
 }

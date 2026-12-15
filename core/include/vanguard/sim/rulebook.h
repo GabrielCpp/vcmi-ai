@@ -93,6 +93,7 @@ private:
 	Resources waitingCost(const Position & position, int seat) const;
 	std::vector<int> due(const Position & position, int seat, const std::vector<int> & order, int horizon, int64_t budget) const;
 	void handOver(Position & position, int captain) const;
+	void share(Position & position, int seat) const;
 	int64_t speedOf(const Troop & troop) const;
 };
 

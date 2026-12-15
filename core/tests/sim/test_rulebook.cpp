@@ -1202,6 +1202,56 @@ TEST(Handover, ARallyMovesEveryTroopInASeatToTheGeneral)
 	EXPECT_EQ(world.position.seats[0].garrison.total(), 0);
 }
 
+TEST(Handover, TwoHeroesWithEqualSharesLeaveATownWithHalfEach)
+{
+	Start start = townStart();
+	start.heroes[0].tile = {6, 6, 0};
+	addHero(start, 6, 6);
+	start.towns[0].garrison = Army(700);
+	start.rules.hireToken = 40;
+	World world(start);
+	world.position.lead = 1;
+	world.position.shares = {1, 1};
+	world.rules.rally(world.position);
+	EXPECT_EQ(world.position.captains[0].army.total(), 1350);
+	EXPECT_EQ(world.position.captains[1].army.total(), 1350);
+	EXPECT_EQ(world.position.seats[0].garrison.total(), 0);
+}
+
+TEST(Handover, AHeroGivenAShareWinsAGuardItsTokenWouldLose)
+{
+	Start start = townStart();
+	start.heroes[0].tile = {6, 6, 0};
+	addHero(start, 6, 6);
+	int monster = addPlace(start, 9, 6);
+	start.places[monster].guard = 500;
+	start.rules.hireToken = 40;
+	World world(start);
+	world.position.lead = 1;
+	world.position.shares = {1, 1};
+	world.rules.rally(world.position);
+	world.travel(0, world.place(monster));
+	EXPECT_TRUE(world.position.captains[0].alive);
+	EXPECT_EQ(world.position.won, 1);
+}
+
+TEST(Handover, AHeroWithNoShareLeavesItsTroopsForTheGarrisonShare)
+{
+	Start start = townStart();
+	start.heroes[0].tile = {6, 6, 0};
+	addHero(start, 6, 6);
+	start.towns[0].garrison = Army(700);
+	start.rules.hireToken = 40;
+	World world(start);
+	world.position.lead = 1;
+	world.position.shares = {0, 1};
+	world.position.hold = 1;
+	world.rules.rally(world.position);
+	EXPECT_EQ(world.position.captains[0].army.total(), 40);
+	EXPECT_EQ(world.position.captains[1].army.total(), 1330);
+	EXPECT_EQ(world.position.seats[0].garrison.total(), 1330);
+}
+
 TEST(Handover, ARallyWithNoGeneralMovesNothing)
 {
 	Start start = townStart();

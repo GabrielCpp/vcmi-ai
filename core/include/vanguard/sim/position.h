@@ -103,6 +103,8 @@ struct Position
 	std::vector<Captain> captains;
 	std::vector<Seat> seats;
 	int lead = -1;
+	std::vector<int> shares;
+	int hold = 0;
 
 	friend bool operator==(const Position &, const Position &) = default;
 };

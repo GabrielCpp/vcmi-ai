@@ -55,6 +55,8 @@ struct Plan
 	Habits habits;
 	int lead = -1;
 	std::vector<Hiring> hires;
+	std::vector<int> shares;
+	int hold = 0;
 
 	friend bool operator==(const Plan &, const Plan &) = default;
 };

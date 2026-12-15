@@ -84,6 +84,22 @@ Legs routed(const Atlas & atlas, std::istream & text)
 				plan.builds.front().push_back(index);
 			continue;
 		}
+		if(head == "hold")
+		{
+			words >> plan.hold;
+			continue;
+		}
+		if(head == "share")
+		{
+			int id = 0;
+			int weight = 0;
+			words >> id >> weight;
+			const size_t captain = static_cast<size_t>(captainFor(start, hired, id));
+			if(plan.shares.size() <= captain)
+				plan.shares.resize(captain + 1);
+			plan.shares[captain] = weight;
+			continue;
+		}
 		if(head != "hero")
 			continue;
 		int id = 0;

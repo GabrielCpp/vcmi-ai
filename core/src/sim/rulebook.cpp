@@ -834,6 +834,11 @@ bool Rulebook::leave(Position & position, int captain) const
 void Rulebook::handOver(Position & position, int captain) const
 {
 	study(position, captain);
+	if(!position.shares.empty())
+	{
+		share(position, seatUnder(position, captain));
+		return;
+	}
 	int lead = general(position);
 	if(lead >= 0 && captain != lead && !position.captains[captain].carries)
 		leave(position, captain);
@@ -841,8 +846,58 @@ void Rulebook::handOver(Position & position, int captain) const
 		muster(position, captain);
 }
 
+void Rulebook::share(Position & position, int seat) const
+{
+	if(seat < 0)
+		return;
+	std::vector<int> present;
+	std::vector<int> zero;
+	int64_t weights = std::max(0, position.hold);
+	for(int captain = 0; captain < static_cast<int>(position.captains.size()); ++captain)
+	{
+		const Captain & hero = position.captains[captain];
+		if(!hero.alive || hero.carries || seatUnder(position, captain) != seat)
+			continue;
+		const int weight = captain < static_cast<int>(position.shares.size()) ? std::max(0, position.shares[captain]) : 0;
+		if(weight == 0)
+			zero.push_back(captain);
+		else
+		{
+			present.push_back(captain);
+			weights += weight;
+		}
+	}
+	Army & garrison = position.seats[seat].garrison;
+	for(int captain : zero)
+	{
+		Army & army = position.captains[captain].army;
+		const Troop stays = keeps(army);
+		pass(army, garrison);
+		if(army.empty())
+			army.troops[0] = garrison.take(stays.kind, stays.strength);
+	}
+	for(int captain : present)
+		pass(position.captains[captain].army, garrison);
+	const Army pool = garrison;
+	for(int captain : present)
+	{
+		const int weight = position.shares[captain];
+		Army portion;
+		for(const Troop & troop : pool.troops)
+			if(troop.strength > 0)
+				join(portion, garrison.take(troop.kind, troop.strength * weight / weights));
+		pass(portion, position.captains[captain].army);
+	}
+}
+
 void Rulebook::rally(Position & position) const
 {
+	if(!position.shares.empty())
+	{
+		for(int seat = 0; seat < static_cast<int>(position.seats.size()); ++seat)
+			share(position, seat);
+		return;
+	}
 	int lead = general(position);
 	if(lead < 0)
 		return;
@@ -1204,6 +1259,11 @@ bool Rulebook::buy(Position & position, Res resource, int64_t amount) const
 
 void Rulebook::collect(Position & position, int seat) const
 {
+	if(!position.shares.empty())
+	{
+		share(position, seat);
+		return;
+	}
 	Node here = atlas_.seatNode(seat);
 	int lead = general(position);
 	for(int captain = 0; captain < static_cast<int>(position.captains.size()); ++captain)
@@ -1373,6 +1433,11 @@ bool Rulebook::hire(Position & position, int seat) const
 	hero.level = 1;
 	position.captains.push_back(hero);
 	int hired = static_cast<int>(position.captains.size()) - 1;
+	if(!position.shares.empty())
+	{
+		share(position, seat);
+		return true;
+	}
 	int lead = general(position);
 	if(lead >= 0 && lead != hired)
 		leave(position, hired);
