@@ -66,6 +66,19 @@ private:
 	int days;
 };
 
+inline constexpr int PotentialWeeks = 10;
+
+class PotentialWorth : public Worth
+{
+public:
+	PotentialWorth(int days, int weeks);
+	double of(const Rulebook & rulebook, const Position & position) const override;
+
+private:
+	int days;
+	int weeks;
+};
+
 class TailWorth : public Worth
 {
 public:

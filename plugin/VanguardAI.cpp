@@ -279,6 +279,8 @@ void VanguardAI::choosePlanner()
 		worth = std::make_shared<vanguard::sim::MusterWorth>(drill.ahead);
 	else if(scored == "output")
 		worth = std::make_shared<vanguard::sim::OutputWorth>(alone);
+	else if(scored == "potential")
+		worth = std::make_shared<vanguard::sim::PotentialWorth>(alone, vanguard::sim::PotentialWeeks);
 	else if(scored == "tail")
 	{
 		double stretch = BredStretch;

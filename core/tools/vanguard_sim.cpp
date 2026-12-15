@@ -543,6 +543,8 @@ std::unique_ptr<Worth> worthNamed(const std::string & name, int days = Drill{}.a
 		return std::make_unique<MusterWorth>(days);
 	if(name == "output")
 		return std::make_unique<OutputWorth>(alone);
+	if(name == "potential")
+		return std::make_unique<PotentialWorth>(alone, PotentialWeeks);
 	if(name == "tail")
 		return std::make_unique<TailWorth>(std::make_shared<const OutputWorth>(alone), stretch, days);
 	throw std::runtime_error("unknown worth " + name);

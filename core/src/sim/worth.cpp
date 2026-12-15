@@ -97,6 +97,35 @@ double OutputWorth::of(const Rulebook & rulebook, const Position & position) con
 	return MusterWorth::mustered(seatsAlone(rulebook, position, days)) - MusterWorth::fallen(rulebook, position);
 }
 
+namespace
+{
+
+double leadMight(const Position & position)
+{
+	int best = general(position);
+	if(best < 0)
+		for(int i = 0; i < static_cast<int>(position.captains.size()); ++i)
+			if(position.captains[i].alive && (best < 0 || position.captains[i].force() > position.captains[best].force()))
+				best = i;
+	return best < 0 ? 1.0 : position.captains[best].might;
+}
+
+}
+
+PotentialWorth::PotentialWorth(int days, int weeks)
+	: days(days)
+	, weeks(weeks)
+{
+}
+
+double PotentialWorth::of(const Rulebook & rulebook, const Position & position) const
+{
+	const Position settled = seatsAlone(rulebook, position, days);
+	const Position week = seatsAlone(rulebook, settled, 7);
+	const double rate = std::max(0.0, ArmyWorth{}.of(week) - ArmyWorth{}.of(settled));
+	return MusterWorth::mustered(week) + rate * weeks * leadMight(week) - MusterWorth::fallen(rulebook, position);
+}
+
 TailWorth::TailWorth(std::shared_ptr<const Worth> inner, double stretch, int span)
 	: inner(std::move(inner))
 	, stretch(stretch)
@@ -107,12 +136,7 @@ TailWorth::TailWorth(std::shared_ptr<const Worth> inner, double stretch, int spa
 double TailWorth::of(const Rulebook & rulebook, const Position & position) const
 {
 	double tail = 0.0;
-	double whole = 0.0;
-	for(const Captain & hero : position.captains)
-		if(hero.alive)
-			whole += static_cast<double>(hero.army.total());
-	for(const Seat & seat : position.seats)
-		whole += static_cast<double>(seat.garrison.total());
+	const double whole = ArmyWorth{}.of(position);
 	const int chief = general(position);
 	for(int i = 0; i < static_cast<int>(position.captains.size()); ++i)
 	{

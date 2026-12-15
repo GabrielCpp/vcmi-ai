@@ -283,3 +283,14 @@ TEST(Capture, ALongerAloneSpanPaysForATakenTown)
 	EXPECT_LT(short14, 0.0);
 	EXPECT_GT(long42, 0.0);
 }
+
+TEST(Capture, ATownTakenAtACostOutweighsTheTroopsKeptOnlyOverTheWeeksAhead)
+{
+	World kept(frontier());
+	kept.position.captains[0].army = Army(9000);
+	World taken(frontier());
+	taken.travel(0, taken.atlas.seatNode(0));
+	taken.position.captains[0].army = Army(1500);
+	EXPECT_GT(OutputWorth(14).of(kept.rules, kept.position), OutputWorth(14).of(taken.rules, taken.position));
+	EXPECT_GT(PotentialWorth(14, 10).of(taken.rules, taken.position), PotentialWorth(14, 10).of(kept.rules, kept.position));
+}

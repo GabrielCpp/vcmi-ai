@@ -263,3 +263,28 @@ TEST(Play, ARevealPriceRanksAWalkIntoTheFogAboveStandingStill)
 	EXPECT_DOUBLE_EQ(plain.score(still), plain.score(walk));
 	EXPECT_GT(revealing.score(walk), revealing.score(still));
 }
+
+TEST(Potential, ADwellingCountsItsGrowthForEveryWeekAhead)
+{
+	World world(village(true));
+	const double now = MusterWorth::mustered(world.position);
+	EXPECT_DOUBLE_EQ(PotentialWorth(0, 10).of(world.rules, world.position), now + 500.0 + 500.0 * 10);
+	EXPECT_DOUBLE_EQ(PotentialWorth(0, 0).of(world.rules, world.position), OutputWorth(7).of(world.rules, world.position));
+}
+
+TEST(Potential, NoGrowthLeavesOnlyTheTroopsHeld)
+{
+	Start start = village(false);
+	start.purse[Res::Gold] = 0;
+	World world(start);
+	EXPECT_DOUBLE_EQ(PotentialWorth(0, 10).of(world.rules, world.position), MusterWorth::mustered(world.position));
+}
+
+TEST(Potential, TheGrowthAheadJoinsAtTheMightOfTheLead)
+{
+	World world(village(true));
+	world.position.captains[0].might = 2.0;
+	world.position.lead = 0;
+	const double held = MusterWorth::mustered(world.position);
+	EXPECT_DOUBLE_EQ(PotentialWorth(0, 10).of(world.rules, world.position) - held, 500.0 + 500.0 * 10 * 2.0);
+}
