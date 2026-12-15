@@ -1473,6 +1473,55 @@ Bred breedMorning(const Breeder & breeder, Season & season, const Plan & before,
 	return bred;
 }
 
+void rivalScores(const Season & season, const Plan & plan, int lastDay)
+{
+	Season far = season;
+	far.lastDay = lastDay;
+	std::printf(" | to %d", lastDay);
+	for(uint64_t seed : far.seeds)
+		std::printf(" %.0f", far.month(plan, seed));
+}
+
+void rivals(const Args & args, Season & season, const Breeder & breeder, const Plan & before, int months)
+{
+	const Start & start = season.rulebook.atlas().start();
+	const int day = season.first.day;
+	std::istringstream list(args.text("rivals", ""));
+	for(std::string word; std::getline(list, word, ',');)
+	{
+		const Bred bred = breedMorning(breeder, season, before, months, std::stoull(word), args.text("general", "bred") == "strongest");
+		Position position = season.first;
+		position.random = season.seeds.front();
+		std::vector<bool> had(position.seats.empty() ? 0 : position.seats.front().built.size());
+		for(size_t b = 0; b < had.size(); ++b)
+			had[b] = position.seats.front().built[b];
+		std::vector<int> today;
+		int capitol = 0;
+		const Position end = vanguard::sim::play(season.rulebook, position, bred.plan, 28, [&](const Position & evening) {
+			if(evening.seats.empty() || start.towns.empty())
+				return;
+			for(size_t b = 0; b < had.size() && b < evening.seats.front().built.size(); ++b)
+				if(evening.seats.front().built[b] && !had[b])
+				{
+					had[b] = true;
+					const int id = start.towns.front().buildings[b].id;
+					if(evening.day == day)
+						today.push_back(id);
+					if(id == 13 && capitol == 0)
+						capitol = evening.day;
+				}
+		});
+		const DayRow row = dayRow(end);
+		std::printf("rival %s day %d worth %.0f today", word.c_str(), day, bred.worth);
+		for(int id : today)
+			std::printf(" %d", id);
+		std::printf(" capitol %d income28 %lld host28 %lld", capitol, static_cast<long long>(row.income), static_cast<long long>(row.host));
+		for(int span : {0, 21, 28})
+			rivalScores(season, bred.plan, span == 0 ? season.lastDay : day + span);
+		std::printf("\n");
+	}
+}
+
 void hireSplit(const Args & args, Season & season, const std::vector<std::unique_ptr<Land>> & lands, const Plan & before, const Bred & bred, int months)
 {
 	const int day = season.first.day;
@@ -1562,6 +1611,8 @@ int mornings(const Args & args)
 		}
 		if(args.has("hiresplit") && &file == &args.words.back())
 			hireSplit(args, season, lands, before, bred, months);
+		if(args.has("rivals") && &file == &args.words.back())
+			rivals(args, season, weighing ? *weighing : *breeder, before, months);
 		if(args.has("legs"))
 			followed(args, rules, season, bred.plan);
 		if(args.has("force") || args.has("raise"))
