@@ -1281,9 +1281,13 @@ void followed(const Args & args, const Rulebook & rules, const Season & season, 
 	for(const std::string & stop : legs.unmatched)
 		std::printf(" %s", stop.c_str());
 	std::printf("\n");
-	Position position = season.first;
-	position.random = season.seeds.front();
-	const Position end = vanguard::sim::play(rules, position, legs.plan, season.lastDay, [](const Position &) {});
+	Season sighted = season;
+	for(const std::vector<int> & places : legs.places)
+		for(int place : places)
+			sighted.first.marks[atlas.placeNode(place)] |= Known;
+	Position position = sighted.first;
+	position.random = sighted.seeds.front();
+	const Position end = vanguard::sim::play(rules, position, legs.plan, sighted.lastDay, [](const Position &) {});
 	int listed = 0;
 	int reached = 0;
 	for(size_t captain = 0; captain < legs.places.size(); ++captain)
@@ -1302,11 +1306,11 @@ void followed(const Args & args, const Rulebook & rules, const Season & season, 
 		std::printf("\n");
 	}
 	std::printf("  legs reached %d of %d listed, %zu unmatched\n", reached, listed, legs.unmatched.size());
-	refusedLines(rules, season, legs, end);
-	dayLines(rules, season, legs.plan, 28);
-	std::printf("  legs %.0f against bred %.0f\n", season.score(legs.plan), season.score(bred));
-	fidelityLine(rules, season, legs.plan, 14);
-	orders(rules, season, legs.plan, args.has("trace"));
+	refusedLines(rules, sighted, legs, end);
+	dayLines(rules, sighted, legs.plan, 28);
+	std::printf("  legs %.0f against bred %.0f\n", sighted.score(legs.plan), season.score(bred));
+	fidelityLine(rules, sighted, legs.plan, 14);
+	orders(rules, sighted, legs.plan, args.has("trace"));
 }
 
 void landsLine(const Season & season, const Plan & plan)
