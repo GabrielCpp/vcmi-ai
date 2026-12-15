@@ -809,6 +809,8 @@ int roll(const Args & args)
 	drill.lands = static_cast<int>(args.number("lands", 3));
 	drill.boldness = args.real("boldness", MeasuredBoldness);
 	drill.strongestLeads = args.text("general", "strongest") == "strongest";
+	if(args.has("turn-ms"))
+		drill.time = std::chrono::milliseconds(static_cast<int64_t>(args.number("turn-ms", 6000)));
 	if(args.has("rolling"))
 		drill.ahead = ahead > 0 ? ahead : drill.ahead;
 	else
