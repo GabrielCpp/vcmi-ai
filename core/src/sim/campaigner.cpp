@@ -260,6 +260,14 @@ bool Campaigner::playRound(Game & game, int round, TurnReport & report)
 	{
 		view.promised = promises(played, position, plan, lastDay, 5);
 		const Start & known = played.atlas().start();
+		for(const Promise & promise : view.promised)
+		{
+			const auto spec = std::find_if(known.places.begin(), known.places.end(), [&](const PlaceSpec & place) { return place.id == promise.id; });
+			const bool place = promise.kind != Pledge::Built && promise.kind != Pledge::Levy && spec != known.places.end();
+			PlaceSpec named = place ? *spec : PlaceSpec{};
+			named.id = promise.id;
+			view.promisedPlaces.push_back(std::move(named));
+		}
 		for(size_t c = 0; c < plan.targets.size() && c < known.heroes.size(); ++c)
 		{
 			std::vector<int> ids;

@@ -1354,3 +1354,22 @@ TEST(Campaigning, TheOutlookHoldsTheMorningsSevenAndFourteenDaysOn)
 	ASSERT_EQ(outlook.rivals.size(), 1u);
 	EXPECT_EQ(outlook.rivals[0].kind, "rival");
 }
+
+TEST(Campaigning, TheOutlookHoldsTheSpecOfEachPlacePromised)
+{
+	auto told = std::make_shared<Told>();
+	told->plan.lead = 0;
+	told->plan.targets = {{Target{1, false}}};
+	Start start = cleared();
+	start.places[1].gift.once[Res::Gold] = 700;
+	Recorder game(start);
+	Campaigner planner = campaigner(start, told);
+	planner.takeTurn(game);
+
+	const Outlook & outlook = planner.outlook();
+	ASSERT_FALSE(outlook.promised.empty());
+	ASSERT_EQ(outlook.promisedPlaces.size(), outlook.promised.size());
+	for(size_t i = 0; i < outlook.promised.size(); ++i)
+		EXPECT_EQ(outlook.promisedPlaces[i].id, outlook.promised[i].id);
+	EXPECT_EQ(outlook.promisedPlaces[0].gift.once[Res::Gold], 700);
+}

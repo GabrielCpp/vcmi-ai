@@ -3,6 +3,7 @@
 #include "vanguard/sim/breeder.h"
 #include "vanguard/sim/campaign.h"
 #include "vanguard/sim/campaigner.h"
+#include "vanguard/judgement.h"
 #include "vanguard/sim/chooser.h"
 #include "vanguard/sim/sightings.h"
 #include "vanguard/sim/stage.h"
@@ -784,8 +785,22 @@ int strikes(const Args & args)
 
 Bred breedMorning(const Breeder & breeder, Season & season, const Plan & before, int months, uint64_t day, bool strongest);
 
-void printPlans(const Outlook & outlook, const Start & start, const Atlas & atlas, const Position & position, const std::vector<uint8_t> & before, const std::vector<std::vector<bool>> & built, int day)
+std::string placeValue(const PlaceSpec & place)
 {
+	int64_t troops = place.gift.army.total();
+	for(const Units & units : place.gift.units)
+		troops += static_cast<int64_t>(units.available) * units.unitStrength;
+	return place.kind + ":" + std::to_string(goldValue(place.gift.once)) + ":" + std::to_string(goldValue(place.gift.daily)) + ":" + std::to_string(troops) + ":" + std::to_string(place.guard);
+}
+
+void printPlans(const Outlook & outlook, const Start & start, const Atlas & atlas, const Position & position, const std::vector<uint8_t> & before, const std::vector<std::vector<bool>> & built, const std::vector<int> & firstKnown, int day)
+{
+	std::printf("Vanguard roll day %d: values holds %lld %lld\n", day, static_cast<long long>(outlook.morning.army), static_cast<long long>(outlook.morning.garrison));
+	for(const DayRow & row : outlook.ahead)
+		std::printf("Vanguard roll day %d: values ahead %d %lld %lld\n", day, row.day, static_cast<long long>(row.army), static_cast<long long>(row.garrison));
+	for(size_t i = 0; i < outlook.promised.size() && i < outlook.promisedPlaces.size(); ++i)
+		if(outlook.promised[i].kind != Pledge::Built && outlook.promised[i].kind != Pledge::Levy)
+			std::printf("Vanguard roll day %d: values promise %d:%d:%s\n", day, outlook.promised[i].day, outlook.promised[i].id, placeValue(outlook.promisedPlaces[i]).c_str());
 	for(const auto & [hero, ids] : outlook.legs)
 	{
 		std::printf("Vanguard roll day %d: plans legs %d:", day, hero);
@@ -807,7 +822,10 @@ void printPlans(const Outlook & outlook, const Start & start, const Atlas & atla
 		const Node node = atlas.placeNode(static_cast<int>(place));
 		const uint8_t fresh = position.marks[node] & ~before[node] & (Fallen | Ours | Taken);
 		if(fresh)
+		{
 			std::printf("Vanguard roll day %d: hero -1 take %d at 0 arrived\n", day, start.places[place].id);
+			std::printf("Vanguard roll day %d: values realised %d:%d:%d:%s\n", day, day, start.places[place].id, firstKnown[node], placeValue(start.places[place]).c_str());
+		}
 	}
 	for(size_t seat = 0; seat < start.towns.size() && seat < position.seats.size() && seat < built.size(); ++seat)
 		for(size_t b = 0; b < start.towns[seat].buildings.size() && b < position.seats[seat].built.size() && b < built[seat].size(); ++b)
@@ -863,6 +881,7 @@ int roll(const Args & args)
 	std::vector<DayRow> log;
 	std::vector<double> forecasts;
 	std::vector<int> towns;
+	std::vector<int> firstKnown(static_cast<size_t>(atlas.size()), -1);
 	while(true)
 	{
 		int day = position.day;
@@ -877,7 +896,12 @@ int roll(const Args & args)
 			stage.endDay();
 			forecasts.push_back(planner.bred().worth);
 			if(args.has("plans"))
-				printPlans(planner.outlook(), setup.start, atlas, position, before, built, day);
+			{
+				for(Node node = 0; node < atlas.size(); ++node)
+					if(firstKnown[node] < 0 && (before[node] & Known))
+						firstKnown[node] = day;
+				printPlans(planner.outlook(), setup.start, atlas, position, before, built, firstKnown, day);
+			}
 			if(args.has("takes"))
 			{
 				int fell = 0;
