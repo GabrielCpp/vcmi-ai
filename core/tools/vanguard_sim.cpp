@@ -814,6 +814,9 @@ int roll(const Args & args)
 		else
 			forecasts.push_back(forecasts.back());
 		const std::vector<uint8_t> before = position.marks;
+		std::vector<std::vector<bool>> built;
+		for(const Seat & seat : position.seats)
+			built.push_back(std::vector<bool>(seat.built.begin(), seat.built.end()));
 		position = oneDay(rules, std::move(position), plan, horizon);
 		log.push_back(dayRow(position));
 		int held = 0;
@@ -822,6 +825,15 @@ int roll(const Args & args)
 		for(size_t place = 0; place < setup.start.places.size(); ++place)
 			held += setup.start.places[place].kind == "town" && (position.marks[atlas.placeNode(static_cast<int>(place))] & Ours) ? 1 : 0;
 		towns.push_back(held);
+		std::printf("day %d built", position.day);
+		for(size_t seat = 0; seat < setup.start.towns.size() && seat < position.seats.size(); ++seat)
+			for(size_t b = 0; b < setup.start.towns[seat].buildings.size() && b < position.seats[seat].built.size(); ++b)
+				if(position.seats[seat].built[b] && (seat >= built.size() || b >= built[seat].size() || !built[seat][b]))
+					std::printf(" %d", setup.start.towns[seat].buildings[b].id);
+		std::printf(" | purse");
+		for(int64_t amount : position.purse.amount)
+			std::printf(" %lld", static_cast<long long>(amount));
+		std::printf("\n");
 		if(args.has("takes"))
 		{
 			int lookouts = 0;
