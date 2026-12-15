@@ -520,6 +520,8 @@ std::unique_ptr<Breeder> breederNamed(const std::string & name)
 		return std::make_unique<Niches>();
 	if(name == "neighbourhood")
 		return std::make_unique<Neighbourhood>();
+	if(name == "flow")
+		return std::make_unique<Neighbourhood>(10, std::vector<Opening>{}, true);
 	throw std::runtime_error("unknown breeder " + name);
 }
 
