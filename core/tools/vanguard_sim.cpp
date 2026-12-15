@@ -1634,6 +1634,84 @@ void hireSplit(const Args & args, Season & season, const std::vector<std::unique
 	std::printf("hiresplit day %d bred %.0f bred-hires %d with-hires %d without-hires %d with %.0f without %.0f gap %.0f\n", day, bred.worth, hires ? 1 : 0, heroesTonight(with) - now, withoutHires, withWorth, withoutWorth, withWorth - withoutWorth);
 }
 
+struct Playout
+{
+	int64_t lead15 = 0;
+	int64_t lead21 = 0;
+	int capitol = 0;
+	int won = 0;
+	int64_t income = 0;
+};
+
+Playout playout(const Season & season, const Position & from, const Plan & plan)
+{
+	const Start & start = season.rulebook.atlas().start();
+	Position position = from;
+	position.random = season.seeds.front();
+	Playout out;
+	const Position end = vanguard::sim::play(season.rulebook, position, plan, 21, [&](const Position & evening) {
+		const DayRow row = dayRow(evening);
+		if(evening.day == 15)
+			out.lead15 = row.lead;
+		if(out.capitol == 0 && !start.towns.empty() && !evening.seats.empty())
+			for(size_t b = 0; b < evening.seats.front().built.size(); ++b)
+				if(evening.seats.front().built[b] && start.towns.front().buildings[b].id == 13)
+					out.capitol = evening.day;
+	});
+	const DayRow row = dayRow(end);
+	out.lead21 = row.lead;
+	out.won = row.won;
+	out.income = row.income;
+	return out;
+}
+
+void buyAll(Season & season, const std::vector<std::unique_ptr<Land>> & lands, const Bred & bred)
+{
+	const auto bought = [&](Position & position, const Rulebook & rules) {
+		int64_t spent = 0;
+		for(int s = 0; s < static_cast<int>(position.seats.size()); ++s)
+			spent += rules.recruit(position, s, 0);
+		return spent;
+	};
+	const auto terms = [&](const Plan & plan) {
+		double worth = 0, army = 0, income = 0, gold = 0, fallen = 0;
+		for(uint64_t seed : season.seeds)
+		{
+			const Month month = season.played(plan, seed);
+			const Land * land = season.landOf(seed);
+			const DayRow row = dayRow(month.end);
+			worth += month.worth;
+			army += static_cast<double>(row.army + row.garrison);
+			income += static_cast<double>(row.income);
+			gold += static_cast<double>(row.gold);
+			fallen += MusterWorth::fallen(land ? land->rulebook : season.rulebook, month.end);
+		}
+		const double n = static_cast<double>(std::max<size_t>(1, season.seeds.size()));
+		std::printf(" worth %.0f army %.0f income %.0f gold %.0f fallen %.0f", worth / n, army / n, income / n, gold / n, fallen / n);
+	};
+	const Position kept = season.first;
+	std::vector<Position> keptLands;
+	for(const std::unique_ptr<Land> & land : lands)
+		keptLands.push_back(land->first);
+	const int64_t before = dayRow(season.first).gold;
+	std::printf("buyall day %d bred", season.first.day);
+	terms(bred.plan);
+	const Playout a = playout(season, season.first, bred.plan);
+	std::printf(" lead15 %lld lead21 %lld capitol %d won %d income21 %lld\n", static_cast<long long>(a.lead15), static_cast<long long>(a.lead21), a.capitol, a.won, static_cast<long long>(a.income));
+	const DayRow pre = dayRow(season.first);
+	bought(season.first, season.rulebook);
+	for(const std::unique_ptr<Land> & land : lands)
+		bought(land->first, land->rulebook);
+	const DayRow post = dayRow(season.first);
+	std::printf("buyall day %d forced spent %lld garrison +%lld", season.first.day, static_cast<long long>(before - post.gold), static_cast<long long>(post.garrison + post.army - pre.garrison - pre.army));
+	terms(bred.plan);
+	const Playout b = playout(season, season.first, bred.plan);
+	std::printf(" lead15 %lld lead21 %lld capitol %d won %d income21 %lld\n", static_cast<long long>(b.lead15), static_cast<long long>(b.lead21), b.capitol, b.won, static_cast<long long>(b.income));
+	season.first = kept;
+	for(size_t i = 0; i < lands.size(); ++i)
+		lands[i]->first = keptLands[i];
+}
+
 int mornings(const Args & args)
 {
 	int months = static_cast<int>(args.number("months", 12000));
@@ -1697,6 +1775,8 @@ int mornings(const Args & args)
 		}
 		if(args.has("hiresplit") && &file == &args.words.back())
 			hireSplit(args, season, lands, before, bred, months);
+		if(args.has("buyall") && &file == &args.words.back())
+			buyAll(season, lands, bred);
 		if(args.has("rivals") && &file == &args.words.back())
 			rivals(args, season, weighing ? *weighing : *breeder, before, months);
 		if(args.has("legs"))
