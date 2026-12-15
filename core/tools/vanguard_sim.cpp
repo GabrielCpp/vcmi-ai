@@ -1519,6 +1519,28 @@ void rivals(const Args & args, Season & season, const Breeder & breeder, const P
 		for(int span : {0, 21, 28})
 			rivalScores(season, bred.plan, span == 0 ? season.lastDay : day + span);
 		std::printf("\n");
+		if(capitol != 0 || !args.has("raise"))
+			continue;
+		const Plan raised = forced(args, season.rulebook.atlas(), bred.plan);
+		const std::vector<std::pair<const char *, std::function<void(Habits &)>>> nudges = {
+			{"none", [](Habits &) {}},
+			{"armyGold0.5", [](Habits & h) { h.armyGold = 0.5; }},
+			{"armyGold0.3", [](Habits & h) { h.armyGold = 0.3; }},
+			{"armyGold0", [](Habits & h) { h.armyGold = 0.0; }},
+			{"reserve0", [](Habits & h) { h.reserve = 0; }},
+			{"nodwell", [](Habits & h) { h.dwell = false; }},
+			{"troopsLast", [](Habits & h) { h.troopsFirst = false; }},
+		};
+		for(const auto & [name, nudge] : nudges)
+		{
+			Plan edited = raised;
+			nudge(edited.habits);
+			if(std::string(name) != "none" && edited.habits == raised.habits)
+				continue;
+			std::printf("raised %s nudge %s", word.c_str(), name);
+			rivalScores(season, edited, season.lastDay);
+			std::printf("\n");
+		}
 	}
 }
 
