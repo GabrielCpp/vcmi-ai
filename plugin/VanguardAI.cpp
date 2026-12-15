@@ -468,6 +468,22 @@ void VanguardAI::takeTurn()
 			logAi->info("Vanguard %s day %d: expects army %d garrison %d gold %d heroes %d taken %d troops %d builds %d hires %d found %d won %d lost %d", playerID.toString(), day, static_cast<int>(expects.army), static_cast<int>(expects.garrison), static_cast<int>(expects.gold), expects.heroes, expects.taken, static_cast<int>(expects.tally.troopGold), static_cast<int>(expects.tally.buildGold), static_cast<int>(expects.tally.hireGold), static_cast<int>(expects.tally.foundGold), expects.won, expects.lost);
 			for(const vanguard::sim::DayRow & row : outlook.ahead)
 				logAi->info("Vanguard %s day %d: ahead %d day %d army %d garrison %d gold %d heroes %d taken %d won %d lost %d", playerID.toString(), day, row.day - day, row.day, static_cast<int>(row.army), static_cast<int>(row.garrison), static_cast<int>(row.gold), row.heroes, row.taken, row.won, row.lost);
+			for(const auto & [hero, ids] : outlook.legs)
+			{
+				std::string line;
+				for(int id : ids)
+					line += " " + std::to_string(id);
+				logAi->info("Vanguard %s day %d: plans legs %d:%s", playerID.toString(), day, hero, line);
+			}
+			const std::pair<vanguard::sim::Pledge, const char *> pledges[] = {{vanguard::sim::Pledge::Fell, "fights"}, {vanguard::sim::Pledge::Owned, "owns"}, {vanguard::sim::Pledge::Taken, "takes"}, {vanguard::sim::Pledge::Built, "builds"}, {vanguard::sim::Pledge::Levy, "levies"}};
+			for(const auto & [kind, word] : pledges)
+			{
+				std::string line;
+				for(const vanguard::sim::Promise & promise : outlook.promised)
+					if(promise.kind == kind)
+						line += " " + std::to_string(promise.day) + ":" + (kind == vanguard::sim::Pledge::Levy ? std::to_string(promise.gold) : std::to_string(promise.id) + ":" + std::to_string(promise.by));
+				logAi->info("Vanguard %s day %d: plans %s%s", playerID.toString(), day, word, line);
+			}
 			for(const vanguard::sim::PlaceSpec & rival : outlook.rivals)
 				logAi->info("Vanguard %s day %d: sees rival %d player %s at %d,%d,%d strength %d seen %d inside %d reach %d", playerID.toString(), day, rival.id, PlayerColor(rival.player).toString(), rival.tile.x, rival.tile.y, rival.tile.z, static_cast<int>(rival.guard), day - rival.age, rival.inside ? 1 : 0, rival.reach);
 		}

@@ -1406,6 +1406,20 @@ TEST(Campaign, TheGeneralWalksTheWaterBeforeALegAcrossIt)
 	EXPECT_LT(cast, leg);
 }
 
+TEST(Campaign, PromisesNameThePileTheHeroTakesAndTheDay)
+{
+	Start start = grass(12, 12);
+	addHero(start, 0, 0);
+	const int pile = addPlace(start, 2, 0);
+	start.places[pile].gift.once[Res::Gold] = 500;
+	World world(start);
+	Plan plan;
+	plan.targets = {{Target{world.place(pile), false}}};
+	const std::vector<Promise> promised = promises(world.rules, world.position, plan, 3, 3);
+	const Promise taken{world.position.day, Pledge::Taken, start.places[pile].id, start.heroes[0].id, 0};
+	EXPECT_NE(std::find(promised.begin(), promised.end(), taken), promised.end());
+}
+
 TEST(Campaign, AheadRowsAreMorningsAfterTheDawn)
 {
 	Start start = grass(12, 12);

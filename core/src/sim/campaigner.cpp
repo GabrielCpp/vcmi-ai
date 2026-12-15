@@ -252,6 +252,19 @@ bool Campaigner::playRound(Game & game, int round, TurnReport & report)
 		position.random = season.seeds.front();
 	if(round == 0)
 		view = Outlook{dayRow(position), dayRow(oneDay(played, position, plan, lastDay)), ahead(played, position, plan, lastDay, {1, 7, 14}), std::move(rivals), plan.lead >= 0 && plan.lead < static_cast<int>(atlas.start().heroes.size()) ? atlas.start().heroes[plan.lead].id : -1};
+	if(round == 0)
+	{
+		view.promised = promises(played, position, plan, lastDay, 5);
+		const Start & known = played.atlas().start();
+		for(size_t c = 0; c < plan.targets.size() && c < known.heroes.size(); ++c)
+		{
+			std::vector<int> ids;
+			for(const Target & target : plan.targets[c])
+				if(target.node >= 0 && static_cast<size_t>(target.node) < known.places.size())
+					ids.push_back(known.places[target.node].id);
+			view.legs.emplace_back(known.heroes[c].id, std::move(ids));
+		}
+	}
 	Herald herald(played.atlas(), game, played.meeting(), plan.habits.caution, std::clamp(plan.habits.caution, StrikeFloor, StrikeCeiling), plan.lead, round + 1 < rounds);
 	TurnReport done = herald.carryOut(today(played, std::move(position), plan, lastDay));
 	report.events.insert(report.events.end(), done.events.begin(), done.events.end());

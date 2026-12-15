@@ -108,6 +108,28 @@ Position oneDay(const Rulebook & rulebook, Position position, const Plan & plan,
 
 std::vector<DayRow> ahead(const Rulebook & rulebook, Position position, const Plan & plan, int lastDay, const std::vector<int> & days);
 
+enum class Pledge
+{
+	Fell,
+	Owned,
+	Taken,
+	Built,
+	Levy
+};
+
+struct Promise
+{
+	int day = 0;
+	Pledge kind = Pledge::Taken;
+	int id = -1;
+	int by = -1;
+	int64_t gold = 0;
+
+	friend bool operator==(const Promise &, const Promise &) = default;
+};
+
+std::vector<Promise> promises(const Rulebook & rulebook, Position position, const Plan & plan, int lastDay, int span);
+
 Position seatsAlone(const Rulebook & rulebook, Position position, int days);
 
 struct Sell

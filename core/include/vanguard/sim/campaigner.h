@@ -8,6 +8,7 @@
 #include <chrono>
 #include <functional>
 #include <memory>
+#include <utility>
 #include <vector>
 
 namespace vanguard::sim
@@ -77,6 +78,8 @@ struct Outlook
 	std::vector<DayRow> ahead;
 	std::vector<PlaceSpec> rivals;
 	int general = -1;
+	std::vector<Promise> promised{};
+	std::vector<std::pair<int, std::vector<int>>> legs{};
 	std::chrono::milliseconds scout{0};
 	std::chrono::milliseconds breed{0};
 	std::chrono::milliseconds herald{0};
