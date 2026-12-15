@@ -382,8 +382,16 @@ bool orderFromPlan(const Context & context, Position & position, int captain)
 {
 	if(captain >= static_cast<int>(context.plan.targets.size()))
 		return false;
-	for(const Target & target : context.plan.targets[captain])
+	const std::vector<Target> & targets = context.plan.targets[captain];
+	Captain & hero = position.captains[captain];
+	for(int i = 0; i < static_cast<int>(targets.size()); ++i)
+		if(targets[i].until > 0 && targets[i].node == hero.at)
+			hero.passed = std::max(hero.passed, i);
+	for(int i = 0; i < static_cast<int>(targets.size()); ++i)
 	{
+		const Target & target = targets[i];
+		if(i < hero.passed && target.until > 0)
+			continue;
 		if(target.node < 0 || target.node >= context.atlas.size() || (!(position.marks[target.node] & Known) && context.atlas.node(target.node).kind != NodeKind::Lookout))
 			continue;
 		if(spent(context, position, captain, target.node) || (target.until > 0 && position.day > target.until))

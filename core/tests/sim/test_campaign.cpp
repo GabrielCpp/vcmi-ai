@@ -1489,3 +1489,24 @@ TEST(Play, ATargetPastItsLastDayIsPassedOver)
 	plan.targets = {{{atlas.placeNode(a), false, morning.day - 1}, {atlas.placeNode(c), false}}};
 	EXPECT_EQ(play(rules, morning, plan, morning.day).captains[0].at, atlas.placeNode(a));
 }
+
+TEST(Play, ARouteStopBeforeOneTheHeroReachedIsPassedOver)
+{
+	Start start = grass(12, 12);
+	addHero(start, 0, 0);
+	int a = addPlace(start, 0, 5);
+	int c = addPlace(start, 5, 0);
+	start.places[a].gift.once[Res::Gold] = 100;
+	start.places[c].gift.once[Res::Gold] = 100;
+	FixedOdds odds;
+	Atlas atlas(start, quiet());
+	Rulebook rules(atlas, odds);
+	Position morning = first(atlas, 1);
+	Plan plan;
+	plan.targets = {{{atlas.placeNode(a), false, 9}, {atlas.placeNode(c), false, 9}}};
+	const Position walked = play(rules, morning, plan, morning.day);
+	EXPECT_EQ(walked.captains[0].at, atlas.placeNode(c));
+	EXPECT_EQ(walked.captains[0].passed, 1);
+	morning.captains[0].passed = 1;
+	EXPECT_EQ(play(rules, morning, plan, morning.day).captains[0].at, atlas.placeNode(a));
+}
