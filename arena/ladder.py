@@ -43,6 +43,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--hazard", type=Path, default=None, help="a file of key=value lines that sets how a chooser seat reads the chance a held place is lost")
     parser.add_argument("--scorer", type=Path, default=None, help="a file of key=value weights that sets how a chooser seat scores a plan")
     parser.add_argument("--order", choices=["a", "b", "both"], default="both", help="the seat orders played: a, b or both")
+    parser.add_argument("--turn-ms", type=int, default=0, help="the milliseconds a bred turn may plan for, by default the plugin's own")
     parser.add_argument("--build", type=Path, default=None, help="the build folder that holds the client and the plugin")
     return parser.parse_args()
 
@@ -90,6 +91,8 @@ def play(args: argparse.Namespace, game: tuple[Path, list[str], str]) -> dict[st
         command += ["--reveal", str(args.reveal)]
     if args.alone is not None:
         command += ["--alone", str(args.alone)]
+    if args.turn_ms:
+        command += ["--turn-ms", str(args.turn_ms)]
     if args.general is not None:
         command += ["--general", args.general]
     if args.profile:
