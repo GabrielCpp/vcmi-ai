@@ -1471,6 +1471,32 @@ Bred breedMorning(const Breeder & breeder, Season & season, const Plan & before,
 	return bred;
 }
 
+void hireSplit(const Args & args, Season & season, const std::vector<std::unique_ptr<Land>> & lands, const Plan & before, const Bred & bred, int months)
+{
+	const int day = season.first.day;
+	const auto heroesTonight = [&](const Plan & plan) { return ahead(season.rulebook, season.first, plan, day, {1}).front().heroes; };
+	const int now = dayRow(season.first).heroes;
+	const bool hires = heroesTonight(bred.plan) > now;
+	Plan with = bred.plan;
+	for(int s = 0; !hires && s < static_cast<int>(season.first.seats.size()); ++s)
+		if(season.rulebook.holds(season.first, s))
+		{
+			with.hires.push_back(Hiring{day, s});
+			break;
+		}
+	const double withWorth = season.score(with);
+	season.first.hiredToday = true;
+	for(const std::unique_ptr<Land> & land : lands)
+		land->first.hiredToday = true;
+	const Bred without = breedMorning(*breederNamed(args.text("breeder", "niches")), season, before, months, static_cast<uint64_t>(args.number("seed", day)), args.text("general", "bred") == "strongest");
+	const double withoutWorth = season.score(without.plan);
+	const int withoutHires = heroesTonight(without.plan) - now;
+	season.first.hiredToday = false;
+	for(const std::unique_ptr<Land> & land : lands)
+		land->first.hiredToday = false;
+	std::printf("hiresplit day %d bred %.0f bred-hires %d with-hires %d without-hires %d with %.0f without %.0f gap %.0f\n", day, bred.worth, hires ? 1 : 0, heroesTonight(with) - now, withoutHires, withWorth, withoutWorth, withWorth - withoutWorth);
+}
+
 int mornings(const Args & args)
 {
 	int months = static_cast<int>(args.number("months", 12000));
@@ -1532,6 +1558,8 @@ int mornings(const Args & args)
 			spot(atlas, asked[a].goal);
 			std::printf(" worth %.0f (%.0f below #1)\n", bred.asked[a].worth, bred.worth - bred.asked[a].worth);
 		}
+		if(args.has("hiresplit"))
+			hireSplit(args, season, lands, before, bred, months);
 		if(args.has("legs"))
 			followed(args, rules, season, bred.plan);
 		if(args.has("force") || args.has("raise"))
