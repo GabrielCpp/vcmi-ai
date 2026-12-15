@@ -314,6 +314,22 @@ TEST(Rulebook, VisitingADwellingOwnsItPastTheWeek)
 	EXPECT_TRUE(world.position.marks[world.place(dwelling)] & Ours);
 }
 
+TEST(Rulebook, VisitingASellerLeavesItUnownedAndPaysOncePerWeek)
+{
+	Start start = arena();
+	int seller = addPlace(start, 2, 0);
+	int other = addPlace(start, 2, 3);
+	start.places[seller].kind = "seller";
+	start.places[seller].renewal = Renewal::Weekly;
+	start.places[seller].gift.once[Res::Gold] = 100;
+	World world(start);
+	world.travel(0, world.place(seller));
+	world.travel(0, world.place(other));
+	world.travel(0, world.place(seller));
+	EXPECT_EQ(gold(world.position), 100);
+	EXPECT_FALSE(world.position.marks[world.place(seller)] & Ours);
+}
+
 TEST(Rulebook, ASpentWeeklyPlaceGivesNothingUntilANewWeek)
 {
 	Start start = arena();

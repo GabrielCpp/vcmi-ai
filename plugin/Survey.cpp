@@ -507,7 +507,8 @@ struct Reader
 			if(const auto dwelling = game.dwellingOf(&object))
 			{
 				const auto & source = dynamic_cast<const CGDwelling &>(object);
-				out.kind = "dwelling";
+				const bool flags = object.ID != Obj::WAR_MACHINE_FACTORY && object.ID != Obj::REFUGEE_CAMP;
+				out.kind = flags ? "dwelling" : "seller";
 				out.owner = dwelling->owner;
 				out.renewal = sim::Renewal::Weekly;
 				out.guard = dwelling->ownGuard;
