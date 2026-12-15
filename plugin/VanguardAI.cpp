@@ -393,8 +393,15 @@ void VanguardAI::takeTurn()
 		const vanguard::TurnReport report = planner->takeTurn(game);
 		const auto spent = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - began).count();
 
-		for(const vanguard::Event & event : report.events)
+		size_t roundIndex = 0;
+		for(size_t index = 0; index < report.events.size(); ++index)
 		{
+			while(roundIndex < report.roundEnds.size() && report.roundEnds[roundIndex] <= index)
+			{
+				++roundIndex;
+				logAi->info("Vanguard %s day %d: round %d begins", playerID.toString(), day, static_cast<int>(roundIndex) + 1);
+			}
+			const vanguard::Event & event = report.events[index];
 			if(const auto * step = std::get_if<vanguard::Step>(&event))
 			{
 				logAi->info("Vanguard %s day %d: hero %d %s %d at %d,%d,%d worth %d in %.2f days: %s",

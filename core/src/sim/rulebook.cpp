@@ -1442,7 +1442,7 @@ bool Rulebook::hire(Position & position, int seat) const
 	int living = 0;
 	for(const Captain & hero : position.captains)
 		living += hero.alive ? 1 : 0;
-	if(living >= rules.heroCap || position.captains.size() >= 8 || !position.purse.covers(rules.hireCost) || !holds(position, seat))
+	if(position.hiredToday || living >= rules.heroCap || position.captains.size() >= 8 || !position.purse.covers(rules.hireCost) || !holds(position, seat))
 		return false;
 	position.purse -= rules.hireCost;
 	position.tally.hireGold += rules.hireCost[Res::Gold];
@@ -1499,6 +1499,7 @@ void Rulebook::dawn(Position & position) const
 		if(const int seat = seatUnder(position, static_cast<int>(captain)); seat >= 0 && guildOf(position, seat) > 0)
 			hero.mana = hero.manaCap;
 	}
+	position.hiredToday = false;
 	for(Seat & seat : position.seats)
 		seat.builtToday = false;
 	if((position.day - 1) % 7 != 0)

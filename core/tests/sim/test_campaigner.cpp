@@ -1024,6 +1024,33 @@ TEST(Campaigning, ATurnLooksAgainAfterAHeroSeesNewLand)
 	EXPECT_EQ(report.rounds, 2);
 }
 
+TEST(Campaigning, ALaterRoundOfATurnDoesNotHireAgainToday)
+{
+	const auto tavern = [](Start start)
+	{
+		start.purse[Res::Gold] = 5000;
+		start.rules.hireCost[Res::Gold] = 2500;
+		start.rules.hireArmy = 300;
+		start.rules.tavern = {Army(300), Army(300)};
+		addTown(start, 3, 0);
+		return start;
+	};
+	Recorder game(tavern(fogged()));
+	game.band[0].movePoints = 700;
+	auto sequel = outThenBack();
+	for(Plan & plan : sequel->plans)
+		plan.hires = {Hiring{1, 0}};
+	auto looks = std::make_shared<int>(0);
+	Drill drill{200, 2, 3, 0, {}, 3, {}};
+	drill.rounds = 4;
+	TurnReport report = Campaigner([looks, tavern] { return tavern((*looks)++ == 0 ? fogged() : cleared()); }, sequel, std::make_shared<FixedOdds>(1.0), drill).takeTurn(game);
+
+	ASSERT_EQ(report.rounds, 2);
+	ASSERT_EQ(report.roundEnds.size(), 2u);
+	EXPECT_EQ(report.roundEnds.back(), report.events.size());
+	EXPECT_EQ(std::count(game.said.begin(), game.said.end(), "hire 0"), 1);
+}
+
 TEST(Campaigning, ATurnLooksAgainAfterAGuardHaltsAHero)
 {
 	Recorder game(fogged());

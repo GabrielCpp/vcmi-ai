@@ -91,6 +91,7 @@ struct Clash
 struct Position
 {
 	int day = 1;
+	bool hiredToday = false;
 	Resources purse;
 	Resources income;
 	uint64_t random = 0;

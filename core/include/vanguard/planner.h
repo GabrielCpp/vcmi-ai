@@ -47,6 +47,7 @@ struct TurnReport
 {
 	std::vector<Event> events;
 	int rounds = 0;
+	std::vector<size_t> roundEnds;
 
 	friend bool operator==(const TurnReport &, const TurnReport &) = default;
 };

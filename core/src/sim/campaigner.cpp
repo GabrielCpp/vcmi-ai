@@ -211,9 +211,18 @@ bool Campaigner::playRound(Game & game, int round, TurnReport & report)
 	for(Start & land : beyond->lands(atlas.start(), drill.lands))
 		lands.push_back(std::make_unique<Land>(std::move(land), atlas, *meeting, drill.boldness));
 
+	const bool hiredToday = std::any_of(report.events.begin(), report.events.end(), [](const Event & event)
+	{
+		const auto * spent = std::get_if<Spent>(&event);
+		return spent && spent->done && std::holds_alternative<Hire>(spent->purchase);
+	});
 	Season season{rulebook, *worth, *reckoning, first(atlas, 0), lastDay, {}, {}};
+	season.first.hiredToday = hiredToday;
 	for(const std::unique_ptr<Land> & land : lands)
+	{
+		land->first.hiredToday = hiredToday;
 		season.lands.push_back(land.get());
+	}
 	for(int i = 0; i < drill.seeds; ++i)
 		season.seeds.push_back(static_cast<uint64_t>(day) * 1000 + i);
 	const Plan carriedPlan = settle(carried, atlas);
@@ -246,6 +255,7 @@ bool Campaigner::playRound(Game & game, int round, TurnReport & report)
 	TurnReport done = herald.carryOut(today(played, std::move(position), plan, lastDay));
 	report.events.insert(report.events.end(), done.events.begin(), done.events.end());
 	report.rounds += done.rounds;
+	report.roundEnds.push_back(report.events.size());
 	const auto finished = std::chrono::steady_clock::now();
 	if(round == 0)
 		view.scout = view.breed = view.herald = std::chrono::milliseconds(0);

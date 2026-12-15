@@ -785,7 +785,7 @@ public:
 			for(int i = 0; i < perHero && i < static_cast<int>(near.size()); ++i)
 				found.push_back(Opening{c, near[i].second});
 		}
-		if(season.first.purse.covers(start.rules.hireCost))
+		if(!season.first.hiredToday && season.first.purse.covers(start.rules.hireCost))
 			for(int s = 0; s < static_cast<int>(season.first.seats.size()); ++s)
 				if(season.rulebook.holds(season.first, s))
 					found.push_back(Opening{-1, NoNode, s});
