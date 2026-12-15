@@ -67,6 +67,7 @@ private:
 };
 
 inline constexpr int PotentialWeeks = 10;
+inline constexpr double SurplusShare = 0.5;
 
 class PotentialWorth : public Worth
 {

@@ -264,12 +264,17 @@ TEST(Play, ARevealPriceRanksAWalkIntoTheFogAboveStandingStill)
 	EXPECT_GT(revealing.score(walk), revealing.score(still));
 }
 
+double keptAfterAWeek(const World & world)
+{
+	return SurplusShare * static_cast<double>(seatsAlone(world.rules, world.position, 7).purse[Res::Gold]) / Habits{}.armyGold;
+}
+
 TEST(Potential, ADwellingCountsItsGrowthForEveryWeekAhead)
 {
 	World world(village(true));
 	const double now = MusterWorth::mustered(world.position);
-	EXPECT_DOUBLE_EQ(PotentialWorth(0, 10).of(world.rules, world.position), now + 500.0 + 500.0 * 10);
-	EXPECT_DOUBLE_EQ(PotentialWorth(0, 0).of(world.rules, world.position), OutputWorth(7).of(world.rules, world.position));
+	EXPECT_DOUBLE_EQ(PotentialWorth(0, 10).of(world.rules, world.position), now + 500.0 + 500.0 * 10 + keptAfterAWeek(world));
+	EXPECT_DOUBLE_EQ(PotentialWorth(0, 0).of(world.rules, world.position), OutputWorth(7).of(world.rules, world.position) + keptAfterAWeek(world));
 }
 
 TEST(Potential, NoGrowthLeavesOnlyTheTroopsHeld)
@@ -286,5 +291,26 @@ TEST(Potential, TheGrowthAheadJoinsAtTheMightOfTheLead)
 	world.position.captains[0].might = 2.0;
 	world.position.lead = 0;
 	const double held = MusterWorth::mustered(world.position);
-	EXPECT_DOUBLE_EQ(PotentialWorth(0, 10).of(world.rules, world.position) - held, 500.0 + 500.0 * 10 * 2.0);
+	EXPECT_DOUBLE_EQ(PotentialWorth(0, 10).of(world.rules, world.position) - held, 500.0 + 500.0 * 10 * 2.0 + keptAfterAWeek(world));
+}
+
+TEST(Potential, IncomeBeyondWhatTheGrowthCostsCountsAsArmyAhead)
+{
+	World poor(village(true));
+	World rich(village(true));
+	poor.position.income[Res::Gold] = 0;
+	rich.position.income[Res::Gold] = 4000;
+	const double gain = PotentialWorth(0, 10).of(rich.rules, rich.position) - PotentialWorth(0, 10).of(poor.rules, poor.position);
+	EXPECT_DOUBLE_EQ(gain, SurplusShare * 10 * (4000.0 * 7 / Habits{}.armyGold - 500.0) + keptAfterAWeek(rich) - keptAfterAWeek(poor));
+}
+
+TEST(Potential, GoldLeftOverCountsAsArmyAhead)
+{
+	Start start = village(true);
+	start.purse[Res::Gold] = 1000000;
+	World modest(start);
+	start.purse[Res::Gold] += 7000;
+	World rich(start);
+	const double gain = PotentialWorth(0, 10).of(rich.rules, rich.position) - PotentialWorth(0, 10).of(modest.rules, modest.position);
+	EXPECT_DOUBLE_EQ(gain, SurplusShare * 7000.0 / Habits{}.armyGold);
 }

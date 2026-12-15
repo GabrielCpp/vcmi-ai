@@ -123,7 +123,10 @@ double PotentialWorth::of(const Rulebook & rulebook, const Position & position) 
 	const Position settled = seatsAlone(rulebook, position, days);
 	const Position week = seatsAlone(rulebook, settled, 7);
 	const double rate = std::max(0.0, ArmyWorth{}.of(week) - ArmyWorth{}.of(settled));
-	return MusterWorth::mustered(week) + rate * weeks * leadMight(week) - MusterWorth::fallen(rulebook, position);
+	const double funded = 7.0 * static_cast<double>(week.income[Res::Gold]) / Habits{}.armyGold;
+	const double surplus = std::max(0.0, funded - rate);
+	const double kept = static_cast<double>(std::max<int64_t>(0, week.purse[Res::Gold])) / Habits{}.armyGold;
+	return MusterWorth::mustered(week) + (rate + SurplusShare * surplus) * weeks * leadMight(week) + SurplusShare * kept - MusterWorth::fallen(rulebook, position);
 }
 
 TailWorth::TailWorth(std::shared_ptr<const Worth> inner, double stretch, int span)
