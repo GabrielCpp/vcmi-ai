@@ -301,12 +301,13 @@ void VanguardAI::choosePlanner()
 	std::shared_ptr<const vanguard::sim::Reckoning> reckoning = std::make_shared<vanguard::sim::LastEvening>();
 	if(!drill.judged)
 		reckoning = std::make_shared<vanguard::sim::EveryEvening>();
+	const std::string breederName = std::getenv("VANGUARD_BREEDER") ? std::getenv("VANGUARD_BREEDER") : "neighbourhood";
 	auto bred = std::make_unique<vanguard::sim::Campaigner>(
 		makeScout(),
-		std::make_shared<vanguard::sim::Neighbourhood>(), std::make_shared<vanguard::sim::RatioOdds>(), drill, beyond, worth, reckoning);
+		std::make_shared<vanguard::sim::Neighbourhood>(10, std::vector<vanguard::sim::Opening>{}, breederName == "flow", breederName == "sweep"), std::make_shared<vanguard::sim::RatioOdds>(), drill, beyond, worth, reckoning);
 	campaigner = bred.get();
 	planner = std::move(bred);
-	logAi->info("Vanguard %s: bred planner, %d months or %d ms a turn, %s beyond the fog, judged on day %d by %s worth%s, reveal price %.1f, rivalry keep %d inside %d rate %.4f lead %d pace %d", playerID.toString(), drill.months, static_cast<int>(drill.time->count()), past, drill.judged.value_or(0), scored, drill.judged ? "" : " of every evening", reveal, rivalry.keep, rivalry.inside ? 1 : 0, rivalry.rate, static_cast<int>(rivalry.lead), rivalry.pace);
+	logAi->info("Vanguard %s: bred planner, %s breeder, %d months or %d ms a turn, %s beyond the fog, judged on day %d by %s worth%s, reveal price %.1f, rivalry keep %d inside %d rate %.4f lead %d pace %d", playerID.toString(), breederName, drill.months, static_cast<int>(drill.time->count()), past, drill.judged.value_or(0), scored, drill.judged ? "" : " of every evening", reveal, rivalry.keep, rivalry.inside ? 1 : 0, rivalry.rate, static_cast<int>(rivalry.lead), rivalry.pace);
 }
 
 void VanguardAI::yourTurn(QueryID queryID)

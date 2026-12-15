@@ -103,7 +103,7 @@ class EveryBreeder : public testing::TestWithParam<std::shared_ptr<Breeder>>
 {
 };
 
-INSTANTIATE_TEST_SUITE_P(Breeding, EveryBreeder, testing::Values(std::make_shared<Evolution>(), std::make_shared<Niches>(), std::make_shared<Neighbourhood>()));
+INSTANTIATE_TEST_SUITE_P(Breeding, EveryBreeder, testing::Values(std::make_shared<Evolution>(), std::make_shared<Niches>(), std::make_shared<Neighbourhood>(), std::make_shared<Neighbourhood>(10, std::vector<Opening>{}, false, true)));
 
 TEST_P(EveryBreeder, ABredPlanBeatsTheDefaultWhereTheDefaultBuildsWrong)
 {
@@ -333,4 +333,23 @@ TEST(Breeding, ANeighbourhoodWithFlowSendsTheTownsTroopsToTheHeroWhoNeedsThemFor
 	EXPECT_FALSE(season.end(Neighbourhood().breed(season, Plan{}, 600, 1).plan, 1).marks[atlas.placeNode(hoard)] & Fallen);
 	Bred bred = Neighbourhood(10, {}, true).breed(season, Plan{}, 600, 1);
 	EXPECT_TRUE(season.end(bred.plan, 1).marks[atlas.placeNode(hoard)] & Fallen);
+}
+
+TEST(Breeding, ASweepFindsTheBuildingAtTheHeadOfTheQueueThatTheSearchHadNoMonthsFor)
+{
+	Bench bench(choice());
+	EXPECT_EQ(Neighbourhood().breed(bench.season, Plan{}, 10, 1).worth, 1000.0);
+	Bred swept = Neighbourhood(10, {}, false, true).breed(bench.season, Plan{}, 10, 1);
+	EXPECT_EQ(swept.worth, 1500.0);
+	EXPECT_EQ(bench.season.score(swept.plan), 1500.0);
+}
+
+TEST(Breeding, ASweepGivesTheWinnerBackWhereNoHeadBuildingBeatsIt)
+{
+	Bench bench(choice());
+	const Bred best = Neighbourhood().breed(bench.season, Plan{}, 400, 1);
+	ASSERT_EQ(best.worth, 1500.0);
+	Bred swept = Neighbourhood(10, {}, false, true).breed(bench.season, best.plan, 10, 1);
+	EXPECT_EQ(swept.plan, best.plan);
+	EXPECT_EQ(swept.worth, 1500.0);
 }

@@ -813,6 +813,31 @@ public:
 		route.insert(route.begin(), Target{pinned, false});
 	}
 
+	void sweep(const Budget & whole)
+	{
+		const Plan winner = best.plan;
+		std::vector<std::pair<int, int>> heads;
+		for(int seat = 0; seat < static_cast<int>(start.towns.size()); ++seat)
+			for(int b = 0; b < static_cast<int>(start.towns[seat].buildings.size()); ++b)
+				if(!start.towns[seat].buildings[b].built && (seat >= static_cast<int>(winner.builds.size()) || winner.builds[seat].empty() || winner.builds[seat].front() != b))
+					heads.emplace_back(seat, b);
+		const size_t trials = static_cast<size_t>(std::max(1, (whole.months - budget.months) / std::max(1, count)));
+		for(size_t i = 0; heads.size() > trials && i < trials; ++i)
+			std::swap(heads[i], heads[i + static_cast<size_t>(dice.below(static_cast<int>(heads.size() - i)))]);
+		if(heads.size() > trials)
+			heads.resize(trials);
+		for(const auto & [seat, building] : heads)
+		{
+			if(!whole.covers(best.months + count))
+				break;
+			Plan trial = winner;
+			if(static_cast<int>(trial.builds.size()) <= seat)
+				trial.builds.resize(seat + 1);
+			trial.builds[seat].insert(trial.builds[seat].begin(), building);
+			score(trial);
+		}
+	}
+
 	Ladder ladder;
 
 private:
@@ -929,13 +954,15 @@ public:
 
 constexpr double MainShare = 0.4;
 constexpr int OpeningsPerHero = 4;
+constexpr int SweepShare = 5;
 
 }
 
-Neighbourhood::Neighbourhood(int ranks, std::vector<Opening> asked, bool flow)
+Neighbourhood::Neighbourhood(int ranks, std::vector<Opening> asked, bool flow, bool sweep)
 	: ranks(std::max(1, ranks))
 	, asked(std::move(asked))
 	, flow(flow)
+	, sweep(sweep)
 {
 }
 
@@ -947,7 +974,17 @@ Bred Neighbourhood::breed(const Season & season, Plan from, const Budget & budge
 	best.plan = std::move(from);
 	if(season.lead >= 0)
 		best.plan.lead = season.lead;
-	Search search(season, budget, seed, best, asked, flow);
+	Budget searched = budget;
+	if(sweep)
+	{
+		searched.months -= std::max(2 * static_cast<int>(season.seeds.size()), budget.months / SweepShare);
+		if(budget.until)
+		{
+			const Budget::Clock::time_point now = Budget::Clock::now();
+			searched.until = now + (*budget.until - now) * (SweepShare - 1) / SweepShare;
+		}
+	}
+	Search search(season, searched, seed, best, asked, flow);
 	const Plan opening = best.plan;
 	best.worth = -std::numeric_limits<double>::infinity();
 	const double worth = search.score(opening);
@@ -965,6 +1002,8 @@ Bred Neighbourhood::breed(const Season & season, Plan from, const Budget & budge
 		if(search.affords(static_cast<int>(season.seeds.size()) + 3))
 			search.run(child, search.score(child), openings[i], MainShare + each * static_cast<double>(i + 1));
 	}
+	if(sweep)
+		search.sweep(budget);
 	best.asked = search.opens;
 	best.ranked = search.ladder.top(ranks);
 	if(!best.ranked.empty())
