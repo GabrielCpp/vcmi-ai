@@ -362,6 +362,23 @@ TEST(Play, TheItineraryNamesTheDwellingThePlayOutReachesOnDayThree)
 	EXPECT_EQ(carried.targets[0], (std::vector<Target>{Target{atlas.placeNode(dwelling), false}}));
 }
 
+TEST(Play, TheItineraryLeavesOutAPlaceTheHeroSetOutForButNeverReached)
+{
+	Start start = grass(40, 3);
+	addHero(start, 0, 0);
+	const int dwelling = addPlace(start, 30, 0);
+	start.places[dwelling].kind = "dwelling";
+	start.places[dwelling].renewal = Renewal::Weekly;
+	start.places[dwelling].gift.once[Res::Gold] = 1000;
+	FixedOdds odds;
+	Atlas atlas(start, quiet());
+	Rulebook rules(atlas, odds);
+	const std::vector<Order> orders = today(rules, first(atlas, 1), Plan{}, 3);
+	ASSERT_TRUE(std::any_of(orders.begin(), orders.end(), [&](const Order & order) { const auto * leg = std::get_if<Leg>(&order); return leg && leg->to == atlas.placeNode(dwelling); }));
+	const Plan carried = itinerary(rules, first(atlas, 1), Plan{}, 3, 1);
+	EXPECT_TRUE(carried.targets.empty() || carried.targets[0].empty());
+}
+
 TEST(Play, KeepingOpenDropsAPlaceAlreadyOursAndKeepsTheRest)
 {
 	Start start = grass(12, 12);

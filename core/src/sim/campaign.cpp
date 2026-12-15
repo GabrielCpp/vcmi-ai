@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <set>
 
 namespace vanguard::sim
 {
@@ -1320,18 +1321,37 @@ Plan itinerary(const Rulebook & rulebook, Position position, const Plan & plan, 
 {
 	Plan carried = plan;
 	carried.targets.assign(std::max(plan.targets.size(), position.captains.size()), {});
-	playOut(rulebook, position, plan, lastDay, span, [&](const Position &, const std::vector<Order> & orders)
+	std::vector<uint8_t> marks = position.marks;
+	std::vector<Leg> legs;
+	std::set<std::pair<int, Node>> reached;
+	playOut(rulebook, position, plan, lastDay, span, [&](const Position & evening, const std::vector<Order> & orders)
 	{
 		for(const Order & order : orders)
+			if(const auto * leg = std::get_if<Leg>(&order); leg && leg->captain >= 0 && leg->to != NoNode && static_cast<size_t>(leg->captain) < carried.targets.size())
+				legs.push_back(*leg);
+		for(size_t c = 0; c < evening.captains.size(); ++c)
+			reached.emplace(static_cast<int>(c), evening.captains[c].at);
+		for(size_t node = 0; node < marks.size() && node < evening.marks.size(); ++node)
 		{
-			const auto * leg = std::get_if<Leg>(&order);
-			if(!leg || leg->captain < 0 || leg->to == NoNode || static_cast<size_t>(leg->captain) >= carried.targets.size())
+			if(!(evening.marks[node] & ~marks[node] & (Fallen | Ours | Taken)))
 				continue;
-			std::vector<Target> & route = carried.targets[leg->captain];
-			if(route.empty() || route.back().node != leg->to)
-				route.push_back(Target{leg->to, leg->learn});
+			int taker = -1;
+			for(const Order & order : orders)
+				if(const auto * leg = std::get_if<Leg>(&order); leg && leg->to == static_cast<Node>(node))
+					taker = leg->captain;
+			if(taker >= 0)
+				reached.emplace(taker, static_cast<Node>(node));
 		}
+		marks = evening.marks;
 	});
+	for(const Leg & leg : legs)
+	{
+		if(!reached.contains({leg.captain, leg.to}))
+			continue;
+		std::vector<Target> & route = carried.targets[leg.captain];
+		if(std::none_of(route.begin(), route.end(), [&](const Target & kept) { return kept.node == leg.to; }))
+			route.push_back(Target{leg.to, leg.learn});
+	}
 	for(size_t captain = 0; captain < plan.targets.size(); ++captain)
 		for(const Target & target : plan.targets[captain])
 		{

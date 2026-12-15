@@ -1714,6 +1714,42 @@ void buyAll(Season & season, const std::vector<std::unique_ptr<Land>> & lands, c
 		lands[i]->first = keptLands[i];
 }
 
+void carryScore(const Season & season, const Bred & bred, int span)
+{
+	const Atlas & atlas = season.rulebook.atlas();
+	const Plan raw = itinerary(season.rulebook, season.first, bred.plan, season.lastDay, span);
+	const Plan carried = settle(lift(raw, atlas), atlas);
+	const Plan lifted = settle(lift(bred.plan, atlas), atlas);
+	std::printf("carryscore morning %d", season.first.day);
+	for(const Plan * plan : {&bred.plan, &carried, &lifted, &raw})
+	{
+		std::printf(plan == &bred.plan ? " winner" : (plan == &carried ? " itinerary" : (plan == &lifted ? " lifted" : " raw")));
+		for(uint64_t seed : season.seeds)
+			std::printf(" %.0f", season.month(*plan, seed));
+		std::printf(" mean %.0f", season.score(*plan));
+	}
+	std::printf("\n");
+	const char * words[] = {"fell", "ours", "taken", "build", "levy"};
+	for(const Plan * plan : {&bred.plan, &raw})
+	{
+		const char * name = plan == &bred.plan ? "winner" : "raw";
+		for(size_t c = 0; c < plan->targets.size(); ++c)
+		{
+			std::printf("carrylegs morning %d %s captain %zu", season.first.day, name, c);
+			for(const Target & target : plan->targets[c])
+				std::printf(" %d", atlas.node(target.node).kind == NodeKind::Place ? atlas.place(target.node)->id : -static_cast<int>(atlas.node(target.node).kind) - 1);
+			std::printf("\n");
+		}
+		Position position = season.first;
+		position.random = season.seeds.front();
+		std::printf("carrypromises morning %d %s", season.first.day, name);
+		for(const Promise & promise : promises(season.rulebook, position, *plan, season.lastDay, season.lastDay - season.first.day + 1))
+			if(promise.kind != Pledge::Levy)
+				std::printf(" d%d:%s:%d:%d", promise.day, words[static_cast<int>(promise.kind)], promise.id, promise.by);
+		std::printf("\n");
+	}
+}
+
 void promises(const Season & season, const Bred & bred, int span)
 {
 	const Start & start = season.rulebook.atlas().start();
@@ -1847,7 +1883,7 @@ int mornings(const Args & args)
 		const std::unique_ptr<Breeder> weighing = asked.empty() ? nullptr : std::make_unique<Neighbourhood>(static_cast<int>(args.number("ranked", 10)), asked);
 		Bred bred = breedMorning(weighing ? *weighing : *breeder, season, before, months, static_cast<uint64_t>(args.number("seed", day)), args.text("general", "bred") == "strongest");
 		int was = carried.lead;
-		carried = lift(bred.plan, atlas);
+		carried = lift(args.has("itinerary") ? itinerary(rules, season.first, bred.plan, season.lastDay, 5) : bred.plan, atlas);
 		std::printf("day %d general %d was %d settled %d carried %.0f bred %.0f kept %d:", day, carried.lead, was, before.lead, season.score(before), bred.worth, bred.kept);
 		tally(start, carried.lead);
 		if(args.has("landfights"))
@@ -1870,6 +1906,8 @@ int mornings(const Args & args)
 			buyAll(season, lands, bred);
 		if(args.has("promises"))
 			promises(season, bred, static_cast<int>(args.number("promises", 6)));
+		if(args.has("carryscore"))
+			carryScore(season, bred, static_cast<int>(args.number("carryscore", 5)));
 		if(args.has("capture") && &file == &args.words.back())
 			capture(season, bred, static_cast<int>(args.number("capture", 3)));
 		if(args.has("rivals") && &file == &args.words.back())
