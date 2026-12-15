@@ -1242,10 +1242,11 @@ std::vector<int> Rulebook::due(const Position & position, int seat, const std::v
 
 Resources Rulebook::kept(const Position & position, const std::vector<std::vector<int>> & builds, int horizon) const
 {
-	if(horizon <= 0)
+	if(horizon <= 0 && builds.empty())
 		return kept(position);
+	const bool whole = horizon <= 0;
 	const Start & start = atlas_.start();
-	const int64_t budget = position.purse[Res::Gold] + position.income[Res::Gold] * horizon;
+	const int64_t budget = whole ? std::numeric_limits<int64_t>::max() : position.purse[Res::Gold] + position.income[Res::Gold] * horizon;
 	static const std::vector<int> none;
 	Resources kept;
 	for(size_t seat = 0; seat < position.seats.size(); ++seat)
@@ -1255,7 +1256,7 @@ Resources Rulebook::kept(const Position & position, const std::vector<std::vecto
 			continue;
 		kept += waitingCost(position, static_cast<int>(seat));
 		const std::vector<int> & order = seat < builds.size() ? builds[seat] : none;
-		for(int index : due(position, static_cast<int>(seat), order, horizon, budget))
+		for(int index : due(position, static_cast<int>(seat), order, whole ? std::numeric_limits<int>::max() : horizon, budget))
 			kept += town.buildings[index].cost;
 	}
 	return kept;
@@ -1271,7 +1272,7 @@ Resources Rulebook::sell(Position & position, const std::vector<std::vector<int>
 		open = open || (i != gold && prices.amount[i] > 0 && position.purse.amount[i] > 0);
 	if(!open)
 		return sold;
-	const Resources held = horizon > 0 ? kept(position, builds, horizon) : kept(position);
+	const Resources held = kept(position, builds, horizon);
 	for(int i = 0; i < ResCount; ++i)
 	{
 		const int64_t spare = position.purse.amount[i] - held.amount[i];
