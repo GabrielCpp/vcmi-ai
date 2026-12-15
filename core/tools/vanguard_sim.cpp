@@ -1239,6 +1239,33 @@ void refusedLines(const Rulebook & rules, const Season & season, const Legs & le
 	});
 }
 
+void dayLines(const Rulebook & rules, const Season & season, const Plan & plan, int lastDay)
+{
+	const Start & start = rules.atlas().start();
+	Position position = season.first;
+	position.random = season.seeds.front();
+	vanguard::sim::play(rules, position, plan, std::min(lastDay, season.lastDay), [&](const Position & evening) {
+		int64_t experience = 0;
+		std::string walked;
+		for(const Captain & hero : evening.captains)
+		{
+			experience += hero.experience;
+			const Tile & tile = rules.atlas().node(hero.at).tile;
+			walked += " " + std::to_string(hero.alive ? hero.daily - hero.points : 0) + "@" + std::to_string(tile.x) + "," + std::to_string(tile.y) + "/" + std::to_string(hero.army.total());
+		}
+		int hall = 0;
+		if(!start.towns.empty() && !evening.seats.empty())
+			for(size_t i = 0; i < start.towns.front().buildings.size() && i < evening.seats.front().built.size(); ++i)
+				if(evening.seats.front().built[i] && start.towns.front().buildings[i].id >= 10 && start.towns.front().buildings[i].id <= 13)
+					hall = std::max(hall, start.towns.front().buildings[i].id - 9);
+		if(!start.towns.empty() && !evening.seats.empty())
+			for(size_t i = 0; i < start.towns.front().buildings.size() && i < evening.seats.front().built.size(); ++i)
+				if(evening.seats.front().built[i])
+					walked = " " + std::to_string(start.towns.front().buildings[i].id) + walked;
+		std::printf("  legs day %d income %lld gold %lld found %lld sold %lld built %lld troops %lld hired %lld experience %lld hall %d walked%s\n", evening.day, static_cast<long long>(evening.income[Res::Gold]), static_cast<long long>(evening.purse[Res::Gold]), static_cast<long long>(evening.tally.foundGold), static_cast<long long>(evening.tally.soldGold), static_cast<long long>(evening.tally.buildGold), static_cast<long long>(evening.tally.troopGold), static_cast<long long>(evening.tally.hireGold), static_cast<long long>(experience), hall, walked.c_str());
+	});
+}
+
 void followed(const Args & args, const Rulebook & rules, const Season & season, const Plan & bred)
 {
 	const Atlas & atlas = rules.atlas();
@@ -1271,6 +1298,7 @@ void followed(const Args & args, const Rulebook & rules, const Season & season, 
 	}
 	std::printf("  legs reached %d of %d listed, %zu unmatched\n", reached, listed, legs.unmatched.size());
 	refusedLines(rules, season, legs, end);
+	dayLines(rules, season, legs.plan, 28);
 	std::printf("  legs %.0f against bred %.0f\n", season.score(legs.plan), season.score(bred));
 	fidelityLine(rules, season, legs.plan, 14);
 	orders(rules, season, legs.plan, args.has("trace"));
