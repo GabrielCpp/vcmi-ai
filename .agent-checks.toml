@@ -1,0 +1,6 @@
+[[check-clones.coincidence]]
+files = ["core/include/vanguard/sim/stage.h", "core/tests/scripted_game.h"]
+reasons = [
+  "stage.h declares every override of the Game port because the stage answers the turn runner on the simulated map",
+  "scripted_game.h declares every override of the Game port because the scripted fake answers the core tests from a script",
+]

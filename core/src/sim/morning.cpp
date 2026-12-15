@@ -51,6 +51,15 @@ void reveal(Ground & ground, const Atlas & atlas, const Position & position)
 
 }
 
+std::vector<int> heroIds(const Start & start, const Position & position)
+{
+	std::vector<int> ids;
+	int next = freshId(start);
+	for(size_t i = 0; i < position.captains.size(); ++i)
+		ids.push_back(i < start.heroes.size() ? start.heroes[i].id : next++);
+	return ids;
+}
+
 Start morning(const Rulebook & rulebook, const Position & position, bool fogged)
 {
 	const Atlas & atlas = rulebook.atlas();
@@ -63,13 +72,11 @@ Start morning(const Rulebook & rulebook, const Position & position, bool fogged)
 	start.rules.tavern = position.tavern;
 	reveal(start.ground, atlas, position);
 
-	std::vector<int> ids;
-	int next = freshId(was);
+	const std::vector<int> ids = heroIds(was, position);
 	start.heroes.clear();
 	for(size_t i = 0; i < position.captains.size(); ++i)
 	{
-		const int id = i < was.heroes.size() ? was.heroes[i].id : next++;
-		ids.push_back(id);
+		const int id = ids[i];
 		const Captain & captain = position.captains[i];
 		if(!captain.alive || captain.at == NoNode)
 			continue;
