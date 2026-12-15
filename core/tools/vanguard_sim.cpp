@@ -1713,6 +1713,38 @@ void buyAll(Season & season, const std::vector<std::unique_ptr<Land>> & lands, c
 		lands[i]->first = keptLands[i];
 }
 
+void promises(const Season & season, const Bred & bred, int span)
+{
+	const Start & start = season.rulebook.atlas().start();
+	const int morning = season.first.day;
+	Position position = season.first;
+	position.random = season.seeds.front();
+	std::vector<uint8_t> marks = position.marks;
+	std::vector<uint8_t> built = position.seats.empty() ? std::vector<uint8_t>{} : position.seats.front().built;
+	int64_t troops = dayRow(position).tally.troopGold;
+	vanguard::sim::play(season.rulebook, position, bred.plan, morning + span - 1, [&](const Position & at) {
+		for(size_t i = 0; i < at.marks.size() && i < start.places.size(); ++i)
+		{
+			const bool fell = (at.marks[i] & Fallen) && !(marks[i] & Fallen);
+			const bool ours = (at.marks[i] & Ours) && !(marks[i] & Ours);
+			const bool taken = (at.marks[i] & Taken) && !(marks[i] & Taken);
+			if(fell || ours || taken)
+				std::printf("promise morning %d day %d place %d %s %s\n", morning, at.day, start.places[i].id, start.places[i].kind.c_str(), fell ? "fell" : (ours ? "ours" : "taken"));
+		}
+		marks = at.marks;
+		for(size_t b = 0; !at.seats.empty() && !start.towns.empty() && b < built.size() && b < at.seats.front().built.size(); ++b)
+			if(at.seats.front().built[b] && !built[b])
+			{
+				built[b] = true;
+				std::printf("promise morning %d day %d build %d\n", morning, at.day, start.towns.front().buildings[b].id);
+			}
+		const int64_t now = dayRow(at).tally.troopGold;
+		if(now > troops)
+			std::printf("promise morning %d day %d levy %lld\n", morning, at.day, static_cast<long long>(now - troops));
+		troops = now;
+	});
+}
+
 void capture(Season & season, const Bred & bred, int reach)
 {
 	const Atlas & atlas = season.rulebook.atlas();
@@ -1841,6 +1873,8 @@ int mornings(const Args & args)
 			hireSplit(args, season, lands, before, bred, months);
 		if(args.has("buyall") && &file == &args.words.back())
 			buyAll(season, lands, bred);
+		if(args.has("promises"))
+			promises(season, bred, static_cast<int>(args.number("promises", 6)));
 		if(args.has("capture") && &file == &args.words.back())
 			capture(season, bred, static_cast<int>(args.number("capture", 3)));
 		if(args.has("rivals") && &file == &args.words.back())
