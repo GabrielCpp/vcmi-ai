@@ -810,6 +810,7 @@ int roll(const Args & args)
 	drill.boldness = args.real("boldness", MeasuredBoldness);
 	drill.strongestLeads = args.text("general", "strongest") == "strongest";
 	drill.buyAll = args.has("buy-all");
+	drill.itinerary = args.has("itinerary");
 	if(args.has("turn-ms"))
 		drill.time = std::chrono::milliseconds(static_cast<int64_t>(args.number("turn-ms", 6000)));
 	if(args.has("rolling"))

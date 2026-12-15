@@ -273,6 +273,8 @@ void VanguardAI::choosePlanner()
 	drill.strongestLeads = !general || std::string(general) != "bred";
 	const char * buyAll = std::getenv("VANGUARD_BUY_ALL");
 	drill.buyAll = buyAll && std::string(buyAll) == "1";
+	const char * itinerary = std::getenv("VANGUARD_ITINERARY");
+	drill.itinerary = itinerary && std::string(itinerary) == "1";
 	const char * judge = std::getenv("VANGUARD_WORTH");
 	const std::string scored = judge ? judge : "army";
 	int alone = drill.ahead;

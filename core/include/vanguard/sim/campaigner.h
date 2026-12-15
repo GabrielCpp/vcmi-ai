@@ -66,6 +66,7 @@ struct Drill
 	double leadMargin = 0.5;
 	bool strongestLeads = false;
 	bool buyAll = false;
+	bool itinerary = false;
 	double boldness = MeasuredBoldness;
 };
 

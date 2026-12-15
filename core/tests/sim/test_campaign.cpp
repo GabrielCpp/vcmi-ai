@@ -341,6 +341,42 @@ TEST(Play, ATargetOrderIsFollowed)
 	EXPECT_EQ(aThenC.captains[0].at, atlas.placeNode(c));
 }
 
+TEST(Play, TheItineraryNamesTheDwellingThePlayOutReachesOnDayThree)
+{
+	Start start = grass(40, 3);
+	addHero(start, 0, 0);
+	const int dwelling = addPlace(start, 30, 0);
+	start.places[dwelling].kind = "dwelling";
+	start.places[dwelling].renewal = Renewal::Weekly;
+	start.places[dwelling].gift.once[Res::Gold] = 1000;
+	FixedOdds odds;
+	Atlas atlas(start, quiet());
+	Rulebook rules(atlas, odds);
+	const Plan plan;
+	Position reached = play(rules, first(atlas, 1), plan, 3);
+	ASSERT_TRUE(reached.marks[atlas.placeNode(dwelling)] & Ours);
+	Position second = play(rules, first(atlas, 1), plan, 1);
+	ASSERT_FALSE(second.marks[atlas.placeNode(dwelling)] & Ours);
+	const Plan carried = itinerary(rules, first(atlas, 1), plan, 3, 5);
+	ASSERT_EQ(carried.targets.size(), 1u);
+	EXPECT_EQ(carried.targets[0], (std::vector<Target>{Target{atlas.placeNode(dwelling), false}}));
+}
+
+TEST(Play, KeepingOpenDropsAPlaceAlreadyOursAndKeepsTheRest)
+{
+	Start start = grass(12, 12);
+	addHero(start, 0, 0);
+	const int owned = addPlace(start, 0, 5);
+	const int open = addPlace(start, 5, 0);
+	Atlas atlas(start, quiet());
+	Position position = first(atlas, 1);
+	position.marks[atlas.placeNode(owned)] |= Ours;
+	Plan plan;
+	plan.targets = {{{atlas.placeNode(owned), false}, {atlas.placeNode(open), false}}};
+	keepOpen(plan, position, atlas);
+	EXPECT_EQ(plan.targets[0], (std::vector<Target>{Target{atlas.placeNode(open), false}}));
+}
+
 TEST(Play, APlannedDwellingTheSeatCannotAffordIsPassedOver)
 {
 	Start start = grass(12, 12);

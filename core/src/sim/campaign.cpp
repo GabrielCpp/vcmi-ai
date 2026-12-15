@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 
 namespace vanguard::sim
 {
@@ -1291,6 +1292,74 @@ std::vector<DayRow> ahead(const Rulebook & rulebook, Position position, const Pl
 	return rows;
 }
 
+namespace
+{
+
+void playOut(const Rulebook & rulebook, Position & position, const Plan & plan, int lastDay, int span, const std::function<void(const Position &, const std::vector<Order> &)> & evening)
+{
+	std::vector<Order> orders;
+	const int end = position.day + span - 1;
+	Context context{rulebook, rulebook.atlas(), plan, std::max(lastDay, end), &orders, {}};
+	position.lead = plan.lead;
+	position.shares = plan.shares;
+	position.hold = plan.hold;
+	while(position.day <= end)
+	{
+		orders.clear();
+		day(context, position);
+		evening(position, orders);
+		if(position.day >= end)
+			break;
+		rulebook.dawn(position);
+	}
+}
+
+}
+
+Plan itinerary(const Rulebook & rulebook, Position position, const Plan & plan, int lastDay, int span)
+{
+	Plan carried = plan;
+	carried.targets.assign(std::max(plan.targets.size(), position.captains.size()), {});
+	playOut(rulebook, position, plan, lastDay, span, [&](const Position &, const std::vector<Order> & orders)
+	{
+		for(const Order & order : orders)
+		{
+			const auto * leg = std::get_if<Leg>(&order);
+			if(!leg || leg->captain < 0 || leg->to == NoNode || static_cast<size_t>(leg->captain) >= carried.targets.size())
+				continue;
+			std::vector<Target> & route = carried.targets[leg->captain];
+			if(route.empty() || route.back().node != leg->to)
+				route.push_back(Target{leg->to, leg->learn});
+		}
+	});
+	for(size_t captain = 0; captain < plan.targets.size(); ++captain)
+		for(const Target & target : plan.targets[captain])
+		{
+			std::vector<Target> & route = carried.targets[captain];
+			if(std::none_of(route.begin(), route.end(), [&](const Target & kept) { return kept.node == target.node; }))
+				route.push_back(target);
+		}
+	while(!carried.targets.empty() && carried.targets.back().empty())
+		carried.targets.pop_back();
+	return carried;
+}
+
+void keepOpen(Plan & plan, const Position & position, const Atlas & atlas)
+{
+	for(size_t captain = 0; captain < plan.targets.size() && captain < position.captains.size(); ++captain)
+	{
+		const Node at = position.captains[captain].at;
+		std::erase_if(plan.targets[captain], [&](const Target & target)
+		{
+			if(target.node < 0 || target.node >= atlas.size())
+				return true;
+			if(atlas.node(target.node).kind == NodeKind::Place && (position.marks[target.node] & Ours))
+				return true;
+			return atlas.far(at, target.node) < 0;
+		});
+	}
+}
+
 std::vector<Promise> promises(const Rulebook & rulebook, Position position, const Plan & plan, int lastDay, int span)
 {
 	std::vector<Promise> out;
@@ -1298,17 +1367,9 @@ std::vector<Promise> promises(const Rulebook & rulebook, Position position, cons
 	std::vector<uint8_t> marks = position.marks;
 	std::vector<Seat> seats = position.seats;
 	int64_t troops = position.tally.troopGold;
-	const int end = position.day + span - 1;
-	std::vector<Order> orders;
-	Context context{rulebook, rulebook.atlas(), plan, std::max(lastDay, end), &orders, {}};
-	position.lead = plan.lead;
-	position.shares = plan.shares;
-	position.hold = plan.hold;
 	const auto heroOf = [&](int captain) { return captain < 0 ? -1 : (static_cast<size_t>(captain) < start.heroes.size() ? start.heroes[captain].id : -10 - captain); };
-	while(position.day <= end)
+	playOut(rulebook, position, plan, lastDay, span, [&](const Position &, const std::vector<Order> & orders)
 	{
-		orders.clear();
-		day(context, position);
 		for(size_t i = 0; i < position.marks.size() && i < start.places.size(); ++i)
 		{
 			const uint8_t fresh = static_cast<uint8_t>(position.marks[i] & ~marks[i]);
@@ -1333,10 +1394,7 @@ std::vector<Promise> promises(const Rulebook & rulebook, Position position, cons
 		if(position.tally.troopGold > troops)
 			out.push_back(Promise{position.day, Pledge::Levy, -1, -1, position.tally.troopGold - troops});
 		troops = position.tally.troopGold;
-		if(position.day >= end)
-			break;
-		rulebook.dawn(position);
-	}
+	});
 	return out;
 }
 

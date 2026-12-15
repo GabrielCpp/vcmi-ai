@@ -64,6 +64,8 @@ struct Index
 
 }
 
+constexpr int ItinerarySpan = 5;
+
 Brief lift(const Plan & plan, const Atlas & atlas)
 {
 	const Start & start = atlas.start();
@@ -227,6 +229,8 @@ bool Campaigner::playRound(Game & game, int round, TurnReport & report)
 		season.seeds.push_back(static_cast<uint64_t>(day) * 1000 + i);
 	Plan carriedPlan = settle(carried, atlas);
 	carriedPlan.habits.buyAll = drill.buyAll;
+	if(drill.itinerary)
+		keepOpen(carriedPlan, season.first, atlas);
 	const auto scouted = std::chrono::steady_clock::now();
 	if(drill.strongestLeads)
 		season.lead = leader(season.first, carriedPlan.lead, LeaderKeep);
@@ -241,7 +245,7 @@ bool Campaigner::playRound(Game & game, int round, TurnReport & report)
 		if(season.score(last.plan) <= heldScore + drill.leadMargin * std::abs(heldScore))
 			last.plan = std::move(held);
 	}
-	carried = lift(last.plan, atlas);
+	carried = lift(drill.itinerary ? itinerary(rulebook, season.first, last.plan, lastDay, ItinerarySpan) : last.plan, atlas);
 	const auto bredAt = std::chrono::steady_clock::now();
 
 	const Land * land = season.seeds.empty() ? nullptr : season.landOf(season.seeds.front());

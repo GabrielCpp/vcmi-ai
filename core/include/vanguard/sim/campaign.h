@@ -128,6 +128,9 @@ struct Promise
 	friend bool operator==(const Promise &, const Promise &) = default;
 };
 
+Plan itinerary(const Rulebook & rulebook, Position position, const Plan & plan, int lastDay, int span);
+void keepOpen(Plan & plan, const Position & position, const Atlas & atlas);
+
 std::vector<Promise> promises(const Rulebook & rulebook, Position position, const Plan & plan, int lastDay, int span);
 
 Position seatsAlone(const Rulebook & rulebook, Position position, int days);
