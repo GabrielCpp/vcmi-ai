@@ -202,7 +202,7 @@ TEST(Breeding, NichesKeepTheBestPlanOfEachKind)
 	EXPECT_EQ(Evolution().breed(bench.season, Plan{}, 400, 1).kinds, 1);
 }
 
-TEST_P(EveryBreeder, ABreederNamesAGeneralWhereOnlyTheWholeArmyBeatsTheGuard)
+TEST_P(EveryBreeder, ABreederGathersTheWholeArmyWhereOnlyItBeatsTheGuard)
 {
 	Start start = townStart();
 	addHero(start, 6, 6);
@@ -219,7 +219,6 @@ TEST_P(EveryBreeder, ABreederNamesAGeneralWhereOnlyTheWholeArmyBeatsTheGuard)
 	Season season{rules, worth, reckoning, first(atlas, 1), 8, {1, 2}, {}};
 	EXPECT_EQ(season.score(Plan{}), 2000.0);
 	Bred bred = GetParam()->breed(season, Plan{}, 400, 1);
-	EXPECT_GE(bred.plan.lead, 0);
 	EXPECT_GT(bred.worth, 4100.0);
 }
 
@@ -316,4 +315,21 @@ TEST(Breeding, APinnedGeneralSurvivesEveryMutation)
 	from.lead = -1;
 	Bred bred = Niches().breed(season, from, 600, 1);
 	EXPECT_EQ(bred.plan.lead, 1);
+}
+
+TEST(Breeding, ANeighbourhoodSendsTheTownsTroopsToTheHeroWhoNeedsThemForTheGuard)
+{
+	Start start = meetingStart();
+	start.purse[Res::Gold] = 0;
+	const int hoard = static_cast<int>(start.places.size()) - 1;
+	start.places[hoard].gift.army = Army(4000);
+	Atlas atlas(start, quiet());
+	RatioOdds odds;
+	Rulebook rules(atlas, odds);
+	ArmyWorth worth;
+	LastEvening reckoning;
+	Season season{rules, worth, reckoning, first(atlas, 1), 4, {1, 2}, {}};
+	season.lead = 1;
+	Bred bred = Neighbourhood().breed(season, Plan{}, 600, 1);
+	EXPECT_TRUE(season.end(bred.plan, 1).marks[atlas.placeNode(hoard)] & Fallen);
 }

@@ -393,7 +393,9 @@ enum class Cut
 	Few,
 	Tail,
 	Habit,
-	Move
+	Move,
+	Share,
+	Meeting
 };
 
 enum class Mend
@@ -403,7 +405,7 @@ enum class Mend
 	Build
 };
 
-constexpr int Cuts = 4;
+constexpr int Cuts = 6;
 constexpr int Mends = 3;
 
 constexpr int Segment = 25;
@@ -529,7 +531,7 @@ int distance(const Atlas & atlas, Node from, Node to)
 	return way ? way->cost : std::numeric_limits<int>::max() / 2;
 }
 
-void cut(Plan & plan, Cut kind, const Start & start, Dice & dice)
+void cut(Plan & plan, Cut kind, const Start & start, int firstDay, int lastDay, Dice & dice)
 {
 	std::vector<std::pair<int, int>> items;
 	for(size_t c = 0; c < plan.targets.size(); ++c)
@@ -598,6 +600,38 @@ void cut(Plan & plan, Cut kind, const Start & start, Dice & dice)
 		if(static_cast<int>(plan.targets.size()) <= to)
 			plan.targets.resize(to + 1);
 		plan.targets[to].insert(plan.targets[to].begin() + dice.below(static_cast<int>(plan.targets[to].size()) + 1), moved);
+		return;
+	}
+	case Cut::Share:
+	{
+		const int captains = captainsOf(plan, start);
+		if(plan.shares.empty())
+		{
+			plan.shares.assign(captains, 0);
+			plan.shares[std::clamp(plan.lead, 0, captains - 1)] = 1;
+			plan.hold = 0;
+		}
+		else if(static_cast<int>(plan.shares.size()) < captains)
+			plan.shares.resize(captains, 0);
+		constexpr int Weights[] = {0, 1, 2, 4};
+		const int pick = dice.below(captains + 1);
+		int & weight = pick == captains ? plan.hold : plan.shares[pick];
+		weight = Weights[dice.below(4)];
+		return;
+	}
+	case Cut::Meeting:
+	{
+		const int captains = captainsOf(plan, start);
+		if(!plan.meets.empty() && dice.below(2) == 0)
+		{
+			plan.meets.erase(plan.meets.begin() + dice.below(static_cast<int>(plan.meets.size())));
+			return;
+		}
+		if(captains < 2)
+			return;
+		const int giver = dice.below(captains);
+		const int taker = (giver + 1 + dice.below(captains - 1)) % captains;
+		plan.meets.push_back(Meet{firstDay + dice.below(std::max(1, lastDay - firstDay + 1)), giver, taker});
 		return;
 	}
 	}
@@ -689,7 +723,7 @@ public:
 			Plan child = current;
 			const int cutKind = cuts.spin(dice);
 			const int mendKind = mends.spin(dice);
-			cut(child, static_cast<Cut>(cutKind), start, dice);
+			cut(child, static_cast<Cut>(cutKind), start, season.first.day, season.lastDay, dice);
 			mend(child, static_cast<Mend>(mendKind), goals);
 			pin(child, pinned);
 			if(season.lead >= 0)

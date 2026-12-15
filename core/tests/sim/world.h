@@ -162,6 +162,23 @@ inline Start townStart()
 	return start;
 }
 
+inline Start meetingStart()
+{
+	Start start = townStart();
+	start.heroes[0].tile = {6, 6, 0};
+	start.towns[0].garrison = Army(3000);
+	start.rules.hireToken = 40;
+	addHero(start, 0, 11);
+	start.heroes[1].army = Army(5000);
+	start.heroes[1].points = 0;
+	start.heroes[1].daily = 0;
+	addHero(start, 10, 6);
+	start.heroes[2].army = Army(100);
+	int guard = addPlace(start, 11, 6);
+	start.places[guard].guard = 1500;
+	return start;
+}
+
 inline BuildingSpec building(int id, int64_t gold)
 {
 	BuildingSpec spec;
