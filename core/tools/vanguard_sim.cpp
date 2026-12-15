@@ -5,6 +5,7 @@
 #include "vanguard/sim/campaigner.h"
 #include "vanguard/sim/chooser.h"
 #include "vanguard/sim/sightings.h"
+#include "vanguard/sim/legs.h"
 #include "vanguard/sim/start.h"
 #include "vanguard/sim/worth.h"
 
@@ -1167,6 +1168,39 @@ Plan forced(const Args & args, const Atlas & atlas, Plan plan)
 	return plan;
 }
 
+void followed(const Args & args, const Rulebook & rules, const Season & season, const Plan & bred)
+{
+	const Atlas & atlas = rules.atlas();
+	const Start & start = atlas.start();
+	std::ifstream file(args.text("legs", ""));
+	const Legs legs = routed(atlas, bred, file);
+	std::printf("  legs unmatched %zu:", legs.unmatched.size());
+	for(const std::string & stop : legs.unmatched)
+		std::printf(" %s", stop.c_str());
+	std::printf("\n");
+	Position position = season.first;
+	position.random = season.seeds.front();
+	const Position end = vanguard::sim::play(rules, position, legs.plan, season.lastDay, [](const Position &) {});
+	int listed = 0;
+	int reached = 0;
+	for(size_t captain = 0; captain < legs.places.size(); ++captain)
+	{
+		std::printf("  legs hero %zu missed:", captain);
+		for(int place : legs.places[captain])
+		{
+			++listed;
+			if(static_cast<size_t>(place) < end.marks.size() && (end.marks[place] & (Taken | Fallen | Ours)))
+				++reached;
+			else
+				std::printf(" %s@%d,%d", start.places[place].kind.c_str(), start.places[place].tile.x, start.places[place].tile.y);
+		}
+		std::printf("\n");
+	}
+	std::printf("  legs reached %d of %d listed, %zu unmatched\n", reached, listed, legs.unmatched.size());
+	std::printf("  legs %.0f against bred %.0f\n", season.score(legs.plan), season.score(bred));
+	orders(rules, season, legs.plan, args.has("trace"));
+}
+
 void landsLine(const Season & season, const Plan & plan)
 {
 	double won = 0.0;
@@ -1320,7 +1354,7 @@ int mornings(const Args & args)
 		Plan before = settle(args.has("fresh") ? Brief{} : carried, atlas);
 		const std::vector<Opening> asked = openingsAsked(atlas, args.text("weigh", ""));
 		const std::unique_ptr<Breeder> weighing = asked.empty() ? nullptr : std::make_unique<Neighbourhood>(static_cast<int>(args.number("ranked", 10)), asked);
-		Bred bred = breedMorning(weighing ? *weighing : *breeder, season, before, months, static_cast<uint64_t>(day), args.text("general", "bred") == "strongest");
+		Bred bred = breedMorning(weighing ? *weighing : *breeder, season, before, months, static_cast<uint64_t>(args.number("seed", day)), args.text("general", "bred") == "strongest");
 		int was = carried.lead;
 		carried = lift(bred.plan, atlas);
 		std::printf("day %d general %d was %d settled %d carried %.0f bred %.0f kept %d:", day, carried.lead, was, before.lead, season.score(before), bred.worth, bred.kept);
@@ -1339,6 +1373,8 @@ int mornings(const Args & args)
 			spot(atlas, asked[a].goal);
 			std::printf(" worth %.0f (%.0f below #1)\n", bred.asked[a].worth, bred.worth - bred.asked[a].worth);
 		}
+		if(args.has("legs"))
+			followed(args, rules, season, bred.plan);
 		if(args.has("force") || args.has("raise"))
 		{
 			const Plan told = forced(args, atlas, bred.plan);
