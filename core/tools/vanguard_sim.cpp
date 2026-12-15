@@ -809,6 +809,7 @@ int roll(const Args & args)
 	drill.lands = static_cast<int>(args.number("lands", 3));
 	drill.boldness = args.real("boldness", MeasuredBoldness);
 	drill.strongestLeads = args.text("general", "strongest") == "strongest";
+	drill.buyAll = args.has("buy-all");
 	if(args.has("turn-ms"))
 		drill.time = std::chrono::milliseconds(static_cast<int64_t>(args.number("turn-ms", 6000)));
 	if(args.has("rolling"))
@@ -1752,6 +1753,7 @@ int mornings(const Args & args)
 			season.lands = {whole.get()};
 		}
 		Plan before = settle(args.has("fresh") ? Brief{} : carried, atlas);
+		before.habits.buyAll = args.has("buy-all");
 		const std::vector<Opening> asked = openingsAsked(atlas, args.text("weigh", ""));
 		const std::unique_ptr<Breeder> weighing = asked.empty() ? nullptr : std::make_unique<Neighbourhood>(static_cast<int>(args.number("ranked", 10)), asked);
 		Bred bred = breedMorning(weighing ? *weighing : *breeder, season, before, months, static_cast<uint64_t>(args.number("seed", day)), args.text("general", "bred") == "strongest");

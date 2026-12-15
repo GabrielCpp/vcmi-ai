@@ -271,6 +271,8 @@ void VanguardAI::choosePlanner()
 		beyond = std::make_shared<Truth>([this]() { return survey(*cb, playerID, foes, true); });
 	const char * general = std::getenv("VANGUARD_GENERAL");
 	drill.strongestLeads = !general || std::string(general) != "bred";
+	const char * buyAll = std::getenv("VANGUARD_BUY_ALL");
+	drill.buyAll = buyAll && std::string(buyAll) == "1";
 	const char * judge = std::getenv("VANGUARD_WORTH");
 	const std::string scored = judge ? judge : "army";
 	int alone = drill.ahead;

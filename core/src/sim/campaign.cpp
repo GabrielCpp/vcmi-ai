@@ -1186,6 +1186,9 @@ void day(Context & context, Position & position)
 	for(const Hiring & hire : context.plan.hires)
 		if(hire.day == position.day && hire.seat >= 0 && hire.seat < seats && context.rulebook.hire(position, hire.seat) && context.orders)
 			context.orders->push_back(Call{hire.seat});
+	if(habits.buyAll)
+		for(int s = 0; s < seats; ++s)
+			levy(context, position, s, 0);
 	if(habits.troopsFirst)
 	{
 		context.keep = saving(context, position);

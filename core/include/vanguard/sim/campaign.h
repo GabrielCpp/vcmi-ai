@@ -35,6 +35,7 @@ struct Habits
 	bool book = true;
 	bool forge = true;
 	bool troopsFirst = false;
+	bool buyAll = false;
 	double courierShare = 0.25;
 	bool couriers = false;
 

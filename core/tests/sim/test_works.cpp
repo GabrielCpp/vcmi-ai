@@ -207,3 +207,14 @@ TEST(Works, BuysTroopsOnADayFarFromAnIncomeBuilding)
 	plan.habits.troopsFirst = true;
 	EXPECT_TRUE(levies(world, plan));
 }
+
+TEST(Works, BuysEveryWaitingTroopBeforeAnIncomeBuildingWhenTheSeatBuysAll)
+{
+	Start start = stocked(true);
+	start.purse[Res::Gold] = 1000;
+	World world(start);
+	Plan plan;
+	plan.builds = {{Hall}};
+	plan.habits.buyAll = true;
+	EXPECT_TRUE(levies(world, plan));
+}

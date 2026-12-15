@@ -225,7 +225,8 @@ bool Campaigner::playRound(Game & game, int round, TurnReport & report)
 	}
 	for(int i = 0; i < drill.seeds; ++i)
 		season.seeds.push_back(static_cast<uint64_t>(day) * 1000 + i);
-	const Plan carriedPlan = settle(carried, atlas);
+	Plan carriedPlan = settle(carried, atlas);
+	carriedPlan.habits.buyAll = drill.buyAll;
 	const auto scouted = std::chrono::steady_clock::now();
 	if(drill.strongestLeads)
 		season.lead = leader(season.first, carriedPlan.lead, LeaderKeep);
