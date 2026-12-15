@@ -1729,7 +1729,12 @@ void promises(const Season & season, const Bred & bred, int span)
 		else
 		{
 			const auto place = std::find_if(start.places.begin(), start.places.end(), [&](const PlaceSpec & p) { return p.id == promise.id; });
-			std::printf("promise morning %d day %d place %d %s %s\n", morning, promise.day, promise.id, place == start.places.end() ? "?" : place->kind.c_str(), words[static_cast<int>(promise.kind)]);
+			const Node node = static_cast<Node>(place - start.places.begin());
+			bool named = false;
+			for(const std::vector<Target> & targets : bred.plan.targets)
+				for(const Target & target : targets)
+					named = named || target.node == node;
+			std::printf("promise morning %d day %d place %d %s %s hero %d %s\n", morning, promise.day, promise.id, place == start.places.end() ? "?" : place->kind.c_str(), words[static_cast<int>(promise.kind)], promise.by, named ? "named" : "filled");
 		}
 	}
 }
