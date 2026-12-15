@@ -848,7 +848,22 @@ int roll(const Args & args)
 				int fell = 0;
 				for(Node node = 0; node < atlas.size(); ++node)
 					fell += (position.marks[node] & Fallen) && !(before[node] & Fallen) ? 1 : 0;
-				std::printf("day %d rounds %zu fell %d unseen %d\n", day, turn.roundEnds.size(), fell, stage.unseenFights());
+				int64_t waiting = 0;
+				int64_t townIncome = 0;
+				for(int seat = 0; seat < static_cast<int>(position.seats.size()); ++seat)
+				{
+					if(!rules.holds(position, seat))
+						continue;
+					for(int count : position.seats[seat].waiting)
+						waiting += count;
+					for(size_t b = 0; b < setup.start.towns[seat].buildings.size(); ++b)
+						if(position.seats[seat].built[b])
+							townIncome += setup.start.towns[seat].buildings[b].daily[Res::Gold];
+				}
+				int mines = 0;
+				for(size_t place = 0; place < setup.start.places.size(); ++place)
+					mines += setup.start.places[place].kind == "mine" && (position.marks[atlas.placeNode(static_cast<int>(place))] & Ours) ? 1 : 0;
+				std::printf("day %d rounds %zu fell %d unseen %d waiting %lld mines %d towninc %lld\n", day, turn.roundEnds.size(), fell, stage.unseenFights(), static_cast<long long>(waiting), mines, static_cast<long long>(townIncome));
 			}
 		}
 		else if((day - setup.start.day) % every == 0)
