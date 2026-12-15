@@ -1168,12 +1168,52 @@ Plan forced(const Args & args, const Atlas & atlas, Plan plan)
 	return plan;
 }
 
+const char * missedBecause(const Rulebook & rules, const Position & end, size_t captain, int place)
+{
+	if(captain >= end.captains.size())
+		return "unhired";
+	const Captain & hero = end.captains[captain];
+	if(!hero.alive)
+		return "dead";
+	if(hero.army.total() <= 100)
+		return "stripped";
+	if(rules.atlas().far(hero.at, rules.atlas().placeNode(place)) < 0)
+		return "nopath";
+	return "refused";
+}
+
+void fidelityLine(const Rulebook & rules, const Season & season, const Plan & plan, int day)
+{
+	const Start & start = rules.atlas().start();
+	Position position = season.first;
+	position.random = season.seeds.front();
+	const Position at = vanguard::sim::play(rules, position, plan, day, [](const Position &) {});
+	const DayRow row = dayRow(at);
+	int towns = 0;
+	int dwellings = 0;
+	for(int seat = 0; seat < static_cast<int>(start.towns.size()); ++seat)
+		if(rules.holds(at, seat))
+			++towns;
+	for(size_t place = 0; place < start.places.size(); ++place)
+		if(place < at.marks.size() && (at.marks[place] & Ours))
+		{
+			if(start.places[place].kind == "town")
+				++towns;
+			if(start.places[place].kind == "dwelling")
+				++dwellings;
+		}
+	int level = 0;
+	for(const Captain & hero : at.captains)
+		level = std::max(level, hero.level);
+	std::printf("  legs fidelity day %d income %lld towns %d dwellings %d won %d level %d\n", row.day, static_cast<long long>(row.income), towns, dwellings, row.won, level);
+}
+
 void followed(const Args & args, const Rulebook & rules, const Season & season, const Plan & bred)
 {
 	const Atlas & atlas = rules.atlas();
 	const Start & start = atlas.start();
 	std::ifstream file(args.text("legs", ""));
-	const Legs legs = routed(atlas, bred, file);
+	const Legs legs = routed(atlas, file);
 	std::printf("  legs unmatched %zu:", legs.unmatched.size());
 	for(const std::string & stop : legs.unmatched)
 		std::printf(" %s", stop.c_str());
@@ -1191,6 +1231,8 @@ void followed(const Args & args, const Rulebook & rules, const Season & season, 
 			++listed;
 			if(static_cast<size_t>(place) < end.marks.size() && (end.marks[place] & (Taken | Fallen | Ours)))
 				++reached;
+			else if(start.places[place].guard > 0)
+				std::printf(" %s@%d,%d:%s", start.places[place].kind.c_str(), start.places[place].tile.x, start.places[place].tile.y, missedBecause(rules, end, captain, place));
 			else
 				std::printf(" %s@%d,%d", start.places[place].kind.c_str(), start.places[place].tile.x, start.places[place].tile.y);
 		}
@@ -1198,6 +1240,7 @@ void followed(const Args & args, const Rulebook & rules, const Season & season, 
 	}
 	std::printf("  legs reached %d of %d listed, %zu unmatched\n", reached, listed, legs.unmatched.size());
 	std::printf("  legs %.0f against bred %.0f\n", season.score(legs.plan), season.score(bred));
+	fidelityLine(rules, season, legs.plan, 14);
 	orders(rules, season, legs.plan, args.has("trace"));
 }
 

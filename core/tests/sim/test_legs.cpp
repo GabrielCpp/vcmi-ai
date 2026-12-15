@@ -39,10 +39,8 @@ TEST(Legs, EachHeroFollowsTheListedStopsInOrder)
 {
 	Map map;
 	Atlas atlas(map.start, quiet());
-	Plan bred;
-	bred.targets = {{Target{atlas.placeNode(map.far), false}}, {}};
 	std::istringstream text("hero 70 8,2,0:monster 3,3,0:resource\nhero 71 15,15,0:mine\n");
-	const Legs legs = routed(atlas, bred, text);
+	const Legs legs = routed(atlas, text);
 	const std::vector<std::vector<Target>> expected = {
 		{Target{atlas.placeNode(map.beast), false}, Target{atlas.placeNode(map.near), false}},
 		{Target{atlas.placeNode(map.far), false}},
@@ -57,7 +55,7 @@ TEST(Legs, AStopOneTileOffMatchesThePlaceAndAFarOneIsReported)
 	Map map;
 	Atlas atlas(map.start, quiet());
 	std::istringstream text("hero 70 4,3,0:resource 12,5,0:chest\n");
-	const Legs legs = routed(atlas, Plan{}, text);
+	const Legs legs = routed(atlas, text);
 	const std::vector<Target> expected = {Target{atlas.placeNode(map.near), false}};
 	EXPECT_EQ(legs.plan.targets.front(), expected);
 	EXPECT_EQ(legs.unmatched, std::vector<std::string>{"12,5,0:chest"});
@@ -68,14 +66,25 @@ TEST(Legs, AnUnknownHeroIsTheNextHireAndHiresJoinThePlan)
 	Map map;
 	Atlas atlas(map.start, quiet());
 	std::istringstream text("hire 2 0\nhero 99 3,3,0:resource\n");
-	Plan bred;
-	bred.habits.caution = 0.95;
-	const Legs legs = routed(atlas, bred, text);
+	const Legs legs = routed(atlas, text);
 	ASSERT_EQ(legs.plan.targets.size(), 3u);
 	const std::vector<Target> expected = {Target{atlas.placeNode(map.near), false}};
 	EXPECT_EQ(legs.plan.targets[2], expected);
 	const std::vector<Hiring> hires = {Hiring{2, 0}};
 	EXPECT_EQ(legs.plan.hires, hires);
 	EXPECT_EQ(legs.plan.habits.heroes, 2);
-	EXPECT_DOUBLE_EQ(legs.plan.habits.caution, 0.95);
+	EXPECT_DOUBLE_EQ(legs.plan.habits.caution, Habits{}.caution);
+}
+
+TEST(Legs, BuildsJoinTheStartTownInOrderAndAnUnknownOneIsReported)
+{
+	Map map;
+	const int town = addTown(map.start, 5, 5);
+	map.start.towns[town].buildings = {building(11, 2500), building(14, 500), building(30, 400)};
+	Atlas atlas(map.start, quiet());
+	std::istringstream text("build 3 30\nbuild 3 11\nbuild 5 99\n");
+	const Legs legs = routed(atlas, text);
+	const std::vector<std::vector<int>> expected = {{2, 0}};
+	EXPECT_EQ(legs.plan.builds, expected);
+	EXPECT_EQ(legs.unmatched, std::vector<std::string>{"build:99"});
 }

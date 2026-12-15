@@ -17,6 +17,6 @@ struct Legs
 	std::vector<std::vector<int>> places;
 };
 
-Legs routed(const Atlas & atlas, Plan plan, std::istream & text);
+Legs routed(const Atlas & atlas, std::istream & text);
 
 }
