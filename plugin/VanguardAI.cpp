@@ -148,10 +148,16 @@ void VanguardAI::initGameInterface(std::shared_ptr<Environment> environment, std
 
 vanguard::sim::Campaigner::Scout VanguardAI::makeScout()
 {
-	return [this, saved = 0, sightings = vanguard::sim::Sightings()]() mutable
+	return [this, saved = 0, sightings = vanguard::sim::Sightings(), owned = std::set<int>(), first = std::optional<size_t>()]() mutable
 	{
 		vanguard::sim::Start start = survey(*cb, playerID, foes, false);
 		start.rules.rivalry = rivalry;
+		for(const vanguard::sim::HeroSpec & hero : start.heroes)
+			owned.insert(hero.id);
+		if(!first)
+			first = owned.size();
+		start.began = 1;
+		start.hired = static_cast<int>(owned.size() - *first);
 		sightings.recall(start);
 		if(start.day != saved)
 			saveBelief(start, playerID);

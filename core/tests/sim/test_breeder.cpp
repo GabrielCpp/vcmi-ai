@@ -353,3 +353,19 @@ TEST(Breeding, ASweepGivesTheWinnerBackWhereNoHeadBuildingBeatsIt)
 	EXPECT_EQ(swept.plan, best.plan);
 	EXPECT_EQ(swept.worth, 1500.0);
 }
+
+TEST(Breeding, AMorningWhoseSeatHiredItsCapOffersNoHireToday)
+{
+	Start start = townStart();
+	start.day = 8;
+	start.began = 1;
+	start.hired = 3;
+	World world(start);
+	MusterWorth worth(14);
+	LastEvening reckoning;
+	Season season{world.rules, worth, reckoning, world.position, world.position.day + 3, {1, 2}, {}};
+	Plan bare;
+	bare.habits.heroes = 2;
+	Bred bred = Neighbourhood(4).breed(season, bare, 200, 1);
+	EXPECT_EQ(std::find(bred.plan.hires.begin(), bred.plan.hires.end(), Hiring{8, 0}), bred.plan.hires.end());
+}

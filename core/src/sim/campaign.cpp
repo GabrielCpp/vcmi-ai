@@ -1192,10 +1192,8 @@ void day(Context & context, Position & position)
 		enlist(context, position);
 	}
 	std::vector<int64_t> keep = toil(context, position);
-	const int hired = static_cast<int>(position.captains.size()) - static_cast<int>(context.atlas.start().heroes.size());
-	const int weeks = (position.day - context.atlas.start().day) / 7;
 	for(int s = 0; s < seats; ++s)
-		if(living(position) < habits.heroes && hired < habits.heroes + weeks && position.purse[Res::Gold] - habits.reserve >= rules.hireCost[Res::Gold] && context.rulebook.hire(position, s))
+		if(living(position) < habits.heroes && hiresLeft(position, habits) && position.purse[Res::Gold] - habits.reserve >= rules.hireCost[Res::Gold] && context.rulebook.hire(position, s))
 		{
 			if(context.orders)
 				context.orders->push_back(Call{s});
@@ -1211,6 +1209,11 @@ void day(Context & context, Position & position)
 	act(context, position);
 }
 
+}
+
+bool hiresLeft(const Position & position, const Habits & habits)
+{
+	return position.hired < habits.heroes + (position.day - position.began) / 7;
 }
 
 DayRow dayRow(const Position & position)

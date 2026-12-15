@@ -771,6 +771,7 @@ Revision log:
 - R98. Section 2, Planner (surplus income, simulator r98). The projected potential also counts, at half, the income a week brings beyond what that week's growth costs and the gold left after the week, as army the kingdom buys in the weeks ahead. The reason: a City Hall already pays for one town's weekly growth, so a Capitol's gold counted for nothing and the seat built it on day 20, where Nullkiller2 earned 4,000 a day by day 14 on one town in 8 of 36 rook games. Gold left over buys hires, outside dwellings, artifacts and the next town's growth.
 - R99. Section 2, Planner (home weight, simulator r112). The projected potential may count a troop in a town garrison at less than its strength, by a weight the arena passes as `--home`. The weight is 1 by default, which keeps the old judge. The reason: a judge that pays face value for troops at home gives a plan nothing for bringing them to the general.
 - R100. Section 2, Planner (sweep, simulator r115). A bred seat may plan with the neighbourhood that sweeps the head of each build queue, which the arena picks with `--breeder sweep`. The plain neighbourhood stays the default until a series shows the sweep brings the Capitol sooner without losing army.
+- R101. Section 2, Planner (hire count, simulator r116). A bred seat's morning carries the heroes it hired since its first morning, and its hire cap counts weeks from day 1. Before this, each morning started the count again, so on the g1h10 games a seat ended day 28 with a median of 6 heroes where the replayed plan kept 2.
 
 Lookups resolved:
 

@@ -471,6 +471,8 @@ void write(const Start & start, std::ostream & out)
 	out << std::setprecision(17);
 	out << "vanguard-start " << StartVersion << '\n';
 	out << "day " << start.day << '\n';
+	if(start.began != 0 || start.hired != 0)
+		out << "hired " << start.hired << " since " << start.began << '\n';
 	out << "seat " << start.seat << '\n';
 	out << "purse " << text(start.purse) << '\n';
 	out << "sight " << start.rules.sight << '\n';
@@ -677,6 +679,11 @@ Start read(std::istream & in)
 
 		if(key == "day")
 			start.day = line.value<int>();
+		else if(key == "hired")
+		{
+			start.hired = line.value<int>();
+			start.began = line.after("since", 0);
+		}
 		else if(key == "seat")
 			start.seat = line.value<int>();
 		else if(key == "purse")

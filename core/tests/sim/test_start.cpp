@@ -224,6 +224,15 @@ TEST(Start, AMarketRoundTrips)
 	EXPECT_EQ(through(start), start);
 }
 
+TEST(Start, AHireCountRoundTripsAndAStartWithoutItWritesNone)
+{
+	Start start = sample();
+	EXPECT_EQ(written(start).find("hired"), std::string::npos);
+	start.began = 1;
+	start.hired = 4;
+	EXPECT_EQ(through(start), start);
+}
+
 TEST(Start, ARivalryOtherThanTheDefaultRoundTrips)
 {
 	Start start = sample();

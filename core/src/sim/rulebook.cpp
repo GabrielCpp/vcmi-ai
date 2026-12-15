@@ -1465,6 +1465,7 @@ bool Rulebook::hire(Position & position, int seat) const
 	hero.gain = rules.hireGain;
 	hero.level = 1;
 	position.captains.push_back(hero);
+	++position.hired;
 	int hired = static_cast<int>(position.captains.size()) - 1;
 	if(!position.shares.empty())
 	{

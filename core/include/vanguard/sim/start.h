@@ -265,6 +265,8 @@ struct Ground
 struct Start
 {
 	int day = 1;
+	int began = 0;
+	int hired = 0;
 	int seat = 0;
 	Resources purse;
 	Rules rules;

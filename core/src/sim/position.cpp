@@ -22,6 +22,8 @@ Position first(const Atlas & atlas, uint64_t seed)
 	const Start & start = atlas.start();
 	Position position;
 	position.day = start.day;
+	position.began = start.began > 0 ? start.began : start.day;
+	position.hired = start.hired;
 	position.purse = start.purse;
 	position.random = seed;
 	position.tavern = start.rules.tavern;

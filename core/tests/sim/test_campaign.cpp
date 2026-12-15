@@ -1493,3 +1493,36 @@ TEST(Play, ARouteStopBeforeOneTheHeroReachedIsPassedOver)
 	morning.captains[0].passed = 1;
 	EXPECT_EQ(play(rules, morning, plan, morning.day).captains[0].at, atlas.placeNode(a));
 }
+
+TEST(Play, AMorningWhoseSeatHiredItsCapHiresNoMore)
+{
+	Start start = townStart();
+	start.day = 8;
+	start.began = 1;
+	FixedOdds odds;
+	Plan plan;
+	plan.habits.heroes = 2;
+	start.hired = 3;
+	Atlas capped(start, quiet());
+	Rulebook cappedRules(capped, odds);
+	EXPECT_EQ(play(cappedRules, first(capped, 1), plan, 8).captains.size(), 1u);
+	start.hired = 2;
+	Atlas open(start, quiet());
+	Rulebook openRules(open, odds);
+	EXPECT_EQ(play(openRules, first(open, 1), plan, 8).captains.size(), 2u);
+}
+
+TEST(Play, AStartWithoutAHireCountCountsFromItsOwnDay)
+{
+	Start start = townStart();
+	start.day = 8;
+	FixedOdds odds;
+	Atlas atlas(start, quiet());
+	Rulebook rules(atlas, odds);
+	Plan plan;
+	plan.habits.heroes = 2;
+	const Position position = play(rules, first(atlas, 1), plan, 8);
+	EXPECT_EQ(position.began, 8);
+	EXPECT_EQ(position.hired, 1);
+	EXPECT_EQ(position.captains.size(), 2u);
+}
