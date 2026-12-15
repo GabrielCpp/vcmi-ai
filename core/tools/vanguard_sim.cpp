@@ -6,6 +6,8 @@
 #include "vanguard/sim/chooser.h"
 #include "vanguard/sim/sightings.h"
 #include "vanguard/sim/legs.h"
+#include "vanguard/sim/land.h"
+#include "vanguard/sim/morning.h"
 #include "vanguard/sim/start.h"
 #include "vanguard/sim/worth.h"
 
@@ -779,6 +781,37 @@ int strikes(const Args & args)
 	return 0;
 }
 
+Bred breedMorning(const Breeder & breeder, Season & season, const Plan & before, int months, uint64_t day, bool strongest);
+
+Plan toTruth(const Plan & seen, const Atlas & view, const Atlas & truth, const std::vector<int> & captainOf, size_t captains)
+{
+	const std::vector<Node> names = namesIn(view, truth);
+	auto mapped = [&](int captain) { return captain >= 0 && captain < static_cast<int>(captainOf.size()) ? captainOf[captain] : -1; };
+	Plan plan = seen;
+	plan.lead = mapped(seen.lead);
+	plan.targets.assign(captains, {});
+	for(size_t c = 0; c < seen.targets.size() && c < captainOf.size(); ++c)
+		for(const Target & target : seen.targets[c])
+		{
+			if(target.node < 0 || target.node >= view.size())
+				continue;
+			const NodeInfo & info = view.node(target.node);
+			Node node = names[target.node];
+			if(info.kind == NodeKind::Camp)
+				node = mapped(info.spec) >= 0 && mapped(info.spec) < static_cast<int>(truth.start().heroes.size()) ? truth.campNode(mapped(info.spec)) : NoNode;
+			if(node != NoNode)
+				plan.targets[captainOf[c]].push_back(Target{node, target.learn});
+		}
+	plan.shares.assign(captains, 0);
+	for(size_t c = 0; c < seen.shares.size() && c < captainOf.size(); ++c)
+		plan.shares[captainOf[c]] = seen.shares[c];
+	plan.meets.clear();
+	for(const Meet & meet : seen.meets)
+		if(mapped(meet.giver) >= 0 && mapped(meet.taker) >= 0)
+			plan.meets.push_back(Meet{meet.day, mapped(meet.giver), mapped(meet.taker)});
+	return plan;
+}
+
 int roll(const Args & args)
 {
 	Setup setup(args);
@@ -800,6 +833,8 @@ int roll(const Args & args)
 	if(args.text("beyond", "bare") == "truth")
 		for(size_t place = 0; place < setup.start.places.size(); ++place)
 			position.marks[atlas.placeNode(static_cast<int>(place))] |= Known;
+	const bool fogged = args.text("beyond", "bare") != "truth";
+	Brief carried;
 	Plan plan;
 	std::vector<DayRow> log;
 	std::vector<double> forecasts;
@@ -808,7 +843,27 @@ int roll(const Args & args)
 	{
 		int day = position.day;
 		const int horizon = ahead > 0 ? day + ahead : setup.lastDay;
-		if((day - setup.start.day) % every == 0)
+		if((day - setup.start.day) % every == 0 && fogged)
+		{
+			const Start view = morning(rules, position, true);
+			const Atlas seen(view, atlas.options());
+			const Rulebook seenRules(seen, odds, args.real("boldness", MeasuredBoldness));
+			Season season{seenRules, worth, *reckoning, first(seen, seed), horizon, seedsFrom(static_cast<uint64_t>(day) * 1000, seeds), {}};
+			const std::vector<std::unique_ptr<Land>> lands = landsOf(args, seen, odds);
+			for(const std::unique_ptr<Land> & land : lands)
+				season.lands.push_back(land.get());
+			Bred bred = breedMorning(*breeder, season, settle(carried, seen), months, seed + static_cast<uint64_t>(day), false);
+			carried = lift(bred.plan, seen);
+			std::vector<int> captainOf;
+			for(size_t c = 0; c < position.captains.size(); ++c)
+				if(position.captains[c].alive && position.captains[c].at != NoNode)
+					captainOf.push_back(static_cast<int>(c));
+			plan = toTruth(bred.plan, seen, atlas, captainOf, position.captains.size());
+			forecasts.push_back(bred.worth);
+			if(day == setup.start.day)
+				std::printf("view places %zu of %zu\n", view.places.size(), setup.start.places.size());
+		}
+		else if((day - setup.start.day) % every == 0)
 		{
 			Season season{rules, worth, *reckoning, position, horizon, seedsFrom(static_cast<uint64_t>(day) * 1000, seeds), {}};
 			Bred bred = breeder->breed(season, plan, months, seed + static_cast<uint64_t>(day));
