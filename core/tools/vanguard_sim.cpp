@@ -942,11 +942,20 @@ void aheadLine(const char * label, const Rulebook & rules, const Position & posi
 	const Start & start = rules.atlas().start();
 	std::printf("  %sahead:", label);
 	std::vector<uint8_t> marks = position.marks;
+	std::vector<int64_t> learned;
+	for(const Captain & hero : position.captains)
+		learned.push_back(hero.experience);
 	const Position end = vanguard::sim::play(rules, position, plan, lastDay, [&](const Position & at)
 	{
 		for(size_t i = 0; i < at.marks.size() && i < start.places.size(); ++i)
 			if((at.marks[i] & Fallen) && !(marks[i] & Fallen))
-				std::printf(" d%d:%s@%d,%d", at.day, start.places[i].kind.c_str(), start.places[i].tile.x, start.places[i].tile.y);
+			{
+				std::string by;
+				for(size_t c = 0; c < at.captains.size() && c < learned.size(); ++c)
+					if(at.captains[c].experience > learned[c])
+						by += (by.empty() ? "#" : "+") + std::to_string(c);
+				std::printf(" d%d:%s@%d,%d%s", at.day, start.places[i].kind.c_str(), start.places[i].tile.x, start.places[i].tile.y, by.c_str());
+			}
 		for(size_t i = 0; i < at.marks.size() && i < start.places.size(); ++i)
 			if((at.marks[i] & Ours) && !(marks[i] & Ours) && start.places[i].kind == "town")
 				std::printf(" d%d:TOWN@%d,%d", at.day, start.places[i].tile.x, start.places[i].tile.y);
@@ -958,6 +967,9 @@ void aheadLine(const char * label, const Rulebook & rules, const Position & posi
 					std::printf(" d%d:%s@%d,%d", at.day, kind == "mine" ? "MINE" : "DWELLING", start.places[i].tile.x, start.places[i].tile.y);
 		}
 		marks = at.marks;
+		learned.clear();
+		for(const Captain & hero : at.captains)
+			learned.push_back(hero.experience);
 		if(!trace)
 			return;
 		std::printf("\n    d%d gold %lld income %lld lead %.0f hosts", at.day, static_cast<long long>(at.purse[Res::Gold]), static_cast<long long>(at.income[Res::Gold]), LeadWorth().of(at));
@@ -981,6 +993,13 @@ void orders(const Rulebook & rules, const Season & season, const Plan & plan, bo
 	const Position evening = oneDay(rules, position, plan, season.lastDay);
 	const Habits & habits = plan.habits;
 	std::printf("  habits caution %.2f explore %.1f army %.2f experience %.2f heroes %d learn %d dwell %d\n", habits.caution, habits.explore, habits.armyGold, habits.experienceGold, habits.heroes, habits.learn ? 1 : 0, habits.dwell ? 1 : 0);
+	std::printf("  flow hold %d shares", plan.hold);
+	for(int share : plan.shares)
+		std::printf(" %d", share);
+	std::printf(" meets");
+	for(const Meet & meeting : plan.meets)
+		std::printf(" d%d:%d>%d", meeting.day, meeting.giver, meeting.taker);
+	std::printf("\n");
 	heroLines("", atlas, plan, given, evening);
 	std::printf("  evening revealed %d\n", revealed(atlas, evening));
 	for(size_t i = 0; i < start.heroes.size() && i < evening.captains.size(); ++i)
@@ -1458,7 +1477,10 @@ int mornings(const Args & args)
 		for(const std::unique_ptr<Land> & land : lands)
 			season.lands.push_back(land.get());
 		std::unique_ptr<Land> whole;
-		if(args.text("beyond", "bare") == "truth")
+		if(args.text("beyond", "bare") == "truth" && args.text("whole", "").empty())
+			for(size_t place = 0; place < start.places.size(); ++place)
+				season.first.marks[atlas.placeNode(static_cast<int>(place))] |= Known;
+		else if(args.text("beyond", "bare") == "truth")
 		{
 			whole = std::make_unique<Land>(joined(start, load(args.text("whole", ""))), atlas, odds, args.real("boldness", MeasuredBoldness));
 			season.lands = {whole.get()};
