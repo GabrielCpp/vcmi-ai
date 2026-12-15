@@ -859,6 +859,24 @@ int roll(const Args & args)
 				if(position.captains[c].alive && position.captains[c].at != NoNode)
 					captainOf.push_back(static_cast<int>(c));
 			plan = toTruth(bred.plan, seen, atlas, captainOf, position.captains.size());
+			if(args.has("takes"))
+			{
+				const Position dusk = oneDay(seenRules, season.first, bred.plan, horizon);
+				for(size_t c = 0; c < bred.plan.targets.size() && c < captainOf.size(); ++c)
+					for(const Target & t : bred.plan.targets[c])
+					{
+						const Node vt = t.node; Node tt = NoNode;
+						for(Node n = 0; n < atlas.size(); ++n) if(atlas.node(n).tile == seen.node(vt).tile && atlas.node(n).kind == seen.node(vt).kind) tt = n;
+					}
+				std::printf("day %d plans", day);
+				for(Node node = 0; node < seen.size(); ++node)
+					if((dusk.marks[node] & Fallen) && !(season.first.marks[node] & Fallen))
+					{
+						spot(seen, node);
+						std::printf("=%lld", static_cast<long long>(seenRules.guardAt(season.first, node)));
+					}
+				std::printf("\n");
+			}
 			forecasts.push_back(bred.worth);
 			if(day == setup.start.day)
 				std::printf("view places %zu of %zu\n", view.places.size(), setup.start.places.size());
@@ -917,6 +935,13 @@ int roll(const Args & args)
 					if((position.marks[node] & Known) != 0 && (before[node] & Known) == 0)
 						spot(atlas, node);
 			}
+			std::printf(" | fell");
+			for(Node node = 0; node < atlas.size(); ++node)
+				if((position.marks[node] & Fallen) && !(before[node] & Fallen))
+				{
+					spot(atlas, node);
+					std::printf("=%lld", static_cast<long long>(rules.guardAt(position, node)));
+				}
 			std::printf(" | lookouts %d | heroes at", lookouts);
 			for(const Captain & hero : position.captains)
 				if(hero.alive)
