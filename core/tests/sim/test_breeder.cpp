@@ -317,7 +317,7 @@ TEST(Breeding, APinnedGeneralSurvivesEveryMutation)
 	EXPECT_EQ(bred.plan.lead, 1);
 }
 
-TEST(Breeding, ANeighbourhoodSendsTheTownsTroopsToTheHeroWhoNeedsThemForTheGuard)
+TEST(Breeding, ANeighbourhoodWithFlowSendsTheTownsTroopsToTheHeroWhoNeedsThemForTheGuard)
 {
 	Start start = meetingStart();
 	start.purse[Res::Gold] = 0;
@@ -330,6 +330,7 @@ TEST(Breeding, ANeighbourhoodSendsTheTownsTroopsToTheHeroWhoNeedsThemForTheGuard
 	LastEvening reckoning;
 	Season season{rules, worth, reckoning, first(atlas, 1), 4, {1, 2}, {}};
 	season.lead = 1;
-	Bred bred = Neighbourhood().breed(season, Plan{}, 600, 1);
+	EXPECT_FALSE(season.end(Neighbourhood().breed(season, Plan{}, 600, 1).plan, 1).marks[atlas.placeNode(hoard)] & Fallen);
+	Bred bred = Neighbourhood(10, {}, true).breed(season, Plan{}, 600, 1);
 	EXPECT_TRUE(season.end(bred.plan, 1).marks[atlas.placeNode(hoard)] & Fallen);
 }

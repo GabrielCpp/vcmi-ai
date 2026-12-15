@@ -116,12 +116,13 @@ struct Opening
 class Neighbourhood : public Breeder
 {
 public:
-	explicit Neighbourhood(int ranks = 10, std::vector<Opening> asked = {});
+	explicit Neighbourhood(int ranks = 10, std::vector<Opening> asked = {}, bool flow = false);
 	Bred breed(const Season & season, Plan from, const Budget & budget, uint64_t seed) const override;
 
 private:
 	int ranks;
 	std::vector<Opening> asked;
+	bool flow;
 };
 
 }

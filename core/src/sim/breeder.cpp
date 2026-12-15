@@ -405,7 +405,8 @@ enum class Mend
 	Build
 };
 
-constexpr int Cuts = 6;
+constexpr int Cuts = 4;
+constexpr int FlowCuts = 6;
 constexpr int Mends = 3;
 
 constexpr int Segment = 25;
@@ -640,7 +641,7 @@ void cut(Plan & plan, Cut kind, const Start & start, int firstDay, int lastDay, 
 class Search
 {
 public:
-	Search(const Season & season, const Budget & budget, uint64_t seed, Bred & best, std::vector<Opening> watched)
+	Search(const Season & season, const Budget & budget, uint64_t seed, Bred & best, std::vector<Opening> watched, bool flow = false)
 		: season(season)
 		, atlas(season.rulebook.atlas())
 		, start(atlas.start())
@@ -648,7 +649,7 @@ public:
 		, count(static_cast<int>(season.seeds.size()))
 		, began(Budget::Clock::now())
 		, dice(seed)
-		, cuts(Cuts)
+		, cuts(flow ? FlowCuts : Cuts)
 		, mends(Mends)
 		, best(best)
 		, watched(std::move(watched))
@@ -931,9 +932,10 @@ constexpr int OpeningsPerHero = 4;
 
 }
 
-Neighbourhood::Neighbourhood(int ranks, std::vector<Opening> asked)
+Neighbourhood::Neighbourhood(int ranks, std::vector<Opening> asked, bool flow)
 	: ranks(std::max(1, ranks))
 	, asked(std::move(asked))
+	, flow(flow)
 {
 }
 
@@ -945,7 +947,7 @@ Bred Neighbourhood::breed(const Season & season, Plan from, const Budget & budge
 	best.plan = std::move(from);
 	if(season.lead >= 0)
 		best.plan.lead = season.lead;
-	Search search(season, budget, seed, best, asked);
+	Search search(season, budget, seed, best, asked, flow);
 	const Plan opening = best.plan;
 	best.worth = -std::numeric_limits<double>::infinity();
 	const double worth = search.score(opening);
