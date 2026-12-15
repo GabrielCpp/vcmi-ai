@@ -862,12 +862,6 @@ int roll(const Args & args)
 			if(args.has("takes"))
 			{
 				const Position dusk = oneDay(seenRules, season.first, bred.plan, horizon);
-				for(size_t c = 0; c < bred.plan.targets.size() && c < captainOf.size(); ++c)
-					for(const Target & t : bred.plan.targets[c])
-					{
-						const Node vt = t.node; Node tt = NoNode;
-						for(Node n = 0; n < atlas.size(); ++n) if(atlas.node(n).tile == seen.node(vt).tile && atlas.node(n).kind == seen.node(vt).kind) tt = n;
-					}
 				std::printf("day %d plans", day);
 				for(Node node = 0; node < seen.size(); ++node)
 					if((dusk.marks[node] & Fallen) && !(season.first.marks[node] & Fallen))
