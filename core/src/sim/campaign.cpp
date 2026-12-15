@@ -1298,38 +1298,45 @@ std::vector<Promise> promises(const Rulebook & rulebook, Position position, cons
 	std::vector<uint8_t> marks = position.marks;
 	std::vector<Seat> seats = position.seats;
 	int64_t troops = position.tally.troopGold;
-	const int last = std::max(lastDay, position.day + span - 1);
 	const int end = position.day + span - 1;
-	play(rulebook, std::move(position), plan, last, Evening([&](const Position & evening)
+	std::vector<Order> orders;
+	Context context{rulebook, rulebook.atlas(), plan, std::max(lastDay, end), &orders, {}};
+	position.lead = plan.lead;
+	position.shares = plan.shares;
+	position.hold = plan.hold;
+	const auto heroOf = [&](int captain) { return captain < 0 ? -1 : (static_cast<size_t>(captain) < start.heroes.size() ? start.heroes[captain].id : -10 - captain); };
+	while(position.day <= end)
 	{
-		if(evening.day > end)
-			return;
-		for(size_t i = 0; i < evening.marks.size() && i < start.places.size(); ++i)
+		orders.clear();
+		day(context, position);
+		for(size_t i = 0; i < position.marks.size() && i < start.places.size(); ++i)
 		{
-			const uint8_t fresh = static_cast<uint8_t>(evening.marks[i] & ~marks[i]);
+			const uint8_t fresh = static_cast<uint8_t>(position.marks[i] & ~marks[i]);
 			if(!(fresh & (Fallen | Ours | Taken)))
 				continue;
-			int by = -1;
-			for(size_t c = 0; c < plan.targets.size() && c < start.heroes.size() && by < 0; ++c)
-				for(const Target & target : plan.targets[c])
-					if(target.node == static_cast<Node>(i))
-						by = start.heroes[c].id;
-			for(size_t c = 0; c < evening.captains.size() && c < start.heroes.size() && by < 0; ++c)
-				if(evening.captains[c].at == static_cast<Node>(i))
-					by = start.heroes[c].id;
+			int captain = -1;
+			for(const Order & order : orders)
+				if(const auto * leg = std::get_if<Leg>(&order); leg && leg->to == static_cast<Node>(i))
+					captain = leg->captain;
+			for(size_t c = 0; c < position.captains.size() && captain < 0; ++c)
+				if(position.captains[c].at == static_cast<Node>(i))
+					captain = static_cast<int>(c);
 			const Pledge kind = (fresh & Fallen) ? Pledge::Fell : ((fresh & Ours) ? Pledge::Owned : Pledge::Taken);
-			out.push_back(Promise{evening.day, kind, start.places[i].id, by, 0});
+			out.push_back(Promise{position.day, kind, start.places[i].id, heroOf(captain), 0});
 		}
-		marks = evening.marks;
-		for(size_t s = 0; s < evening.seats.size() && s < seats.size() && s < start.towns.size(); ++s)
-			for(size_t b = 0; b < evening.seats[s].built.size() && b < seats[s].built.size() && b < start.towns[s].buildings.size(); ++b)
-				if(evening.seats[s].built[b] && !seats[s].built[b])
-					out.push_back(Promise{evening.day, Pledge::Built, start.towns[s].buildings[b].id, start.towns[s].id, 0});
-		seats = evening.seats;
-		if(evening.tally.troopGold > troops)
-			out.push_back(Promise{evening.day, Pledge::Levy, -1, -1, evening.tally.troopGold - troops});
-		troops = evening.tally.troopGold;
-	}));
+		marks = position.marks;
+		for(size_t s = 0; s < position.seats.size() && s < seats.size() && s < start.towns.size(); ++s)
+			for(size_t b = 0; b < position.seats[s].built.size() && b < seats[s].built.size() && b < start.towns[s].buildings.size(); ++b)
+				if(position.seats[s].built[b] && !seats[s].built[b])
+					out.push_back(Promise{position.day, Pledge::Built, start.towns[s].buildings[b].id, start.towns[s].id, 0});
+		seats = position.seats;
+		if(position.tally.troopGold > troops)
+			out.push_back(Promise{position.day, Pledge::Levy, -1, -1, position.tally.troopGold - troops});
+		troops = position.tally.troopGold;
+		if(position.day >= end)
+			break;
+		rulebook.dawn(position);
+	}
 	return out;
 }
 
