@@ -29,6 +29,8 @@ int nearest(const Start & start, Tile tile)
 	return best;
 }
 
+constexpr int Lateness = 7;
+
 int captainFor(const Start & start, std::vector<int> & hired, int id)
 {
 	for(size_t i = 0; i < start.heroes.size(); ++i)
@@ -70,6 +72,17 @@ Legs routed(const Atlas & atlas, std::istream & text)
 			Hiring hire;
 			words >> hire.day >> hire.seat;
 			plan.hires.push_back(hire);
+			continue;
+		}
+		if(head == "meet")
+		{
+			Meet meeting;
+			int giver = 0;
+			int taker = 0;
+			words >> meeting.day >> giver >> taker;
+			meeting.giver = captainFor(start, hired, giver);
+			meeting.taker = captainFor(start, hired, taker);
+			plan.meets.push_back(meeting);
 			continue;
 		}
 		if(head == "build")
@@ -123,11 +136,12 @@ Legs routed(const Atlas & atlas, std::istream & text)
 				legs.unmatched.push_back(stop);
 				continue;
 			}
-			plan.targets[captain].push_back(Target{atlas.placeNode(place), false});
-			legs.places[captain].push_back(place);
 			const size_t mark = stop.rfind(':');
 			const size_t kind = stop.find(':');
-			legs.days[captain].push_back(mark != kind && mark != std::string::npos ? std::atoi(stop.c_str() + mark + 1) : 0);
+			const int day = mark != kind && mark != std::string::npos ? std::atoi(stop.c_str() + mark + 1) : 0;
+			plan.targets[captain].push_back(Target{atlas.placeNode(place), false, day > 0 ? day + Lateness : 0});
+			legs.places[captain].push_back(place);
+			legs.days[captain].push_back(day);
 		}
 	}
 	plan.habits.heroes = static_cast<int>(start.heroes.size());

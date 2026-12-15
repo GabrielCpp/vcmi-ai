@@ -1262,7 +1262,12 @@ void dayLines(const Rulebook & rules, const Season & season, const Plan & plan, 
 			for(size_t i = 0; i < start.towns.front().buildings.size() && i < evening.seats.front().built.size(); ++i)
 				if(evening.seats.front().built[i])
 					walked = " " + std::to_string(start.towns.front().buildings[i].id) + walked;
-		std::printf("  legs day %d income %lld gold %lld found %lld sold %lld built %lld troops %lld hired %lld experience %lld hall %d walked%s\n", evening.day, static_cast<long long>(evening.income[Res::Gold]), static_cast<long long>(evening.purse[Res::Gold]), static_cast<long long>(evening.tally.foundGold), static_cast<long long>(evening.tally.soldGold), static_cast<long long>(evening.tally.buildGold), static_cast<long long>(evening.tally.troopGold), static_cast<long long>(evening.tally.hireGold), static_cast<long long>(experience), hall, walked.c_str());
+		int towns = 0;
+		for(int seat = 0; seat < static_cast<int>(evening.seats.size()); ++seat)
+			towns += rules.holds(evening, seat) ? 1 : 0;
+		for(size_t place = 0; place < start.places.size() && place < evening.marks.size(); ++place)
+			towns += start.places[place].kind == "town" && (evening.marks[place] & Ours) ? 1 : 0;
+		std::printf("  legs day %d income %lld gold %lld found %lld sold %lld built %lld troops %lld hired %lld experience %lld hall %d towns %d walked%s\n", evening.day, static_cast<long long>(evening.income[Res::Gold]), static_cast<long long>(evening.purse[Res::Gold]), static_cast<long long>(evening.tally.foundGold), static_cast<long long>(evening.tally.soldGold), static_cast<long long>(evening.tally.buildGold), static_cast<long long>(evening.tally.troopGold), static_cast<long long>(evening.tally.hireGold), static_cast<long long>(experience), hall, towns, walked.c_str());
 	});
 }
 

@@ -47,6 +47,7 @@ struct Captain
 	bool afloat = false;
 	bool learn = false;
 	bool carries = false;
+	int with = -1;
 	bool alive = true;
 
 	double force() const { return static_cast<double>(army.total()) * might + extra; }

@@ -56,7 +56,7 @@ TEST(Legs, AStopOneTileOffMatchesThePlaceAndAFarOneIsReported)
 	Atlas atlas(map.start, quiet());
 	std::istringstream text("hero 70 4,3,0:resource:6 12,5,0:chest\n");
 	const Legs legs = routed(atlas, text);
-	const std::vector<Target> expected = {Target{atlas.placeNode(map.near), false}};
+	const std::vector<Target> expected = {Target{atlas.placeNode(map.near), false, 13}};
 	EXPECT_EQ(legs.plan.targets.front(), expected);
 	EXPECT_EQ(legs.days.front(), std::vector<int>{6});
 	EXPECT_EQ(legs.unmatched, std::vector<std::string>{"12,5,0:chest"});
@@ -98,4 +98,24 @@ TEST(Legs, SharesGoToEachListedHeroAndTheHoldToTheGarrison)
 	const Legs legs = routed(atlas, text);
 	EXPECT_EQ(legs.plan.shares, (std::vector<int>{0, 2, 1}));
 	EXPECT_EQ(legs.plan.hold, 4);
+}
+
+TEST(Legs, AMeetingNamesItsDayAndBothHeroesAfterTheirHeroLines)
+{
+	Map map;
+	Atlas atlas(map.start, quiet());
+	std::istringstream text("hero 99 3,3,0:resource\nmeet 5 99 71\n");
+	const Legs legs = routed(atlas, text);
+	EXPECT_EQ(legs.plan.meets, (std::vector<Meet>{{5, 2, 1}}));
+}
+
+TEST(Legs, AStopWithItsLoggedDayLapsesAWeekAfterIt)
+{
+	Map map;
+	Atlas atlas(map.start, quiet());
+	std::istringstream text("hero 70 8,2,0:monster:4 3,3,0:resource\n");
+	const Legs legs = routed(atlas, text);
+	ASSERT_EQ(legs.plan.targets.size(), 1u);
+	EXPECT_EQ(legs.plan.targets[0][0].until, 11);
+	EXPECT_EQ(legs.plan.targets[0][1].until, 0);
 }

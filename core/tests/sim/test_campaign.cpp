@@ -1420,3 +1420,72 @@ TEST(Campaign, AheadRowsAreMorningsAfterTheDawn)
 	EXPECT_EQ(rows[0].lost, 1);
 	EXPECT_EQ(dayRow(oneDay(world.rules, world.position, plan, 3)).lost, 0);
 }
+
+namespace
+{
+
+Start meetingStart()
+{
+	Start start = townStart();
+	start.heroes[0].tile = {6, 6, 0};
+	start.towns[0].garrison = Army(3000);
+	start.rules.hireToken = 40;
+	addHero(start, 0, 11);
+	start.heroes[1].army = Army(5000);
+	start.heroes[1].points = 0;
+	start.heroes[1].daily = 0;
+	addHero(start, 10, 6);
+	start.heroes[2].army = Army(100);
+	int guard = addPlace(start, 11, 6);
+	start.places[guard].guard = 1500;
+	return start;
+}
+
+Plan meetingPlan(const Atlas & atlas)
+{
+	Plan plan;
+	plan.lead = 1;
+	plan.habits.heroes = 3;
+	plan.shares = {0, 0, 1};
+	plan.hold = 1000;
+	plan.targets = {{}, {}, {{atlas.placeNode(static_cast<int>(atlas.start().places.size()) - 1), false}}};
+	return plan;
+}
+
+}
+
+TEST(Play, ACourierBringsTheRecruitsToItsMeetingAndTheGeneralWinsTheGuardItRefusedAlone)
+{
+	FixedOdds odds;
+	Atlas atlas(meetingStart(), quiet());
+	Rulebook rules(atlas, odds);
+	const Position start = first(atlas, 1);
+	Plan plan = meetingPlan(atlas);
+	const Position alone = play(rules, start, plan, start.day);
+	const Node guard = plan.targets[2][0].node;
+	EXPECT_FALSE(alone.marks[guard] & Fallen);
+	plan.meets = {{start.day, 0, 2}};
+	const Position met = play(rules, start, plan, start.day);
+	EXPECT_TRUE(met.marks[guard] & Fallen);
+	EXPECT_TRUE(met.captains[2].alive);
+}
+
+TEST(Play, ATargetPastItsLastDayIsPassedOver)
+{
+	Start start = grass(12, 12);
+	addHero(start, 0, 0);
+	int a = addPlace(start, 0, 5);
+	int c = addPlace(start, 5, 0);
+	start.places[a].gift.once[Res::Gold] = 100;
+	start.places[c].gift.once[Res::Gold] = 100;
+	FixedOdds odds;
+	Atlas atlas(start, quiet());
+	Rulebook rules(atlas, odds);
+	Position morning = first(atlas, 1);
+	morning.day = 3;
+	Plan plan;
+	plan.targets = {{{atlas.placeNode(a), false, morning.day}, {atlas.placeNode(c), false}}};
+	EXPECT_EQ(play(rules, morning, plan, morning.day).captains[0].at, atlas.placeNode(c));
+	plan.targets = {{{atlas.placeNode(a), false, morning.day - 1}, {atlas.placeNode(c), false}}};
+	EXPECT_EQ(play(rules, morning, plan, morning.day).captains[0].at, atlas.placeNode(a));
+}

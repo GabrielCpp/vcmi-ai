@@ -52,10 +52,11 @@ public:
 	int grows(const Position & position, int seat, int level) const;
 	int64_t sells(const Position & position, int seat, int weeks) const;
 	void rally(Position & position) const;
+	int taker(const Position & position, int captain) const;
 	int apart(const Position & position, int captain) const;
 	Delivery delivery(const Position & position, int captain, int seat) const;
 	bool deliver(Position & position, int captain) const;
-	bool carry(Position & position, int captain) const;
+	bool carry(Position & position, int captain, int with = -1) const;
 	int64_t token() const;
 	Troop keeps(const Army & army) const;
 	int pace(const Position & position, int captain) const;

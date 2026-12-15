@@ -386,7 +386,7 @@ bool orderFromPlan(const Context & context, Position & position, int captain)
 	{
 		if(target.node < 0 || target.node >= context.atlas.size() || (!(position.marks[target.node] & Known) && context.atlas.node(target.node).kind != NodeKind::Lookout))
 			continue;
-		if(spent(context, position, captain, target.node))
+		if(spent(context, position, captain, target.node) || (target.until > 0 && position.day > target.until))
 			continue;
 		if(portalAhead(context, position, captain, target.node) || doorAhead(context, position, captain, target.node))
 			continue;
@@ -409,8 +409,25 @@ bool carried(const Context & context, Position & position, int captain)
 			context.orders->push_back(Carry{captain});
 		return true;
 	}
-	if(context.rulebook.carry(position, captain) && !dares(context, position, captain))
+	if(context.rulebook.carry(position, captain, position.captains[captain].with) && !dares(context, position, captain))
 		halt(position.captains[captain]);
+	return false;
+}
+
+bool meet(const Context & context, Position & position, int captain)
+{
+	const int count = static_cast<int>(position.captains.size());
+	for(const Meet & meeting : context.plan.meets)
+	{
+		if(meeting.day != position.day || meeting.giver != captain || meeting.taker == captain || meeting.taker < 0 || meeting.taker >= count || !position.captains[meeting.taker].alive)
+			continue;
+		Captain & hero = position.captains[captain];
+		hero.with = meeting.taker;
+		const bool delivered = carried(context, position, captain);
+		if(!delivered && !hero.carries)
+			hero.with = -1;
+		return delivered;
+	}
 	return false;
 }
 
@@ -901,6 +918,7 @@ void act(const Context & context, Position & position)
 	std::vector<int> orders(count, 0);
 	std::vector<uint8_t> done(count, 0);
 	std::vector<uint8_t> fled(count, 0);
+	std::vector<uint8_t> met(count, 0);
 	bool moved = true;
 	while(moved)
 	{
@@ -939,7 +957,16 @@ void act(const Context & context, Position & position)
 					continue;
 				}
 				++orders[i];
-				if(courier(context, position, i) || (hero.to == NoNode && !orderFromPlan(context, position, i) && orderFromDefault(context, position, i)))
+				if(!met[i])
+				{
+					met[i] = 1;
+					if(meet(context, position, i))
+					{
+						moved = true;
+						continue;
+					}
+				}
+				if((hero.to == NoNode && courier(context, position, i)) || (hero.to == NoNode && !orderFromPlan(context, position, i) && orderFromDefault(context, position, i)))
 				{
 					moved = true;
 					continue;

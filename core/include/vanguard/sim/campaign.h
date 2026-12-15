@@ -14,6 +14,7 @@ struct Target
 {
 	Node node = NoNode;
 	bool learn = false;
+	int until = 0;
 
 	friend bool operator==(const Target &, const Target &) = default;
 };
@@ -48,6 +49,15 @@ struct Hiring
 	friend bool operator==(const Hiring &, const Hiring &) = default;
 };
 
+struct Meet
+{
+	int day = 0;
+	int giver = 0;
+	int taker = 0;
+
+	friend bool operator==(const Meet &, const Meet &) = default;
+};
+
 struct Plan
 {
 	std::vector<std::vector<int>> builds;
@@ -57,6 +67,7 @@ struct Plan
 	std::vector<Hiring> hires;
 	std::vector<int> shares;
 	int hold = 0;
+	std::vector<Meet> meets;
 
 	friend bool operator==(const Plan &, const Plan &) = default;
 };

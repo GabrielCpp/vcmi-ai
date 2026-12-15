@@ -1252,6 +1252,41 @@ TEST(Handover, AHeroWithNoShareLeavesItsTroopsForTheGarrisonShare)
 	EXPECT_EQ(world.position.seats[0].garrison.total(), 1330);
 }
 
+TEST(Handover, AMeetingHandsTheArmyToTheNamedHeroNotTheGeneral)
+{
+	Start start = grass(30, 1);
+	addHero(start, 0, 0);
+	addHero(start, 20, 0);
+	addHero(start, 1, 0);
+	start.rules.hireToken = 40;
+	World world(start);
+	world.position.lead = 1;
+	world.position.shares = {0, 1, 1};
+	ASSERT_TRUE(world.rules.carry(world.position, 0, 2));
+	world.rules.march(world.position, 0);
+	ASSERT_TRUE(world.rules.deliver(world.position, 0));
+	EXPECT_EQ(world.position.captains[0].army.total(), 40);
+	EXPECT_EQ(world.position.captains[1].army.total(), 1000);
+	EXPECT_EQ(world.position.captains[2].army.total(), 1960);
+	EXPECT_EQ(world.position.captains[0].with, -1);
+}
+
+TEST(Handover, AMeetingOfTwoWeightedHeroesSplitsThePoolByWeight)
+{
+	Start start = grass(30, 1);
+	addHero(start, 0, 0);
+	addHero(start, 1, 0);
+	start.heroes[0].army = Army(3000);
+	World world(start);
+	world.position.lead = 1;
+	world.position.shares = {1, 3};
+	ASSERT_TRUE(world.rules.carry(world.position, 0));
+	world.rules.march(world.position, 0);
+	ASSERT_TRUE(world.rules.deliver(world.position, 0));
+	EXPECT_EQ(world.position.captains[0].army.total(), 1000);
+	EXPECT_EQ(world.position.captains[1].army.total(), 3000);
+}
+
 TEST(Handover, ARallyWithNoGeneralMovesNothing)
 {
 	Start start = townStart();

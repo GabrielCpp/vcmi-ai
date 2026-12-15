@@ -907,9 +907,19 @@ void Rulebook::rally(Position & position) const
 	muster(position, lead);
 }
 
+int Rulebook::taker(const Position & position, int captain) const
+{
+	const int with = position.captains[captain].with;
+	if(with >= 0 && with < static_cast<int>(position.captains.size()) && with != captain && position.captains[with].alive)
+		return with;
+	return general(position);
+}
+
 int Rulebook::apart(const Position & position, int captain) const
 {
-	int lead = general(position);
+	if(captain < 0 || captain >= static_cast<int>(position.captains.size()))
+		return -1;
+	int lead = taker(position, captain);
 	if(lead < 0 || captain == lead || captain < 0 || captain >= static_cast<int>(position.captains.size()))
 		return -1;
 	const Captain & hero = position.captains[captain];
@@ -923,7 +933,7 @@ int Rulebook::apart(const Position & position, int captain) const
 Delivery Rulebook::delivery(const Position & position, int captain, int seat) const
 {
 	Delivery handed;
-	int lead = general(position);
+	int lead = taker(position, captain);
 	if(lead < 0 || captain == lead)
 		return handed;
 	handed.giver = position.captains[captain].army;
@@ -933,10 +943,28 @@ Delivery Rulebook::delivery(const Position & position, int captain, int seat) co
 		handed.garrison = position.seats[seat].garrison;
 		pass(handed.garrison, handed.giver);
 	}
-	const Troop stays = keeps(handed.giver);
-	pass(handed.giver, handed.taker);
-	if(handed.giver.empty())
-		handed.giver.troops[0] = handed.taker.take(stays.kind, stays.strength);
+	auto weight = [&](int each) { return each < static_cast<int>(position.shares.size()) ? std::max(0, position.shares[each]) : 0; };
+	const int64_t given = weight(captain);
+	const int64_t taken = weight(lead);
+	auto hand = [&](Army & from, Army & to)
+	{
+		const Troop stays = keeps(from);
+		pass(from, to);
+		if(from.empty())
+			from.troops[0] = to.take(stays.kind, stays.strength);
+	};
+	if(given > 0 && taken > 0)
+	{
+		pass(handed.giver, handed.taker);
+		const Army pool = handed.taker;
+		for(const Troop & troop : pool.troops)
+			if(troop.strength > 0)
+				join(handed.giver, handed.taker.take(troop.kind, troop.strength * given / (given + taken)));
+	}
+	else if(given > 0)
+		hand(handed.taker, handed.giver);
+	else
+		hand(handed.giver, handed.taker);
 	handed.moved = handed.taker.total() - position.captains[lead].army.total();
 	return handed;
 }
@@ -947,12 +975,12 @@ bool Rulebook::deliver(Position & position, int captain) const
 	if(distance < 0)
 		return false;
 	Captain & hero = position.captains[captain];
-	Captain & chief = position.captains[general(position)];
+	Captain & chief = position.captains[taker(position, captain)];
 	if(distance > hero.points || !reaches(position, hero.at, chief.at, hero.points))
 		return false;
 	int seat = seatUnder(position, captain);
 	Delivery handed = delivery(position, captain, seat);
-	if(handed.moved <= 0)
+	if(handed.moved == 0)
 		return false;
 	if(seat >= 0)
 		position.seats[seat].garrison = handed.garrison;
@@ -961,14 +989,19 @@ bool Rulebook::deliver(Position & position, int captain) const
 	hero.points = std::max(0, hero.points - distance - chief.gone);
 	hero.at = chief.at;
 	hero.carries = false;
+	hero.with = -1;
 	return true;
 }
 
-bool Rulebook::carry(Position & position, int captain) const
+bool Rulebook::carry(Position & position, int captain, int with) const
 {
-	int lead = general(position);
+	position.captains[captain].with = with;
+	int lead = taker(position, captain);
 	if(lead < 0 || captain == lead)
+	{
+		position.captains[captain].with = -1;
 		return false;
+	}
 	if(!go(position, captain, position.captains[lead].at, position.captains[captain].learn))
 		return false;
 	position.captains[captain].carries = true;
