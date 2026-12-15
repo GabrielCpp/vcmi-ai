@@ -1329,8 +1329,6 @@ Plan itinerary(const Rulebook & rulebook, Position position, const Plan & plan, 
 		for(const Order & order : orders)
 			if(const auto * leg = std::get_if<Leg>(&order); leg && leg->captain >= 0 && leg->to != NoNode && static_cast<size_t>(leg->captain) < carried.targets.size())
 				legs.push_back(*leg);
-		for(size_t c = 0; c < evening.captains.size(); ++c)
-			reached.emplace(static_cast<int>(c), evening.captains[c].at);
 		for(size_t node = 0; node < marks.size() && node < evening.marks.size(); ++node)
 		{
 			if(!(evening.marks[node] & ~marks[node] & (Fallen | Ours | Taken)))
@@ -1339,6 +1337,9 @@ Plan itinerary(const Rulebook & rulebook, Position position, const Plan & plan, 
 			for(const Order & order : orders)
 				if(const auto * leg = std::get_if<Leg>(&order); leg && leg->to == static_cast<Node>(node))
 					taker = leg->captain;
+			for(size_t c = 0; c < evening.captains.size() && taker < 0; ++c)
+				if(evening.captains[c].at == static_cast<Node>(node))
+					taker = static_cast<int>(c);
 			if(taker >= 0)
 				reached.emplace(taker, static_cast<Node>(node));
 		}

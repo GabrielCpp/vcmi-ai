@@ -1714,7 +1714,7 @@ void buyAll(Season & season, const std::vector<std::unique_ptr<Land>> & lands, c
 		lands[i]->first = keptLands[i];
 }
 
-void carryScore(const Season & season, const Bred & bred, int span)
+void carryScore(const Season & season, const Bred & bred, int span, bool carryTrace)
 {
 	const Atlas & atlas = season.rulebook.atlas();
 	const Plan raw = itinerary(season.rulebook, season.first, bred.plan, season.lastDay, span);
@@ -1729,6 +1729,30 @@ void carryScore(const Season & season, const Bred & bred, int span)
 		std::printf(" mean %.0f", season.score(*plan));
 	}
 	std::printf("\n");
+	if(carryTrace)
+		for(const Plan * plan : {&bred.plan, &raw})
+		{
+			Position position = season.first;
+			position.random = season.seeds.front();
+			const auto name = [&](Node node) { return node < 0 ? -1 : (atlas.node(node).kind == NodeKind::Place ? atlas.place(node)->id : -static_cast<int>(atlas.node(node).kind) - 1 - 10 * node); };
+			while(position.day <= season.lastDay)
+			{
+				const std::vector<Order> given = today(season.rulebook, position, *plan, season.lastDay);
+				const Position evening = oneDay(season.rulebook, position, *plan, season.lastDay);
+				for(size_t c = 0; c < evening.captains.size(); ++c)
+				{
+					std::printf("carrytrace morning %d %s day %d captain %zu from %d to %d aim %d army %lld moves %d legs", season.first.day, plan == &bred.plan ? "winner" : "raw", position.day, c, name(position.captains[c].at), name(evening.captains[c].at), name(evening.captains[c].aim), static_cast<long long>(evening.captains[c].army.total()), evening.captains[c].points);
+					for(const Order & order : given)
+						if(const auto * leg = std::get_if<Leg>(&order); leg && leg->captain == static_cast<int>(c))
+							std::printf(" %d", name(leg->to));
+					std::printf("\n");
+				}
+				position = evening;
+				if(position.day >= season.lastDay)
+					break;
+				season.rulebook.dawn(position);
+			}
+		}
 	const char * words[] = {"fell", "ours", "taken", "build", "levy"};
 	for(const Plan * plan : {&bred.plan, &raw})
 	{
@@ -1907,7 +1931,7 @@ int mornings(const Args & args)
 		if(args.has("promises"))
 			promises(season, bred, static_cast<int>(args.number("promises", 6)));
 		if(args.has("carryscore"))
-			carryScore(season, bred, static_cast<int>(args.number("carryscore", 5)));
+			carryScore(season, bred, static_cast<int>(args.number("carryscore", 5)), args.has("carrytrace"));
 		if(args.has("capture") && &file == &args.words.back())
 			capture(season, bred, static_cast<int>(args.number("capture", 3)));
 		if(args.has("rivals") && &file == &args.words.back())
