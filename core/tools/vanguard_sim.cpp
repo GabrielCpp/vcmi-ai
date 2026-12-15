@@ -1558,7 +1558,7 @@ int mornings(const Args & args)
 			spot(atlas, asked[a].goal);
 			std::printf(" worth %.0f (%.0f below #1)\n", bred.asked[a].worth, bred.worth - bred.asked[a].worth);
 		}
-		if(args.has("hiresplit"))
+		if(args.has("hiresplit") && &file == &args.words.back())
 			hireSplit(args, season, lands, before, bred, months);
 		if(args.has("legs"))
 			followed(args, rules, season, bred.plan);
