@@ -1713,6 +1713,68 @@ void buyAll(Season & season, const std::vector<std::unique_ptr<Land>> & lands, c
 		lands[i]->first = keptLands[i];
 }
 
+void capture(Season & season, const Bred & bred, int reach)
+{
+	const Atlas & atlas = season.rulebook.atlas();
+	const Start & start = atlas.start();
+	const double n = static_cast<double>(std::max<size_t>(1, season.seeds.size()));
+	const auto worthTo = [&](const Plan & plan, int lastDay) {
+		Season far = season;
+		far.lastDay = lastDay;
+		double total = 0.0;
+		for(uint64_t seed : far.seeds)
+			total += far.month(plan, seed);
+		return total / n;
+	};
+	const auto report = [&](const char * label, const Plan & plan, Node node) {
+		Position position = season.first;
+		position.random = season.seeds.front();
+		int held = 0;
+		const Position end = vanguard::sim::play(season.rulebook, position, plan, 21, [&](const Position & evening) {
+			if(held == 0 && (evening.marks[node] & Ours))
+				held = evening.day;
+		});
+		const DayRow row = dayRow(end);
+		std::printf(" | %s worth %.0f w21 %.0f w28 %.0f army21 %lld lead21 %lld troops21 %lld income21 %lld won21 %d held %d", label, worthTo(plan, season.lastDay), worthTo(plan, season.first.day + 21), worthTo(plan, season.first.day + 28),
+			static_cast<long long>(row.army + row.garrison), static_cast<long long>(row.lead), static_cast<long long>(row.tally.troopGold), static_cast<long long>(row.income), row.won, held);
+	};
+	for(size_t i = 0; i < start.places.size(); ++i)
+	{
+		const PlaceSpec & place = start.places[i];
+		if((place.kind != "dwelling" && place.kind != "mine") || !place.seen || place.owner == Owner::Us)
+			continue;
+		const Node node = atlas.placeNode(static_cast<int>(i));
+		int captain = -1;
+		int best = 0;
+		for(size_t c = 0; c < season.first.captains.size(); ++c)
+		{
+			const Captain & hero = season.first.captains[c];
+			if(!hero.alive || hero.daily <= 0)
+				continue;
+			const int cost = atlas.far(hero.at, node);
+			if(cost >= 0 && (captain < 0 || cost < best))
+			{
+				captain = static_cast<int>(c);
+				best = cost;
+			}
+		}
+		if(captain < 0)
+			continue;
+		const Captain & hero = season.first.captains[captain];
+		const double days = static_cast<double>(best) / static_cast<double>(hero.daily);
+		if(days > reach)
+			continue;
+		Plan forcedPlan = bred.plan;
+		if(static_cast<int>(forcedPlan.targets.size()) <= captain)
+			forcedPlan.targets.resize(captain + 1);
+		forcedPlan.targets[captain].insert(forcedPlan.targets[captain].begin(), Target{node, false});
+		std::printf("capture day %d place %d %s owner %d guard %lld hero %d lead %d days %.1f army %.0f", season.first.day, place.id, place.kind.c_str(), static_cast<int>(place.owner), static_cast<long long>(place.guard), captain, bred.plan.lead == captain ? 1 : 0, days, static_cast<double>(hero.army.total()));
+		report("bred", bred.plan, node);
+		report("forced", forcedPlan, node);
+		std::printf("\n");
+	}
+}
+
 int mornings(const Args & args)
 {
 	int months = static_cast<int>(args.number("months", 12000));
@@ -1779,6 +1841,8 @@ int mornings(const Args & args)
 			hireSplit(args, season, lands, before, bred, months);
 		if(args.has("buyall") && &file == &args.words.back())
 			buyAll(season, lands, bred);
+		if(args.has("capture") && &file == &args.words.back())
+			capture(season, bred, static_cast<int>(args.number("capture", 3)));
 		if(args.has("rivals") && &file == &args.words.back())
 			rivals(args, season, weighing ? *weighing : *breeder, before, months);
 		if(args.has("legs"))
