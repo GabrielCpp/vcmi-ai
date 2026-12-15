@@ -278,6 +278,11 @@ bool Stage::cast(ObjectId hero, const std::string & spell, Tile target)
 	return false;
 }
 
+int Stage::unseenFights() const
+{
+	return unseen;
+}
+
 void Stage::endDay()
 {
 	refitted.clear();
@@ -357,9 +362,13 @@ MoveResult Stage::walk(int captain, Node to)
 		if(!rulebook.go(position, captain, to, false))
 			return MoveResult::Stuck;
 	}
+	const std::vector<uint8_t> before = position.marks;
 	while(rulebook.march(position, captain))
 		if(!position.captains[captain].alive || position.captains[captain].to == NoNode)
 			break;
+	for(size_t node = 0; node < before.size(); ++node)
+		if((position.marks[node] & Fallen) && !(before[node] & Fallen) && !(before[node] & Known))
+			++unseen;
 	const Captain & after = position.captains[captain];
 	if(!after.alive)
 		return MoveResult::HeroLost;

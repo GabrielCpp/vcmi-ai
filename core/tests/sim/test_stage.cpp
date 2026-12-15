@@ -59,6 +59,27 @@ private:
 
 }
 
+TEST(Stage, AWinOverAGuardTheSeatHadNotSeenIsCounted)
+{
+	Start start = corridor();
+	const int monster = addPlace(start, 5, 0);
+	start.places[monster].zone = true;
+	start.places[monster].guard = 400;
+	start.places[monster].seen = false;
+	const int prize = addPlace(start, 10, 1);
+	start.places[prize].id = 34;
+	Atlas atlas(start, quiet());
+	RatioOdds odds;
+	Rulebook rules(atlas, odds);
+	Position position = first(atlas, 1);
+	position.captains[0].points = 100000;
+	Stage stage(rules, position);
+
+	EXPECT_EQ(stage.moveToward(0, {10, 1, 0}), MoveResult::Arrived);
+	EXPECT_TRUE(position.marks[atlas.placeNode(monster)] & Fallen);
+	EXPECT_EQ(stage.unseenFights(), 1);
+}
+
 TEST(Stage, AMoveTakesThePlaceAtTheTile)
 {
 	Atlas atlas(field(), quiet());

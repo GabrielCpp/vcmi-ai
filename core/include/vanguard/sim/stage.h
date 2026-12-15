@@ -42,6 +42,7 @@ public:
 	bool cast(ObjectId hero, const std::string & spell, Tile target) override;
 
 	void endDay();
+	int unseenFights() const;
 
 private:
 	const Rulebook & rulebook;
@@ -49,6 +50,7 @@ private:
 	Position & position;
 	std::map<Tile, Node> nodes;
 	std::set<int> refitted;
+	int unseen = 0;
 
 	int captainOf(ObjectId hero) const;
 	int seatOf(ObjectId town) const;

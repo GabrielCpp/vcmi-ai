@@ -846,7 +846,7 @@ int roll(const Args & args)
 				int fell = 0;
 				for(Node node = 0; node < atlas.size(); ++node)
 					fell += (position.marks[node] & Fallen) && !(before[node] & Fallen) ? 1 : 0;
-				std::printf("day %d rounds %zu fell %d\n", day, turn.roundEnds.size(), fell);
+				std::printf("day %d rounds %zu fell %d unseen %d\n", day, turn.roundEnds.size(), fell, stage.unseenFights());
 			}
 		}
 		else if((day - setup.start.day) % every == 0)
