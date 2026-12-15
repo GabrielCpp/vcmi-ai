@@ -60,6 +60,7 @@ Each bred turn writes two lines to `client.out`. `holds` is the seat's morning a
 `--beyond bare|likeness|truth` picks the land past the fog a bred seat judges its plans in. `truth` reads past the fog, so use it to measure only.
 `--worth army|lead|prospect|muster|output` picks what a bred seat judges a plan by: the sum of its hero armies, its strongest hero, its strongest hero plus what two weeks of its income buy, every hero and garrison plus that income, or every hero and garrison after the towns build and buy alone for two more weeks.
 A bred seat's horizon ends on `--days`. `--rolling` gives it the two-week rolling horizon instead.
+`--home <w>` counts a troop in a town garrison at that share of its strength under `--worth potential`, 1 by default.
 `--build <dir>` runs the plugin from another build tree, such as a copy of `build/` made while a series uses the first.
 
 The scripts start the container themselves and read the game data from the VCMI flatpak under `~/.var/app/eu.vcmi.VCMI`.

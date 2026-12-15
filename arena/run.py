@@ -75,6 +75,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--reveal", type=float, default=None, help="the gold a bred seat's plan earns per unseen tile it brings into sight, by default the plugin's own")
     parser.add_argument("--stretch", type=float, default=None, help="the weight the tail worth gives a hero's troops times the might its levels added, by default the plugin's own")
     parser.add_argument("--alone", type=int, default=None, help="the days the output and tail worths let the towns build and buy alone, by default the plugin's look-ahead")
+    parser.add_argument("--home", type=float, default=None, help="the share of its strength the potential worth counts for a troop left in a town, 1 by default")
     parser.add_argument("--general", choices=["strongest", "bred"], default=None, help="who leads a bred plan: the strongest hero, or the hero the breeder names, by default the plugin's own")
     parser.add_argument("--rolling", action="store_true", help="let a bred turn look two weeks past today and not end on the last day")
     parser.add_argument("--pack", type=Path, default=None, help="a JSON file of chooser settings: " + ", ".join(PACK_KEYS))
@@ -205,6 +206,8 @@ def command(args: argparse.Namespace, run: Path, map_name: str) -> list[str]:
             docker += ["-e", f"VANGUARD_REVEAL={args.reveal}"]
         if args.alone is not None:
             docker += ["-e", f"VANGUARD_ALONE={args.alone}"]
+        if args.home is not None:
+            docker += ["-e", f"VANGUARD_HOME={args.home}"]
         if args.general is not None:
             docker += ["-e", f"VANGUARD_GENERAL={args.general}"]
         if not args.rolling:

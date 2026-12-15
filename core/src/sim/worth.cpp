@@ -70,14 +70,14 @@ double MusterWorth::of(const Position & position) const
 	return static_cast<double>(position.income[Res::Gold] * days) / Habits{}.armyGold + mustered(position);
 }
 
-double MusterWorth::mustered(const Position & position)
+double MusterWorth::mustered(const Position & position, double home)
 {
 	double total = 0.0;
 	for(const Captain & hero : position.captains)
 		if(hero.alive)
 			total += hero.force();
 	for(const Seat & seat : position.seats)
-		total += static_cast<double>(seat.garrison.total());
+		total += home * static_cast<double>(seat.garrison.total());
 	return total;
 }
 
@@ -112,9 +112,10 @@ double leadMight(const Position & position)
 
 }
 
-PotentialWorth::PotentialWorth(int days, int weeks)
+PotentialWorth::PotentialWorth(int days, int weeks, double home)
 	: days(days)
 	, weeks(weeks)
+	, home(home)
 {
 }
 
@@ -126,7 +127,7 @@ double PotentialWorth::of(const Rulebook & rulebook, const Position & position) 
 	const double funded = 7.0 * static_cast<double>(week.income[Res::Gold]) / Habits{}.armyGold;
 	const double surplus = std::max(0.0, funded - rate);
 	const double kept = static_cast<double>(std::max<int64_t>(0, week.purse[Res::Gold])) / Habits{}.armyGold;
-	return MusterWorth::mustered(week) + (rate + SurplusShare * surplus) * weeks * leadMight(week) + SurplusShare * kept - MusterWorth::fallen(rulebook, position);
+	return MusterWorth::mustered(week, home) + (rate + SurplusShare * surplus) * weeks * leadMight(week) + SurplusShare * kept - MusterWorth::fallen(rulebook, position);
 }
 
 TailWorth::TailWorth(std::shared_ptr<const Worth> inner, double stretch, int span)

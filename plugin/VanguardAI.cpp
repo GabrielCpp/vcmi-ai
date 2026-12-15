@@ -280,7 +280,12 @@ void VanguardAI::choosePlanner()
 	else if(scored == "output")
 		worth = std::make_shared<vanguard::sim::OutputWorth>(alone);
 	else if(scored == "potential")
-		worth = std::make_shared<vanguard::sim::PotentialWorth>(alone, vanguard::sim::PotentialWeeks);
+	{
+		double home = 1.0;
+		if(const char * given = std::getenv("VANGUARD_HOME"))
+			home = std::max(0.0, std::atof(given));
+		worth = std::make_shared<vanguard::sim::PotentialWorth>(alone, vanguard::sim::PotentialWeeks, home);
+	}
 	else if(scored == "tail")
 	{
 		double stretch = BredStretch;

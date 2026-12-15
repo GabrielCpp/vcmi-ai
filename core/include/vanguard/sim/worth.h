@@ -49,7 +49,7 @@ public:
 	explicit MusterWorth(int days);
 	double of(const Rulebook & rulebook, const Position & position) const override;
 	double of(const Position & position) const;
-	static double mustered(const Position & position);
+	static double mustered(const Position & position, double home = 1.0);
 	static double fallen(const Rulebook & rulebook, const Position & position);
 
 private:
@@ -72,12 +72,13 @@ inline constexpr double SurplusShare = 0.5;
 class PotentialWorth : public Worth
 {
 public:
-	PotentialWorth(int days, int weeks);
+	PotentialWorth(int days, int weeks, double home = 1.0);
 	double of(const Rulebook & rulebook, const Position & position) const override;
 
 private:
 	int days;
 	int weeks;
+	double home;
 };
 
 class TailWorth : public Worth

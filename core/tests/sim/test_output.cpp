@@ -285,6 +285,22 @@ TEST(Potential, NoGrowthLeavesOnlyTheTroopsHeld)
 	EXPECT_DOUBLE_EQ(PotentialWorth(0, 10).of(world.rules, world.position), MusterWorth::mustered(world.position));
 }
 
+TEST(Potential, TroopsAtHomeCountAtTheHomeWeight)
+{
+	Start start = village(false);
+	start.purse[Res::Gold] = 0;
+	World delivered(start);
+	World home(start);
+	const int64_t carried = delivered.position.captains[0].army.total();
+	delivered.position.captains[0].army = Army(carried + 1000);
+	delivered.position.seats[0].garrison = Army();
+	home.position.captains[0].army = Army(carried);
+	home.position.seats[0].garrison = Army(1000);
+	EXPECT_DOUBLE_EQ(PotentialWorth(0, 10).of(delivered.rules, delivered.position), PotentialWorth(0, 10, 1.0).of(delivered.rules, delivered.position));
+	EXPECT_DOUBLE_EQ(PotentialWorth(0, 10, 1.0).of(home.rules, home.position), PotentialWorth(0, 10, 1.0).of(delivered.rules, delivered.position));
+	EXPECT_DOUBLE_EQ(PotentialWorth(0, 10, 0.5).of(delivered.rules, delivered.position) - PotentialWorth(0, 10, 0.5).of(home.rules, home.position), 500.0);
+}
+
 TEST(Potential, TheGrowthAheadJoinsAtTheMightOfTheLead)
 {
 	World world(village(true));

@@ -36,6 +36,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--reveal", type=float, default=None, help="the gold a bred seat's plan earns per unseen tile it brings into sight, by default the plugin's own")
     parser.add_argument("--stretch", type=float, default=None, help="the weight the tail worth gives the might a hero's levels added, by default the plugin's own")
     parser.add_argument("--alone", type=int, default=None, help="the days the output and tail worths let the towns build and buy alone, by default the plugin's own")
+    parser.add_argument("--home", type=float, default=None, help="the share of its strength the potential worth counts for a troop left in a town, 1 by default")
     parser.add_argument("--general", choices=["strongest", "bred"], default=None, help="who leads a bred plan: the strongest hero, or the hero the breeder names, by default the plugin's own")
     parser.add_argument("--pack", type=Path, default=None, help="a JSON file of chooser settings every game plays with")
     parser.add_argument("--difficulty", type=int, choices=range(5), default=None, help="the game difficulty every game plays at, 0 pawn to 4 emperor")
@@ -92,6 +93,8 @@ def play(args: argparse.Namespace, game: tuple[Path, list[str], str]) -> dict[st
         command += ["--reveal", str(args.reveal)]
     if args.alone is not None:
         command += ["--alone", str(args.alone)]
+    if args.home is not None:
+        command += ["--home", str(args.home)]
     if args.turn_ms:
         command += ["--turn-ms", str(args.turn_ms)]
     if args.rounds:
