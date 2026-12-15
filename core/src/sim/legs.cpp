@@ -92,7 +92,10 @@ Legs routed(const Atlas & atlas, std::istream & text)
 		if(plan.targets.size() <= captain)
 			plan.targets.resize(captain + 1);
 		if(legs.places.size() <= captain)
+		{
 			legs.places.resize(captain + 1);
+			legs.days.resize(captain + 1);
+		}
 		for(std::string stop; words >> stop;)
 		{
 			Tile tile;
@@ -106,6 +109,9 @@ Legs routed(const Atlas & atlas, std::istream & text)
 			}
 			plan.targets[captain].push_back(Target{atlas.placeNode(place), false});
 			legs.places[captain].push_back(place);
+			const size_t mark = stop.rfind(':');
+			const size_t kind = stop.find(':');
+			legs.days[captain].push_back(mark != kind && mark != std::string::npos ? std::atoi(stop.c_str() + mark + 1) : 0);
 		}
 	}
 	plan.habits.heroes = static_cast<int>(start.heroes.size());

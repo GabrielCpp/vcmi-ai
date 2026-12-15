@@ -15,6 +15,7 @@ struct Legs
 	Plan plan;
 	std::vector<std::string> unmatched;
 	std::vector<std::vector<int>> places;
+	std::vector<std::vector<int>> days;
 };
 
 Legs routed(const Atlas & atlas, std::istream & text);

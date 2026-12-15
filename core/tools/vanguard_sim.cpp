@@ -1208,6 +1208,37 @@ void fidelityLine(const Rulebook & rules, const Season & season, const Plan & pl
 	std::printf("  legs fidelity day %d income %lld towns %d dwellings %d won %d level %d\n", row.day, static_cast<long long>(row.income), towns, dwellings, row.won, level);
 }
 
+void refusedLines(const Rulebook & rules, const Season & season, const Legs & legs, const Position & end)
+{
+	const Start & start = rules.atlas().start();
+	std::vector<std::pair<size_t, size_t>> missed;
+	for(size_t captain = 0; captain < legs.places.size(); ++captain)
+		for(size_t i = 0; i < legs.places[captain].size(); ++i)
+		{
+			const int place = legs.places[captain][i];
+			if(start.places[place].guard > 0 && !(static_cast<size_t>(place) < end.marks.size() && (end.marks[place] & (Taken | Fallen | Ours))))
+				missed.emplace_back(captain, i);
+		}
+	Position position = season.first;
+	position.random = season.seeds.front();
+	vanguard::sim::play(rules, position, legs.plan, season.lastDay, [&](const Position & evening) {
+		int64_t heroes = 0;
+		for(const Captain & hero : evening.captains)
+			if(hero.alive)
+				heroes += hero.army.total();
+		for(const auto & [captain, i] : missed)
+		{
+			if(legs.days[captain][i] != evening.day)
+				continue;
+			const int place = legs.places[captain][i];
+			const Node node = rules.atlas().placeNode(place);
+			const int64_t theirs = rules.guardAt(evening, node);
+			const int64_t ours = captain < evening.captains.size() && evening.captains[captain].alive ? static_cast<int64_t>(evening.captains[captain].force()) : 0;
+			std::printf("  legs refused day %d hero %zu %s@%d,%d ours %lld heroes %lld guard %lld chance %.2f loss %.2f\n", evening.day, captain, start.places[place].kind.c_str(), start.places[place].tile.x, start.places[place].tile.y, static_cast<long long>(ours), static_cast<long long>(heroes), static_cast<long long>(theirs), rules.meeting().chance(ours, theirs), rules.meeting().loss(ours, theirs));
+		}
+	});
+}
+
 void followed(const Args & args, const Rulebook & rules, const Season & season, const Plan & bred)
 {
 	const Atlas & atlas = rules.atlas();
@@ -1239,6 +1270,7 @@ void followed(const Args & args, const Rulebook & rules, const Season & season, 
 		std::printf("\n");
 	}
 	std::printf("  legs reached %d of %d listed, %zu unmatched\n", reached, listed, legs.unmatched.size());
+	refusedLines(rules, season, legs, end);
 	std::printf("  legs %.0f against bred %.0f\n", season.score(legs.plan), season.score(bred));
 	fidelityLine(rules, season, legs.plan, 14);
 	orders(rules, season, legs.plan, args.has("trace"));

@@ -54,10 +54,11 @@ TEST(Legs, AStopOneTileOffMatchesThePlaceAndAFarOneIsReported)
 {
 	Map map;
 	Atlas atlas(map.start, quiet());
-	std::istringstream text("hero 70 4,3,0:resource 12,5,0:chest\n");
+	std::istringstream text("hero 70 4,3,0:resource:6 12,5,0:chest\n");
 	const Legs legs = routed(atlas, text);
 	const std::vector<Target> expected = {Target{atlas.placeNode(map.near), false}};
 	EXPECT_EQ(legs.plan.targets.front(), expected);
+	EXPECT_EQ(legs.days.front(), std::vector<int>{6});
 	EXPECT_EQ(legs.unmatched, std::vector<std::string>{"12,5,0:chest"});
 }
 
