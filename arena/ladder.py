@@ -50,6 +50,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--order", choices=["a", "b", "both"], default="both", help="the seat orders played: a, b or both")
     parser.add_argument("--turn-ms", type=int, default=0, help="the milliseconds a bred turn may plan for, by default the plugin's own")
     parser.add_argument("--rounds", type=int, default=0, help="the most times a bred turn may look and plan again in one day, by default the plugin's own")
+    parser.add_argument("--months", type=int, default=0, help="the simulated months a bred turn may play, by default the plugin's own")
     parser.add_argument("--build", type=Path, default=None, help="the build folder that holds the client and the plugin")
     return parser.parse_args()
 
@@ -111,6 +112,8 @@ def play(args: argparse.Namespace, game: tuple[Path, list[str], str]) -> dict[st
         command += ["--turn-ms", str(args.turn_ms)]
     if args.rounds:
         command += ["--rounds", str(args.rounds)]
+    if args.months:
+        command += ["--months", str(args.months)]
     if args.general is not None:
         command += ["--general", args.general]
     if args.profile:
