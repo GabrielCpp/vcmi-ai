@@ -6,6 +6,7 @@ set(Vanguard_SRCS
 		Busy.cpp
 		Foes.cpp
 		Handover.cpp
+		Keepsake.cpp
 		Survey.cpp
 		Troops.cpp
 		VanguardAI.cpp
@@ -21,6 +22,7 @@ set(Vanguard_HEADERS
 		Busy.h
 		Foes.h
 		Handover.h
+		Keepsake.h
 		Survey.h
 		BattleLog.h
 		Outfit.h

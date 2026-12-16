@@ -26,6 +26,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--timeout", type=int, default=14400, help="seconds before one game is stopped")
     parser.add_argument("--cpu-shares", type=int, default=0, help="the docker CPU weight of each game")
     parser.add_argument("--starts", action="store_true", help="save each bred or chooser seat's mornings")
+    parser.add_argument("--save-days", type=int, nargs="+", default=[], help="the days whose morning every Vanguard seat saves")
+    parser.add_argument("--saves", type=Path, default=None, help="a ladder folder played with --save-days, whose saved mornings the games play on from")
+    parser.add_argument("--save-day", type=int, default=0, help="the saved morning --saves plays on from")
     parser.add_argument("--planner", choices=["bred", "chooser", "nullkiller"], default="bred", help="the planner every Vanguard seat uses")
     parser.add_argument("--mod", type=Path, action="append", default=[], help="a mod folder every game loads and enables beside the installed mods")
     parser.add_argument("--battle-ai", default=None, help="the battle AI a nullkiller seat fights with, such as BattleAI, StupidAI or MMAI")
@@ -79,6 +82,8 @@ def play(args: argparse.Namespace, game: tuple[Path, list[str], str]) -> dict[st
     folder = args.out / name
     if finished(folder, args.days):
         return score(folder, name, seats)
+    if args.saves:
+        game_map = args.saves.resolve() / name / f"data/vcmi/Saves/day{args.save_day}.vsgm1"
     command = [
         sys.executable, str(RUN),
         "--map", str(game_map),
@@ -129,6 +134,8 @@ def play(args: argparse.Namespace, game: tuple[Path, list[str], str]) -> dict[st
         command += ["--battle-ai", args.battle_ai]
     for mod in args.mod:
         command += ["--mod", str(mod)]
+    if args.save_days:
+        command += ["--save-days", *map(str, args.save_days)]
     if args.starts:
         command.append("--starts")
     if args.pack:

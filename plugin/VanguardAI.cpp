@@ -1,6 +1,8 @@
 #include "StdInc.h"
 #include "VanguardAI.h"
 
+#include "Keepsake.h"
+
 #include "BattleLog.h"
 #include "Mechanics.h"
 #include "Outfit.h"
@@ -336,6 +338,7 @@ void VanguardAI::choosePlanner()
 
 void VanguardAI::yourTurn(QueryID queryID)
 {
+	keepMorning(*cb);
 	busy.queryOpened(queryID);
 	answerLater("yourTurn", queryID, 0);
 	busy.turnStarted();

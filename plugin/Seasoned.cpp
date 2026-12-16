@@ -3,6 +3,7 @@
 #include "Seasoned.h"
 
 #include "BattleLog.h"
+#include "Keepsake.h"
 
 #include <Engine/Nullkiller.h>
 #include <Engine/Settings.h>
@@ -17,6 +18,12 @@ Seasoned::Seasoned(int profile, double surrenderBelow, std::string battleAi)
 	, surrenderBelow(surrenderBelow)
 	, battleAi(std::move(battleAi))
 {
+}
+
+void Seasoned::yourTurn(QueryID queryID)
+{
+	keepMorning(*cc);
+	NK2AI::AIGateway::yourTurn(queryID);
 }
 
 std::string Seasoned::getBattleAIName() const

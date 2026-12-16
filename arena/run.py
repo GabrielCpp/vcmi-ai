@@ -60,6 +60,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--debug", action="store_true", help="run under gdb and print the stack when the game crashes")
     parser.add_argument("--gdb", nargs="+", default=["run", "thread apply all bt 18"], help="the gdb commands a --debug run executes")
     parser.add_argument("--starts", action="store_true", help="make Vanguard write a full start file per seat to <run>/starts")
+    parser.add_argument("--save-days", type=int, nargs="+", default=[], help="the days whose morning every Vanguard seat saves as day<N>.vsgm1 under the run's data/vcmi/Saves")
     parser.add_argument("--mod", type=Path, action="append", default=[], help="a mod folder the game loads and enables beside the installed mods, such as deps/mods/mmai")
     parser.add_argument("--battle-ai", default=None, help="the battle AI a nullkiller seat fights with, such as BattleAI, StupidAI or MMAI")
     parser.add_argument("--surrender", type=float, default=None, help="the strength ratio below which a nullkiller seat's hero surrenders to an enemy hero")
@@ -113,10 +114,14 @@ def prepare(args: argparse.Namespace) -> tuple[Path, str]:
     enable_mods(config / "modSettings.json", [mod.name for mod in args.mod])
     if args.map.suffix == ".vsgm1":
         (data / "Saves/arena").mkdir()
-        shutil.copy(args.map, data / "Saves/arena" / args.map.name)
+        (data / "Saves/arena" / args.map.name).write_bytes(seat_a_person(args.map.read_bytes()))
         return run, f"Saves/arena/{args.map.stem}"
     shutil.copy(args.map, data / "Maps/arena" / args.map.name)
     return run, f"Maps/arena/{args.map.stem}"
+
+
+def seat_a_person(save: bytes) -> bytes:
+    return save.replace(b"\x08Computer\x00\x00", b"\x08Computer\x01\x01\x00", 1)
 
 
 def enable_mods(path: Path, names: list[str]) -> None:
@@ -179,6 +184,8 @@ def command(args: argparse.Namespace, run: Path, map_name: str) -> list[str]:
     ]
     if args.starts:
         docker += ["-e", "VANGUARD_START_DIR=/arena/starts"]
+    if args.save_days:
+        docker += ["-e", f"VANGUARD_SAVE_DAYS={','.join(map(str, args.save_days))}"]
     docker += ["-e", f"VANGUARD_PLANNER={args.planner}"]
     for key, value in read_pack(args.pack).items():
         docker += ["-e", f"{PACK_KEYS[key]}={value}"]

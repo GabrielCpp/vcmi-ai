@@ -1,0 +1,28 @@
+#include "StdInc.h"
+
+#include "Keepsake.h"
+
+#include <lib/callback/CCallback.h>
+
+#include <cstdlib>
+#include <sstream>
+
+void keepMorning(CCallback & callback)
+{
+	const char * wanted = std::getenv("VANGUARD_SAVE_DAYS");
+	if(!wanted)
+		return;
+	const int day = callback.getDate(Date::DAY);
+	std::stringstream days(wanted);
+	std::string entry;
+	while(std::getline(days, entry, ','))
+	{
+		if(std::atoi(entry.c_str()) != day)
+			continue;
+		const bool waits = callback.waitTillRealize;
+		callback.waitTillRealize = false;
+		callback.save("Saves/day" + std::to_string(day), false);
+		callback.waitTillRealize = waits;
+		return;
+	}
+}
