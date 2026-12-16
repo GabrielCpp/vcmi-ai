@@ -899,7 +899,11 @@ int roll(const Args & args)
 			{
 				for(Node node = 0; node < atlas.size(); ++node)
 					if(firstKnown[node] < 0 && (before[node] & Known))
+					{
 						firstKnown[node] = day;
+						if(const PlaceSpec * place = atlas.place(node))
+							std::printf("Vanguard roll day %d: values seen %d:%s\n", day, place->id, placeValue(*place).c_str());
+					}
 				printPlans(planner.outlook(), setup.start, atlas, position, before, built, firstKnown, day);
 			}
 			if(args.has("takes"))
