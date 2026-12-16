@@ -114,6 +114,21 @@ TEST(Likeness, OpensTheGroundPastTheFogAsFarAsItsReach)
 	EXPECT_EQ(ground.seen[ground.index({10, 0, 0})], 0);
 }
 
+TEST(Likeness, AWindingFogCostsTheUsualStepTimesTheWinding)
+{
+	Start seen = fogged(30, 6, 10);
+	for(int x = 0; x < 10; ++x)
+		for(int y = 0; y < 6; ++y)
+			seen.ground.step[seen.ground.index({x, y, 0})] = 125;
+	addKind(seen, "pile", 2, 2);
+	std::vector<Start> lands = Likeness(5, 1.6).lands(seen, 1);
+
+	ASSERT_EQ(lands.size(), 1u);
+	const sim::Ground & ground = lands[0].ground;
+	EXPECT_EQ(ground.step[ground.index({12, 3, 0})], 200);
+	EXPECT_EQ(ground.step[ground.index({5, 3, 0})], 125);
+}
+
 TEST(Likeness, OpensTheWholeFogWhenNoReachIsGiven)
 {
 	Start seen = fogged(300, 4, 10);

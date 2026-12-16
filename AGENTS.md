@@ -60,6 +60,7 @@ Each bred turn writes two lines to `client.out`. `holds` is the seat's morning a
 `mornings --hiresplit` scores each morning's best plan with a hire today against a second breed that may not hire today.
 `mornings --rivals 1,2,3` breeds the last morning once per seed and prints each plan's Capitol day, day-28 income and troops, and its worth per judging seed at three horizons.
 `--beyond bare|likeness|truth` picks the land past the fog a bred seat judges its plans in. `truth` reads past the fog, so use it to measure only.
+`--winding <x>`, on `roll` and `mornings` with `--beyond likeness`, makes each fog tile cost the usual step times x. It is for measurement only.
 `--worth army|lead|prospect|muster|output` picks what a bred seat judges a plan by: the sum of its hero armies, its strongest hero, its strongest hero plus what two weeks of its income buy, every hero and garrison plus that income, or every hero and garrison after the towns build and buy alone for two more weeks.
 A bred seat's horizon ends on `--days`. `--rolling` gives it the two-week rolling horizon instead.
 `--breeder neighbourhood|flow|sweep`, on run.py and ladder.py, picks the breeder a bred seat plans with. `sweep` tries each unbuilt building at the head of each town's queue after the search.

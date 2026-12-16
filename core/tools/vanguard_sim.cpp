@@ -575,7 +575,7 @@ std::vector<std::unique_ptr<Land>> landsOf(const Args & args, const Atlas & atla
 	if(beyond != "likeness")
 		throw std::runtime_error("unknown beyond " + beyond);
 	const std::clock_t from = std::clock();
-	Likeness likeness(static_cast<int>(args.number("reach", Likeness::WholeFog)));
+	Likeness likeness(static_cast<int>(args.number("reach", Likeness::WholeFog)), args.real("winding", 1.0));
 	for(Start & land : likeness.lands(atlas.start(), static_cast<int>(args.number("lands", 3))))
 	{
 		if(args.has("save"))
@@ -871,7 +871,7 @@ int roll(const Args & args)
 	}
 	std::shared_ptr<const Beyond> beyond = std::make_shared<Bare>();
 	if(args.text("beyond", "bare") == "likeness")
-		beyond = std::make_shared<Likeness>(static_cast<int>(args.number("reach", Likeness::WholeFog)));
+		beyond = std::make_shared<Likeness>(static_cast<int>(args.number("reach", Likeness::WholeFog)), args.real("winding", 1.0));
 	Campaigner planner([&] { return morning(rules, position, true); }, breeder, std::make_shared<RatioOdds>(), drill, beyond, chosen, reckoning);
 	if(args.text("beyond", "bare") == "truth")
 		for(size_t place = 0; place < setup.start.places.size(); ++place)

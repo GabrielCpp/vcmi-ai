@@ -3,7 +3,9 @@
 #include "vanguard/sim/odds.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
+#include <limits>
 #include <map>
 #include <optional>
 #include <utility>
@@ -309,8 +311,9 @@ std::vector<Start> Bare::lands(const Start &, int) const
 	return {};
 }
 
-Likeness::Likeness(int reach)
+Likeness::Likeness(int reach, double winding)
 	: reach(reach)
+	, winding(winding)
 {
 }
 
@@ -324,7 +327,8 @@ std::vector<Start> Likeness::lands(const Start & seen, int count) const
 	if(samples.empty() || seenTiles == 0 || !past)
 		return lands;
 	const double chance = static_cast<double>(samples.size()) / static_cast<double>(seenTiles);
-	const uint16_t step = usualStep(seen.ground);
+	const double wound = std::round(static_cast<double>(usualStep(seen.ground)) * std::max(winding, 0.0));
+	const auto step = static_cast<uint16_t>(std::clamp(wound, 1.0, static_cast<double>(std::numeric_limits<uint16_t>::max())));
 	Fog fog{far, sidesOf(seen.ground, far), {}};
 	fog.wall = wallsOf(seen.ground, fog.far, fog.side);
 	const Gaps gaps = gapsOf(seen.ground, fog);

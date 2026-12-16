@@ -26,12 +26,13 @@ class Likeness : public Beyond
 public:
 	static constexpr int WholeFog = std::numeric_limits<int>::max();
 
-	explicit Likeness(int reach = WholeFog);
+	explicit Likeness(int reach = WholeFog, double winding = 1.0);
 
 	std::vector<Start> lands(const Start & seen, int count) const override;
 
 private:
 	int reach;
+	double winding;
 };
 
 }
