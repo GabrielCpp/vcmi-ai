@@ -330,3 +330,60 @@ TEST(Potential, GoldLeftOverCountsAsArmyAhead)
 	const double gain = PotentialWorth(0, 10).of(rich.rules, rich.position) - PotentialWorth(0, 10).of(modest.rules, modest.position);
 	EXPECT_DOUBLE_EQ(gain, SurplusShare * 7000.0 / Habits{}.armyGold);
 }
+
+namespace
+{
+
+Start dwellingStart(int64_t gold)
+{
+	Start start = village(false);
+	start.purse[Res::Gold] = gold;
+	const int dwelling = addPlace(start, 9, 6);
+	start.places[dwelling].kind = "dwelling";
+	start.places[dwelling].renewal = Renewal::Weekly;
+	Units units;
+	units.growth = 10;
+	units.unitStrength = 50;
+	units.unitCost[Res::Gold] = 60;
+	units.kind = 4;
+	start.places[dwelling].gift.units = {units};
+	return start;
+}
+
+void takeDwelling(World & world, bool held)
+{
+	const Node node = world.atlas.placeNode(static_cast<int>(world.atlas.start().places.size()) - 1);
+	world.position.marks[node] |= Taken;
+	if(held)
+		world.position.marks[node] |= Ours;
+}
+
+}
+
+TEST(Potential, AHeldDwellingSellsItsWeeklyStockToTheNearestTownWhileTheSeatsPlayAlone)
+{
+	World world(dwellingStart(5000));
+	takeDwelling(world, true);
+	const Position without = seatsAlone(world.rules, world.position, 7);
+	const Position with = seatsAlone(world.rules, world.position, 7, true);
+	EXPECT_EQ(with.seats[0].garrison.total() - without.seats[0].garrison.total(), 500);
+	EXPECT_EQ(without.purse[Res::Gold] - with.purse[Res::Gold], 600);
+	EXPECT_EQ(with.tally.troopGold - without.tally.troopGold, 600);
+	EXPECT_GE(PotentialWorth(0, 10, 1.0, true).of(world.rules, world.position) - PotentialWorth(0, 10).of(world.rules, world.position), 500.0 * 10);
+}
+
+TEST(Potential, AHeldDwellingSellsNothingToASeatWithNoGold)
+{
+	World world(dwellingStart(0));
+	takeDwelling(world, true);
+	EXPECT_EQ(seatsAlone(world.rules, world.position, 7, true), seatsAlone(world.rules, world.position, 7));
+	EXPECT_DOUBLE_EQ(PotentialWorth(0, 10, 1.0, true).of(world.rules, world.position), PotentialWorth(0, 10).of(world.rules, world.position));
+}
+
+TEST(Potential, ADwellingTheSeatDoesNotHoldSellsNothing)
+{
+	World world(dwellingStart(5000));
+	takeDwelling(world, false);
+	EXPECT_EQ(seatsAlone(world.rules, world.position, 7, true), seatsAlone(world.rules, world.position, 7));
+	EXPECT_DOUBLE_EQ(PotentialWorth(0, 10, 1.0, true).of(world.rules, world.position), PotentialWorth(0, 10).of(world.rules, world.position));
+}

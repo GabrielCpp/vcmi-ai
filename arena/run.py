@@ -76,6 +76,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--stretch", type=float, default=None, help="the weight the tail worth gives a hero's troops times the might its levels added, by default the plugin's own")
     parser.add_argument("--alone", type=int, default=None, help="the days the output and tail worths let the towns build and buy alone, by default the plugin's look-ahead")
     parser.add_argument("--breeder", choices=["neighbourhood", "flow", "sweep"], default=None, help="the breeder a bred seat plans with, the neighbourhood by default")
+    parser.add_argument("--alone-dwellings", action="store_true", help="make a bred seat's judge, under --worth potential, sell each held dwelling's weekly stock to the nearest town in the weeks it plays alone")
     parser.add_argument("--buy-all", action="store_true", help="make a bred seat buy every troop its towns can pay for each day, and plan with that")
     parser.add_argument("--itinerary", action="store_true", help="make a bred seat carry each hero's places from its plan's five-day play-out into the next morning")
     parser.add_argument("--home", type=float, default=None, help="the share of its strength the potential worth counts for a troop left in a town, 1 by default")
@@ -213,6 +214,8 @@ def command(args: argparse.Namespace, run: Path, map_name: str) -> list[str]:
             docker += ["-e", f"VANGUARD_HOME={args.home}"]
         if args.buy_all:
             docker += ["-e", "VANGUARD_BUY_ALL=1"]
+        if args.alone_dwellings:
+            docker += ["-e", "VANGUARD_ALONE_DWELLINGS=1"]
         if args.itinerary:
             docker += ["-e", "VANGUARD_ITINERARY=1"]
         if args.breeder is not None:

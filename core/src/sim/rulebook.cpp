@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <limits>
 
 namespace vanguard::sim
@@ -363,7 +364,12 @@ void Rulebook::give(Position & position, int captain, Node node) const
 	Army reward = gift.army;
 	pass(reward, hero.army);
 	hero.might *= gift.might;
+	sellTo(position, node, hero.army);
+}
 
+int64_t Rulebook::sellTo(Position & position, Node node, Army & army) const
+{
+	const Gift & gift = atlas_.place(node)->gift;
 	std::vector<Lot> offers;
 	for(size_t i = 0; i < gift.units.size(); ++i)
 	{
@@ -378,15 +384,18 @@ void Rulebook::give(Position & position, int captain, Node node) const
 		offers.push_back(offer);
 	}
 	rank(offers);
+	int64_t bought = 0;
 	for(const Lot & offer : offers)
 	{
 		int64_t count = std::min(offer.available, affordable(position.purse, 0, offer.cost));
-		if(count <= 0 || !join(hero.army, Troop{offer.kind, count * offer.strength}))
+		if(count <= 0 || !join(army, Troop{offer.kind, count * offer.strength}))
 			continue;
 		position.purse -= scaled(offer.cost, count);
 		position.tally.troopGold += scaled(offer.cost, count)[Res::Gold];
 		position.stock[offer.slot] -= static_cast<int>(count);
+		bought += count;
 	}
+	return bought;
 }
 
 bool Rulebook::visit(Position & position, int captain) const
@@ -1519,6 +1528,38 @@ void Rulebook::dawn(Position & position) const
 		position.marks[n] &= static_cast<uint8_t>(~Taken);
 		for(size_t i = 0; i < place.gift.units.size(); ++i)
 			position.stock[atlas_.unitsBase(n) + i] += place.gift.units[i].growth;
+	}
+}
+
+void Rulebook::fetch(Position & position) const
+{
+	const std::vector<PlaceSpec> & places = atlas_.start().places;
+	for(size_t i = 0; i < places.size(); ++i)
+	{
+		const Node node = atlas_.placeNode(static_cast<int>(i));
+		const PlaceSpec & place = places[i];
+		if(node == NoNode)
+			continue;
+		const uint8_t mark = position.marks[node];
+		if(place.kind != "dwelling" || place.renewal != Renewal::Weekly || place.gift.units.empty() || !(mark & Ours) || (mark & Taken))
+			continue;
+		const Tile at = atlas_.node(node).tile;
+		int nearest = -1;
+		int64_t best = 0;
+		for(int seat = 0; seat < static_cast<int>(position.seats.size()); ++seat)
+		{
+			if(!holds(position, seat))
+				continue;
+			const Tile town = atlas_.node(atlas_.seatNode(seat)).tile;
+			const int64_t apart = std::max(std::abs(town.x - at.x), std::abs(town.y - at.y)) + (town.z == at.z ? 0 : 1000);
+			if(nearest < 0 || apart < best)
+			{
+				nearest = seat;
+				best = apart;
+			}
+		}
+		if(nearest >= 0 && sellTo(position, node, position.seats[nearest].garrison) > 0)
+			position.marks[node] |= Taken;
 	}
 }
 

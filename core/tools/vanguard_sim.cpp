@@ -540,7 +540,7 @@ std::unique_ptr<Reckoning> reckoningNamed(const std::string & name)
 	throw std::runtime_error("unknown reckoning " + name);
 }
 
-std::unique_ptr<Worth> worthNamed(const std::string & name, int days = Drill{}.ahead, int alone = Drill{}.ahead, double stretch = 5.0, double home = 1.0)
+std::unique_ptr<Worth> worthNamed(const std::string & name, int days = Drill{}.ahead, int alone = Drill{}.ahead, double stretch = 5.0, double home = 1.0, bool fetching = false)
 {
 	if(name == "army")
 		return std::make_unique<ArmyWorth>();
@@ -553,7 +553,7 @@ std::unique_ptr<Worth> worthNamed(const std::string & name, int days = Drill{}.a
 	if(name == "output")
 		return std::make_unique<OutputWorth>(alone);
 	if(name == "potential")
-		return std::make_unique<PotentialWorth>(alone, PotentialWeeks, home);
+		return std::make_unique<PotentialWorth>(alone, PotentialWeeks, home, fetching);
 	if(name == "tail")
 		return std::make_unique<TailWorth>(std::make_shared<const OutputWorth>(alone), stretch, days);
 	throw std::runtime_error("unknown worth " + name);
@@ -846,7 +846,7 @@ int roll(const Args & args)
 	Atlas atlas(setup.start);
 	RatioOdds odds;
 	Rulebook rules(atlas, odds, args.real("boldness", MeasuredBoldness));
-	const std::shared_ptr<const Worth> chosen = priced(worthNamed(args.text("worth", "army"), static_cast<int>(args.number("prospect", Drill{}.ahead)), Drill{}.ahead, 5.0, args.real("home", 1.0)), args.real("reveal", 0.0));
+	const std::shared_ptr<const Worth> chosen = priced(worthNamed(args.text("worth", "army"), static_cast<int>(args.number("prospect", Drill{}.ahead)), Drill{}.ahead, 5.0, args.real("home", 1.0), args.has("alone-dwellings")), args.real("reveal", 0.0));
 	const Worth & worth = *chosen;
 	const std::shared_ptr<const Reckoning> reckoning = reckoningNamed(args.text("reckon", "last"));
 	const std::shared_ptr<const Breeder> breeder = breederNamed(args.text("breeder", "niches"));
@@ -1927,7 +1927,7 @@ int mornings(const Args & args)
 	drill.ahead = static_cast<int>(args.number("ahead", drill.ahead));
 	if(!args.has("rolling"))
 		drill.judged = static_cast<int>(args.number("judged", 28));
-	const std::unique_ptr<Worth> worth = priced(worthNamed(args.text("worth", "army"), static_cast<int>(args.number("prospect", drill.ahead)), static_cast<int>(args.number("alone", args.number("prospect", drill.ahead))), args.real("stretch", 5.0), args.real("home", 1.0)), args.real("reveal", 0.0));
+	const std::unique_ptr<Worth> worth = priced(worthNamed(args.text("worth", "army"), static_cast<int>(args.number("prospect", drill.ahead)), static_cast<int>(args.number("alone", args.number("prospect", drill.ahead))), args.real("stretch", 5.0), args.real("home", 1.0), args.has("alone-dwellings")), args.real("reveal", 0.0));
 	const std::unique_ptr<Reckoning> reckoning = reckoningNamed(args.text("reckon", "last"));
 	const std::unique_ptr<Breeder> breeder = breederNamed(args.text("breeder", "niches"));
 	RatioOdds odds(args.real("sharpness", MeasuredSharpness), args.real("toll", MeasuredToll));
@@ -2012,7 +2012,7 @@ int misses(const Args & args)
 	const std::string colour = args.text("colour", "red");
 	Drill drill;
 	drill.ahead = static_cast<int>(args.number("ahead", drill.ahead));
-	const std::unique_ptr<Worth> worth = priced(worthNamed(args.text("worth", "army"), static_cast<int>(args.number("prospect", drill.ahead)), static_cast<int>(args.number("alone", args.number("prospect", drill.ahead))), args.real("stretch", 5.0), args.real("home", 1.0)), args.real("reveal", 0.0));
+	const std::unique_ptr<Worth> worth = priced(worthNamed(args.text("worth", "army"), static_cast<int>(args.number("prospect", drill.ahead)), static_cast<int>(args.number("alone", args.number("prospect", drill.ahead))), args.real("stretch", 5.0), args.real("home", 1.0), args.has("alone-dwellings")), args.real("reveal", 0.0));
 	const std::unique_ptr<Reckoning> reckoning = reckoningNamed(args.text("reckon", "every"));
 	const std::unique_ptr<Breeder> breeder = breederNamed(args.text("breeder", "niches"));
 	RatioOdds odds(args.real("sharpness", MeasuredSharpness), args.real("toll", MeasuredToll));

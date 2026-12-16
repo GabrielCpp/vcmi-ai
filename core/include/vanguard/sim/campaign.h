@@ -133,7 +133,7 @@ void keepOpen(Plan & plan, const Position & position, const Atlas & atlas);
 
 std::vector<Promise> promises(const Rulebook & rulebook, Position position, const Plan & plan, int lastDay, int span);
 
-Position seatsAlone(const Rulebook & rulebook, Position position, int days);
+Position seatsAlone(const Rulebook & rulebook, Position position, int days, bool fetching = false);
 
 struct Sell
 {

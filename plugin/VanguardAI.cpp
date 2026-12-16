@@ -294,7 +294,8 @@ void VanguardAI::choosePlanner()
 		double home = 1.0;
 		if(const char * given = std::getenv("VANGUARD_HOME"))
 			home = std::max(0.0, std::atof(given));
-		worth = std::make_shared<vanguard::sim::PotentialWorth>(alone, vanguard::sim::PotentialWeeks, home);
+		const char * fetching = std::getenv("VANGUARD_ALONE_DWELLINGS");
+		worth = std::make_shared<vanguard::sim::PotentialWorth>(alone, vanguard::sim::PotentialWeeks, home, fetching && std::string(fetching) == "1");
 	}
 	else if(scored == "tail")
 	{

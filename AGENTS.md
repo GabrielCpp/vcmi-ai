@@ -65,6 +65,7 @@ Each bred turn writes two lines to `client.out`. `holds` is the seat's morning a
 A bred seat's horizon ends on `--days`. `--rolling` gives it the two-week rolling horizon instead.
 `--breeder neighbourhood|flow|sweep`, on run.py and ladder.py, picks the breeder a bred seat plans with. `sweep` tries each unbuilt building at the head of each town's queue after the search.
 `--buy-all`, on run.py, ladder.py, `roll` and `mornings`, makes a bred seat buy every troop its towns can pay for each day before it builds, and plan with that.
+`--alone-dwellings`, on run.py, ladder.py, `roll` and `mornings`, makes the potential worth sell each held dwelling's weekly stock to the nearest town in the weeks it plays alone.
 `--home <w>` counts a troop in a town garrison at that share of its strength under `--worth potential`, 1 by default.
 `--build <dir>` runs the plugin from another build tree, such as a copy of `build/` made while a series uses the first.
 

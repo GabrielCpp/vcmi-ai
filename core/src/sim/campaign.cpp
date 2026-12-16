@@ -1419,7 +1419,7 @@ std::vector<Promise> promises(const Rulebook & rulebook, Position position, cons
 	return out;
 }
 
-Position seatsAlone(const Rulebook & rulebook, Position position, int days)
+Position seatsAlone(const Rulebook & rulebook, Position position, int days, bool fetching)
 {
 	const Plan plan;
 	Context context{rulebook, rulebook.atlas(), plan, position.day + days, nullptr, {}};
@@ -1428,6 +1428,8 @@ Position seatsAlone(const Rulebook & rulebook, Position position, int days)
 		rulebook.dawn(position);
 		context.keep = toil(context, position);
 		enlist(context, position);
+		if(fetching)
+			rulebook.fetch(position);
 	}
 	return position;
 }

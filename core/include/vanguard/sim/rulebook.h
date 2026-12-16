@@ -62,6 +62,7 @@ public:
 	int pace(const Position & position, int captain) const;
 	bool march(Position & position, int captain) const;
 	void dawn(Position & position) const;
+	void fetch(Position & position) const;
 	bool canBuild(const Position & position, int seat, int building) const;
 	bool needsMet(const Position & position, int seat, int building) const;
 	bool heldElsewhere(const Position & position, int seat, int building) const;
@@ -85,6 +86,7 @@ private:
 	void surrender(Position & position, int seat) const;
 	bool visit(Position & position, int captain) const;
 	void give(Position & position, int captain, Node place) const;
+	int64_t sellTo(Position & position, Node node, Army & army) const;
 	void earn(Position & position, int captain, int64_t experience) const;
 	int64_t buy(Position & position, int seat, int dwelling, int64_t count, int64_t keep) const;
 	int tierOf(int seat, int kind) const;

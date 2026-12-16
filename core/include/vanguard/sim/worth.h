@@ -72,13 +72,14 @@ inline constexpr double SurplusShare = 0.5;
 class PotentialWorth : public Worth
 {
 public:
-	PotentialWorth(int days, int weeks, double home = 1.0);
+	PotentialWorth(int days, int weeks, double home = 1.0, bool fetching = false);
 	double of(const Rulebook & rulebook, const Position & position) const override;
 
 private:
 	int days;
 	int weeks;
 	double home;
+	bool fetching;
 };
 
 class TailWorth : public Worth

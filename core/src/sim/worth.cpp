@@ -112,17 +112,18 @@ double leadMight(const Position & position)
 
 }
 
-PotentialWorth::PotentialWorth(int days, int weeks, double home)
+PotentialWorth::PotentialWorth(int days, int weeks, double home, bool fetching)
 	: days(days)
 	, weeks(weeks)
 	, home(home)
+	, fetching(fetching)
 {
 }
 
 double PotentialWorth::of(const Rulebook & rulebook, const Position & position) const
 {
-	const Position settled = seatsAlone(rulebook, position, days);
-	const Position week = seatsAlone(rulebook, settled, 7);
+	const Position settled = seatsAlone(rulebook, position, days, fetching);
+	const Position week = seatsAlone(rulebook, settled, 7, fetching);
 	const double rate = std::max(0.0, ArmyWorth{}.of(week) - ArmyWorth{}.of(settled));
 	const double funded = 7.0 * static_cast<double>(week.income[Res::Gold]) / Habits{}.armyGold;
 	const double surplus = std::max(0.0, funded - rate);
