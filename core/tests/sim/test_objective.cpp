@@ -219,6 +219,37 @@ TEST(Objectives, TroopsWaitingInATownAreFetchedWhenNoTownIsOpen)
 	EXPECT_EQ(review(purpose, start).rulings.front().verdict, Verdict::Done);
 }
 
+TEST(Objectives, ADeliveryBeatsADwellingHeld)
+{
+	Start start = plain();
+	addNest(start, 15, 1);
+	addTown(start, 8, 1);
+	start.towns[0].id = 3;
+	Purpose purpose;
+	EXPECT_EQ(review(purpose, start).rulings.front().objective.kind, Aspiration::Dwelling);
+	start.towns[0].garrison = Army(3000);
+	const Review turned = review(purpose, start);
+
+	ASSERT_EQ(turned.rulings.size(), 2u);
+	EXPECT_EQ(turned.rulings[0].verdict, Verdict::Beaten);
+	EXPECT_EQ(turned.rulings[1].objective.kind, Aspiration::Delivery);
+}
+
+TEST(Objectives, ADwellingItsHeroReachesLateIsHeld)
+{
+	Start start = plain();
+	addNest(start, 22, 1);
+	Purpose purpose;
+	ASSERT_EQ(review(purpose, start).rulings.front().verdict, Verdict::Opened);
+	start.heroes[0].points = 0;
+	start.heroes[0].daily = 400;
+	const Review late = review(purpose, start);
+
+	ASSERT_EQ(late.rulings.size(), 1u);
+	EXPECT_EQ(late.rulings[0].verdict, Verdict::Held);
+	EXPECT_EQ(late.rulings[0].objective.due, 7);
+}
+
 TEST(Objectives, TheQuestComesBeforeThePlansTargets)
 {
 	Start start = plain();

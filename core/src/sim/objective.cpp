@@ -14,6 +14,7 @@ constexpr int Reach = 10;
 constexpr int DeliveryReach = 4;
 constexpr int DwellingReach = 5;
 constexpr int SoonerBy = 2;
+constexpr int Patience = 5;
 
 struct Trial
 {
@@ -60,12 +61,12 @@ int reachOf(Aspiration kind)
 	return Reach;
 }
 
-Trial attempt(const Season & season, const Plan & plan, const Quest & quest, Aspiration kind)
+Trial attempt(const Season & season, const Plan & plan, const Quest & quest, int days)
 {
 	Trial trial;
 	Plan bound = plan;
 	bound.quest = quest;
-	const int last = season.first.day + reachOf(kind) - 1;
+	const int last = season.first.day + days - 1;
 	for(const uint64_t seed : season.seeds)
 	{
 		++trial.tried;
@@ -156,7 +157,7 @@ std::optional<Candidate> soonest(const Season & season, const Plan & plan, std::
 	const auto rank = [&](const Candidate & each) { return std::tuple(-each.strength, each.objective.due, season.first.captains[each.quest.captain].force()); };
 	for(Candidate & each : field)
 	{
-		const Trial trial = attempt(season, plan, each.quest, each.objective.kind);
+		const Trial trial = attempt(season, plan, each.quest, reachOf(each.objective.kind));
 		if(!trial.sure())
 			continue;
 		each.objective.due = trial.day;
@@ -251,7 +252,7 @@ Quest Purpose::review(const Season & season, const Plan & plan, std::vector<Ruli
 	}
 	if(held)
 	{
-		const Trial trial = quest.captain >= 0 ? attempt(season, plan, quest, held->kind) : Trial{};
+		const Trial trial = quest.captain >= 0 ? attempt(season, plan, quest, reachOf(held->kind) + Patience) : Trial{};
 		if(trial.hopeful())
 			held->due = trial.day;
 		else if(const std::optional<Candidate> relief = soonest(season, plan, candidates(season, held->kind, held->id)))
@@ -280,10 +281,12 @@ Quest Purpose::review(const Season & season, const Plan & plan, std::vector<Ruli
 		}
 	for(const Aspiration kind : {Aspiration::Delivery, Aspiration::Dwelling})
 	{
-		if(held)
+		if(held && held->kind <= kind)
 			break;
 		if(const std::optional<Candidate> next = soonest(season, plan, candidates(season, kind)))
 		{
+			if(held)
+				close(Verdict::Beaten);
 			held = next->objective;
 			quest = next->quest;
 			rulings.push_back({Verdict::Opened, *held});
