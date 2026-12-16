@@ -80,6 +80,10 @@ inline vanguard::sim::Start load(const std::string & path, const Args & args)
 		pairs << in.rdbuf();
 		start.rules.rivalry = vanguard::sim::parseRivalry(pairs.str());
 	}
+	if(args.has("town-daily"))
+		for(vanguard::sim::PlaceSpec & place : start.places)
+			if(place.kind == "town" && place.owner == vanguard::Owner::None)
+				place.gift.daily[vanguard::Res::Gold] = static_cast<int64_t>(args.number("town-daily", 500));
 	const int64_t common = static_cast<int64_t>(args.number("sale", 0));
 	if(common <= 0)
 		return start;
