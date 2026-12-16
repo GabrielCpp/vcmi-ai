@@ -7,6 +7,7 @@
 
 #include <chrono>
 #include <functional>
+#include <iosfwd>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -52,6 +53,8 @@ struct Brief
 
 Brief lift(const Plan & plan, const Atlas & atlas);
 Plan settle(const Brief & brief, const Atlas & atlas);
+void write(const Brief & brief, std::ostream & out);
+Brief readBrief(std::istream & in);
 
 struct Drill
 {
@@ -82,6 +85,8 @@ struct Outlook
 	std::vector<Promise> promised{};
 	std::vector<PlaceSpec> promisedPlaces{};
 	std::vector<std::pair<int, std::vector<int>>> legs{};
+	Brief carried{};
+	int months = 0;
 	std::chrono::milliseconds scout{0};
 	std::chrono::milliseconds breed{0};
 	std::chrono::milliseconds herald{0};

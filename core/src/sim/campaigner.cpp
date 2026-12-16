@@ -4,9 +4,13 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iomanip>
+#include <istream>
 #include <map>
 #include <optional>
 #include <set>
+#include <sstream>
+#include <string>
 
 namespace vanguard::sim
 {
@@ -102,6 +106,68 @@ Brief lift(const Plan & plan, const Atlas & atlas)
 			route.spots.push_back(spot);
 		}
 		brief.routes.push_back(std::move(route));
+	}
+	return brief;
+}
+
+void write(const Brief & brief, std::ostream & out)
+{
+	const Habits & h = brief.habits;
+	out << std::setprecision(17);
+	out << "lead " << brief.lead << "\n";
+	out << "habits " << h.caution << ' ' << h.explore << ' ' << h.armyGold << ' ' << h.experienceGold << ' ' << h.reserve << ' ' << h.horizon << ' ' << h.heroes << ' ' << h.learn << ' ' << h.dwell << ' ' << h.book << ' ' << h.forge << ' ' << h.troopsFirst << ' ' << h.buyAll << ' ' << h.courierShare << ' ' << h.couriers << "\n";
+	for(const Works & works : brief.works)
+	{
+		out << "works " << works.town;
+		for(int building : works.buildings)
+			out << ' ' << building;
+		out << "\n";
+	}
+	for(const Route & route : brief.routes)
+	{
+		out << "route " << route.hero;
+		for(const Spot & spot : route.spots)
+			out << ' ' << static_cast<int>(spot.kind) << ' ' << spot.id << ' ' << spot.tile.x << ' ' << spot.tile.y << ' ' << spot.tile.z << ' ' << spot.learn;
+		out << "\n";
+	}
+}
+
+Brief readBrief(std::istream & in)
+{
+	Brief brief;
+	for(std::string text; std::getline(in, text);)
+	{
+		std::istringstream line(text);
+		std::string key;
+		line >> key;
+		if(key == "lead")
+			line >> brief.lead;
+		else if(key == "habits")
+		{
+			Habits & h = brief.habits;
+			line >> h.caution >> h.explore >> h.armyGold >> h.experienceGold >> h.reserve >> h.horizon >> h.heroes >> h.learn >> h.dwell >> h.book >> h.forge >> h.troopsFirst >> h.buyAll >> h.courierShare >> h.couriers;
+		}
+		else if(key == "works")
+		{
+			Works works;
+			line >> works.town;
+			for(int building; line >> building;)
+				works.buildings.push_back(building);
+			brief.works.push_back(std::move(works));
+		}
+		else if(key == "route")
+		{
+			Route route;
+			line >> route.hero;
+			for(int kind; line >> kind;)
+			{
+				Spot spot;
+				spot.kind = static_cast<NodeKind>(kind);
+				line >> spot.id >> spot.tile.x >> spot.tile.y >> spot.tile.z >> spot.learn;
+				route.spots.push_back(spot);
+			}
+			brief.routes.push_back(std::move(route));
+		}
 	}
 	return brief;
 }
@@ -227,6 +293,7 @@ bool Campaigner::playRound(Game & game, int round, TurnReport & report)
 	}
 	for(int i = 0; i < drill.seeds; ++i)
 		season.seeds.push_back(static_cast<uint64_t>(day) * 1000 + i);
+	const Brief morning = carried;
 	Plan carriedPlan = settle(carried, atlas);
 	carriedPlan.habits.buyAll = drill.buyAll;
 	if(drill.itinerary)
@@ -258,6 +325,8 @@ bool Campaigner::playRound(Game & game, int round, TurnReport & report)
 		view = Outlook{dayRow(position), dayRow(oneDay(played, position, plan, lastDay)), ahead(played, position, plan, lastDay, {1, 7, 14}), std::move(rivals), plan.lead >= 0 && plan.lead < static_cast<int>(atlas.start().heroes.size()) ? atlas.start().heroes[plan.lead].id : -1};
 	if(round == 0)
 	{
+		view.carried = morning;
+		view.months = last.months;
 		view.promised = promises(played, position, plan, lastDay, 5);
 		const Start & known = played.atlas().start();
 		for(const Promise & promise : view.promised)

@@ -54,6 +54,8 @@ Each bred turn writes two lines to `client.out`. `holds` is the seat's morning a
 `build-core-release/vanguard_sim roll <start>` replays a saved start in the simulator and plans again every `--every` days, as a bred seat does in a match.
 `roll --plans` prints each fogged morning's legs and promises, and the places taken and buildings built that day, in the game's own `plans` log format.
 `build-core-release/vanguard_sim mornings <starts...> --leads` plans each saved morning with yesterday's plan carried and prints the general it names.
+Beside each day's view, a bred seat saves `brief-<seat>-<day>.txt`, the plan it carried into that morning and the months its first round bred.
+`mornings <beliefs...> --briefed` plans each saved morning from that carried plan with that many months, as the match turn did. `--fresh` drops the carried plan and `--months` sets another budget.
 `mornings <start> --rolling --worth prospect --reckon every --orders` plans one saved morning the way a match turn does and prints each hero's legs and the fights the plan holds. `--ahead <days>` sets how far past the morning the plan looks, and `--toll` and `--sharpness` set the fight odds.
 `build-core-release/vanguard_sim guards <start>` lists the guards the strongest hero could reach within `--days`, each with its odds and the prizes behind it.
 `mornings --landfights` prints what the judged lands win, lose and kill under the plan.

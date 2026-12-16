@@ -78,6 +78,17 @@ void saveBelief(const vanguard::sim::Start & start, PlayerColor player)
 	vanguard::sim::write(start, out);
 }
 
+void saveBrief(const vanguard::sim::Outlook & outlook, int day, PlayerColor player)
+{
+	const char * folder = std::getenv("VANGUARD_START_DIR");
+	if(!folder || !*folder)
+		return;
+	const std::string file = "brief-" + std::to_string(player.getNum()) + "-" + std::to_string(day) + ".txt";
+	std::ofstream out(std::filesystem::path(folder) / file);
+	out << "months " << outlook.months << "\n";
+	vanguard::sim::write(outlook.carried, out);
+}
+
 const char * name(vanguard::AimKind kind)
 {
 	switch(kind)
@@ -465,6 +476,7 @@ void VanguardAI::takeTurn()
 			const vanguard::sim::Bred & bred = campaigner->bred();
 			logAi->info("Vanguard %s day %d: bred %d months, worth %d, %d kinds, %d kept, general %d", playerID.toString(), day, bred.months, static_cast<int>(bred.worth), bred.kinds, bred.kept, campaigner->outlook().general);
 			const vanguard::sim::Outlook & outlook = campaigner->outlook();
+			saveBrief(outlook, day, playerID);
 			const vanguard::sim::DayRow & holds = outlook.morning;
 			const vanguard::sim::DayRow & expects = outlook.evening;
 			logAi->info("Vanguard %s day %d: holds army %d garrison %d gold %d heroes %d taken %d", playerID.toString(), day, static_cast<int>(holds.army), static_cast<int>(holds.garrison), static_cast<int>(holds.gold), holds.heroes, holds.taken);

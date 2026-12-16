@@ -26,6 +26,7 @@
 #include <ctime>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <cmath>
 #include <map>
 #include <memory>
@@ -1923,6 +1924,31 @@ void capture(Season & season, const Bred & bred, int reach)
 	}
 }
 
+struct Briefed
+{
+	Brief brief;
+	int months = 0;
+};
+
+Briefed briefed(const std::string & belief)
+{
+	const size_t at = belief.rfind("belief-");
+	if(at == std::string::npos)
+		throw std::runtime_error("--briefed needs belief files, not " + belief);
+	const std::string path = std::string(belief).replace(at, 6, "brief");
+	std::ifstream in(path);
+	if(!in)
+		throw std::runtime_error("no brief at " + path);
+	Briefed given;
+	std::string key;
+	in >> key >> given.months;
+	if(key != "months" || given.months <= 0)
+		throw std::runtime_error("no months in " + path);
+	in.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+	given.brief = readBrief(in);
+	return given;
+}
+
 int mornings(const Args & args)
 {
 	int months = static_cast<int>(args.number("months", 12000));
@@ -1962,11 +1988,19 @@ int mornings(const Args & args)
 			whole = std::make_unique<Land>(joined(start, load(args.text("whole", ""))), atlas, odds, args.real("boldness", MeasuredBoldness));
 			season.lands = {whole.get()};
 		}
+		int budget = months;
+		if(args.has("briefed"))
+		{
+			const Briefed given = briefed(file);
+			carried = given.brief;
+			if(!args.has("months"))
+				budget = given.months;
+		}
 		Plan before = settle(args.has("fresh") ? Brief{} : carried, atlas);
 		before.habits.buyAll = args.has("buy-all");
 		const std::vector<Opening> asked = openingsAsked(atlas, args.text("weigh", ""));
 		const std::unique_ptr<Breeder> weighing = asked.empty() ? nullptr : std::make_unique<Neighbourhood>(static_cast<int>(args.number("ranked", 10)), asked);
-		Bred bred = breedMorning(weighing ? *weighing : *breeder, season, before, months, static_cast<uint64_t>(args.number("seed", day)), args.text("general", "bred") == "strongest");
+		Bred bred = breedMorning(weighing ? *weighing : *breeder, season, before, budget, static_cast<uint64_t>(args.number("seed", day)), args.text("general", "bred") == "strongest");
 		int was = carried.lead;
 		carried = lift(args.has("itinerary") ? itinerary(rules, season.first, bred.plan, season.lastDay, 5) : bred.plan, atlas);
 		std::printf("day %d general %d was %d settled %d carried %.0f bred %.0f kept %d:", day, carried.lead, was, before.lead, season.score(before), bred.worth, bred.kept);

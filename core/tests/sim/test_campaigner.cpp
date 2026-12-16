@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <chrono>
 #include <map>
+#include <sstream>
 #include <string>
 #include <thread>
 
@@ -952,6 +953,50 @@ TEST(Campaigning, TomorrowStartsFromTodaysPlan)
 	ASSERT_EQ(given.size(), 2u);
 	EXPECT_EQ(given[0], Plan{});
 	EXPECT_EQ(given[1], told->plan);
+}
+
+TEST(Campaigning, TheOutlookKeepsThePlanTheMorningCarried)
+{
+	auto told = std::make_shared<Told>();
+	Start start = twoOfEach();
+	Atlas atlas(start, quiet());
+	told->plan.habits.heroes = 1;
+	told->plan.builds = {{1, 0}};
+	told->plan.targets = {{Target{atlas.placeNode(1), true}}};
+	Recorder game(start);
+	Campaigner planner = campaigner(start, told);
+	planner.takeTurn(game);
+	EXPECT_EQ(planner.outlook().carried, Brief{});
+	planner.takeTurn(game);
+
+	EXPECT_EQ(planner.outlook().carried, lift(told->plan, atlas));
+}
+
+TEST(Briefs, ABriefReadsBackAsWritten)
+{
+	Brief brief;
+	brief.lead = 1849;
+	brief.habits.caution = 1.0 / 3.0;
+	brief.habits.explore = 12.5;
+	brief.habits.armyGold = 0.79;
+	brief.habits.experienceGold = 1.49;
+	brief.habits.reserve = 1500;
+	brief.habits.horizon = 21;
+	brief.habits.heroes = 3;
+	brief.habits.learn = true;
+	brief.habits.dwell = false;
+	brief.habits.book = false;
+	brief.habits.forge = false;
+	brief.habits.troopsFirst = true;
+	brief.habits.buyAll = true;
+	brief.habits.courierShare = 0.4;
+	brief.habits.couriers = true;
+	brief.works = {Works{1325, {20, 35, 48}}, Works{1083, {}}};
+	brief.routes = {Route{1840, {Spot{NodeKind::Place, 1201, Tile{69, 20, 0}, true}, Spot{NodeKind::Camp, NoObject, Tile{68, 26, 1}, false}}}, Route{1905, {}}};
+	std::stringstream text;
+	write(brief, text);
+
+	EXPECT_EQ(readBrief(text), brief);
 }
 
 class Twins : public Beyond
