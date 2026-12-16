@@ -3,6 +3,7 @@
 #include "vanguard/planner.h"
 #include "vanguard/sim/beyond.h"
 #include "vanguard/sim/breeder.h"
+#include "vanguard/sim/objective.h"
 #include "vanguard/sim/worth.h"
 
 #include <chrono>
@@ -70,6 +71,7 @@ struct Drill
 	bool strongestLeads = false;
 	bool buyAll = false;
 	bool itinerary = false;
+	bool objective = false;
 	double boldness = MeasuredBoldness;
 };
 
@@ -87,6 +89,7 @@ struct Outlook
 	std::vector<std::pair<int, std::vector<int>>> legs{};
 	Brief carried{};
 	int months = 0;
+	std::vector<Ruling> rulings{};
 	std::chrono::milliseconds scout{0};
 	std::chrono::milliseconds breed{0};
 	std::chrono::milliseconds herald{0};
@@ -115,6 +118,7 @@ private:
 	Brief carried;
 	Bred last;
 	Outlook view;
+	Purpose purpose;
 
 	bool playRound(Game & game, int round, TurnReport & report);
 };

@@ -40,6 +40,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--alone-dwellings", action="store_true", help="make every bred seat's judge, under --worth potential, sell each held dwelling's weekly stock to the nearest town in the weeks it plays alone")
     parser.add_argument("--buy-all", action="store_true", help="make every bred seat buy every troop its towns can pay for each day, and plan with that")
     parser.add_argument("--itinerary", action="store_true", help="make every bred seat carry each hero's places from its plan's five-day play-out into the next morning")
+    parser.add_argument("--objective", action="store_true", help="make every bred seat hold one objective, a free town, a troop delivery or a dwelling, until it is done, lost, too dangerous or beaten")
     parser.add_argument("--home", type=float, default=None, help="the share of its strength the potential worth counts for a troop left in a town, 1 by default")
     parser.add_argument("--general", choices=["strongest", "bred"], default=None, help="who leads a bred plan: the strongest hero, or the hero the breeder names, by default the plugin's own")
     parser.add_argument("--pack", type=Path, default=None, help="a JSON file of chooser settings every game plays with")
@@ -106,6 +107,8 @@ def play(args: argparse.Namespace, game: tuple[Path, list[str], str]) -> dict[st
         command += ["--alone-dwellings"]
     if args.itinerary:
         command += ["--itinerary"]
+    if args.objective:
+        command += ["--objective"]
     if args.breeder is not None:
         command += ["--breeder", args.breeder]
     if args.turn_ms:

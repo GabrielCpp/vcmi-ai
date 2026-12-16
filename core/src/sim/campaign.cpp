@@ -11,6 +11,15 @@
 namespace vanguard::sim
 {
 
+bool waits(const Position & position, int captain, int seat)
+{
+	const Army & army = position.captains[captain].army;
+	Army held = army;
+	Army garrison = position.seats[seat].garrison;
+	pass(garrison, held);
+	return static_cast<double>(held.total() - army.total()) >= DeliveryShare * static_cast<double>(army.total());
+}
+
 double giftGold(const Gift & gift, const Habits & habits, double wearer)
 {
 	double gold = 0.0;
@@ -185,12 +194,30 @@ bool claimed(const Context & context, const Position & position, int captain, No
 	return aimedByOther(position, captain, node);
 }
 
-bool fightable(const Context & context, const Position & position, int64_t ours, Node guard, double & lossShare, double & experience)
+bool questing(const Context & context, const Position & position, int captain)
+{
+	const Quest & quest = context.plan.quest;
+	if(quest.captain != captain || quest.node < 0 || quest.node >= context.atlas.size())
+		return false;
+	const int seat = context.atlas.seatAt(quest.node);
+	if(quest.home)
+		return seat >= 0 && context.rulebook.holds(position, seat) && position.captains[captain].at != quest.node && waits(position, captain, seat);
+	if(seat >= 0)
+		return !context.rulebook.holds(position, seat);
+	return !(position.marks[quest.node] & (Ours | Taken));
+}
+
+double cautionOf(const Context & context, const Position & position, int captain)
+{
+	const double caution = context.plan.habits.caution;
+	return questing(context, position, captain) ? std::min(caution, QuestCaution) : caution;
+}
+
+bool fightable(const Context & context, const Position & position, int captain, int64_t ours, Node guard, double & lossShare, double & experience)
 {
 	const PlaceSpec & place = *context.atlas.place(guard);
-	const Habits & habits = context.plan.habits;
 	int64_t theirs = context.rulebook.guardAt(position, guard);
-	if(context.rulebook.meeting().chance(ours, theirs) < habits.caution)
+	if(context.rulebook.meeting().chance(ours, theirs) < cautionOf(context, position, captain))
 		return false;
 	lossShare += context.rulebook.meeting().loss(ours, theirs);
 	experience += static_cast<double>(place.guardExperience);
@@ -209,7 +236,7 @@ Reading read(const Context & context, const Position & position, int captain, No
 	double experience = 0.0;
 	if(way)
 		for(const Stop & stop : context.atlas.stops(*way))
-			if(!(position.marks[stop.guard] & Fallen) && !fightable(context, position, ours, stop.guard, reading.lossShare, experience))
+			if(!(position.marks[stop.guard] & Fallen) && !fightable(context, position, captain, ours, stop.guard, reading.lossShare, experience))
 				return reading;
 
 	const double days = way ? std::max(1.0, static_cast<double>(way->cost)) / std::max(1, hero.daily) : 0.0;
@@ -234,7 +261,7 @@ Reading read(const Context & context, const Position & position, int captain, No
 			break;
 		}
 		const PlaceSpec & place = *context.atlas.place(node);
-		if(place.guard > 0 && !(position.marks[node] & Fallen) && !fightable(context, position, ours, node, reading.lossShare, experience))
+		if(place.guard > 0 && !(position.marks[node] & Fallen) && !fightable(context, position, captain, ours, node, reading.lossShare, experience))
 			return reading;
 		if(!place.offers.empty())
 		{
@@ -277,7 +304,7 @@ bool dares(const Context & context, const Position & position, int captain)
 		if(position.marks[guard] & Fallen)
 			return true;
 		int64_t ours = static_cast<int64_t>(whole * std::max(0.0, 1.0 - lossShare));
-		return fightable(context, position, ours, guard, lossShare, experience);
+		return fightable(context, position, captain, ours, guard, lossShare, experience);
 	};
 
 	bool met = false;
@@ -326,7 +353,7 @@ bool door(const Context & context, Position & position, int captain, Node node)
 	{
 		double lossShare = 0.0;
 		double experience = 0.0;
-		if(!fightable(context, position, static_cast<int64_t>(hero.force()), node, lossShare, experience))
+		if(!fightable(context, position, captain, static_cast<int64_t>(hero.force()), node, lossShare, experience))
 			return false;
 	}
 	if(!context.rulebook.door(position, captain, node))
@@ -408,6 +435,18 @@ bool orderFromPlan(const Context & context, Position & position, int captain)
 		if(door(context, position, captain, target.node))
 			continue;
 	}
+	return false;
+}
+
+bool orderFromQuest(const Context & context, Position & position, int captain)
+{
+	if(!questing(context, position, captain))
+		return false;
+	const Node node = context.plan.quest.node;
+	if(portalAhead(context, position, captain, node) || doorAhead(context, position, captain, node))
+		return true;
+	if(context.rulebook.go(position, captain, node, context.plan.habits.learn) && !dares(context, position, captain))
+		halt(position.captains[captain]);
 	return false;
 }
 
@@ -967,7 +1006,12 @@ void act(const Context & context, Position & position)
 					continue;
 				}
 				++orders[i];
-				if(!met[i])
+				if(orderFromQuest(context, position, i))
+				{
+					moved = true;
+					continue;
+				}
+				if(hero.to == NoNode && !met[i])
 				{
 					met[i] = 1;
 					if(meet(context, position, i))

@@ -30,6 +30,7 @@ add_library(vanguard_core STATIC
 	src/sim/worth.cpp
 	src/sim/trial.cpp
 	src/sim/campaigner.cpp
+	src/sim/objective.cpp
 	src/sim/chooser.cpp
 	src/sim/land.cpp
 	src/sim/morning.cpp
@@ -75,6 +76,7 @@ if(VANGUARD_TOP_LEVEL)
 		tests/sim/test_breeder.cpp
 		tests/sim/test_trial.cpp
 		tests/sim/test_campaigner.cpp
+		tests/sim/test_objective.cpp
 		tests/sim/test_land.cpp
 		tests/sim/test_morning.cpp
 		tests/sim/test_stage.cpp

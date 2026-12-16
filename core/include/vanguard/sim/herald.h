@@ -17,7 +17,7 @@ constexpr double StrikeFloor = 0.985;
 class Herald
 {
 public:
-	Herald(const Atlas & atlas, Game & game, const Meeting & meeting, double caution, double strikeBar, int lead, bool looksAgain);
+	Herald(const Atlas & atlas, Game & game, const Meeting & meeting, double caution, double strikeBar, int lead, bool looksAgain, int quester = -1);
 
 	TurnReport carryOut(const std::vector<Order> & orders);
 	bool sawMore() const;
@@ -31,6 +31,7 @@ private:
 	double strikeBar;
 	int lead;
 	bool looksAgain;
+	int quester;
 	bool stale = true;
 	TurnReport report;
 	struct Summons

@@ -298,10 +298,20 @@ bool Campaigner::playRound(Game & game, int round, TurnReport & report)
 	carriedPlan.habits.buyAll = drill.buyAll;
 	if(drill.itinerary)
 		keepOpen(carriedPlan, season.first, atlas);
-	const auto scouted = std::chrono::steady_clock::now();
 	if(drill.strongestLeads)
 		season.lead = leader(season.first, carriedPlan.lead, LeaderKeep);
+	std::vector<Ruling> rulings;
+	if(drill.objective)
+	{
+		Plan led = carriedPlan;
+		if(season.lead >= 0)
+			led.lead = season.lead;
+		season.first.lead = led.lead;
+		carriedPlan.quest = purpose.review(season, led, rulings);
+	}
+	const auto scouted = std::chrono::steady_clock::now();
 	last = breeder->breed(season, carriedPlan, budget, static_cast<uint64_t>(day) + (static_cast<uint64_t>(round) << 32));
+	last.plan.quest = carriedPlan.quest;
 	if(drill.strongestLeads)
 		last.plan.lead = season.lead;
 	else if(carriedPlan.lead >= 0 && last.plan.lead != carriedPlan.lead && !season.seeds.empty())
@@ -323,6 +333,7 @@ bool Campaigner::playRound(Game & game, int round, TurnReport & report)
 		position.random = season.seeds.front();
 	if(round == 0)
 		view = Outlook{dayRow(position), dayRow(oneDay(played, position, plan, lastDay)), ahead(played, position, plan, lastDay, {1, 7, 14}), std::move(rivals), plan.lead >= 0 && plan.lead < static_cast<int>(atlas.start().heroes.size()) ? atlas.start().heroes[plan.lead].id : -1};
+	view.rulings.insert(view.rulings.end(), rulings.begin(), rulings.end());
 	if(round == 0)
 	{
 		view.carried = morning;
@@ -346,7 +357,7 @@ bool Campaigner::playRound(Game & game, int round, TurnReport & report)
 			view.legs.emplace_back(known.heroes[c].id, std::move(ids));
 		}
 	}
-	Herald herald(played.atlas(), game, played.meeting(), plan.habits.caution, std::clamp(plan.habits.caution, StrikeFloor, StrikeCeiling), plan.lead, round + 1 < rounds);
+	Herald herald(played.atlas(), game, played.meeting(), plan.habits.caution, std::clamp(plan.habits.caution, StrikeFloor, StrikeCeiling), plan.lead, round + 1 < rounds, plan.quest.captain);
 	TurnReport done = herald.carryOut(today(played, std::move(position), plan, lastDay));
 	report.events.insert(report.events.end(), done.events.begin(), done.events.end());
 	report.rounds += done.rounds;

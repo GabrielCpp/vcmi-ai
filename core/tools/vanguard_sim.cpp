@@ -861,6 +861,7 @@ int roll(const Args & args)
 	drill.strongestLeads = args.text("general", "strongest") == "strongest";
 	drill.buyAll = args.has("buy-all");
 	drill.itinerary = args.has("itinerary");
+	drill.objective = args.has("objective");
 	if(args.has("turn-ms"))
 		drill.time = std::chrono::milliseconds(static_cast<int64_t>(args.number("turn-ms", 6000)));
 	if(args.has("rolling"))
@@ -895,6 +896,8 @@ int roll(const Args & args)
 		{
 			const vanguard::TurnReport turn = planner.takeTurn(stage);
 			stage.endDay();
+			for(const Ruling & ruling : planner.outlook().rulings)
+				std::printf("Vanguard roll day %d: objective %s %s %d at %d,%d,%d by hero %d opened day %d due day %d\n", day, name(ruling.verdict), name(ruling.objective.kind), ruling.objective.id, ruling.objective.tile.x, ruling.objective.tile.y, ruling.objective.tile.z, ruling.objective.hero, ruling.objective.opened, ruling.objective.due);
 			forecasts.push_back(planner.bred().worth);
 			if(args.has("plans"))
 			{

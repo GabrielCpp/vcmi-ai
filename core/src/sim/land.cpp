@@ -62,6 +62,8 @@ Plan Land::named(const Plan & plan) const
 			target.node = target.node >= 0 && target.node < static_cast<Node>(names.size()) ? names[target.node] : NoNode;
 		std::erase_if(targets, [](const Target & target) { return target.node == NoNode; });
 	}
+	const Node quest = there.quest.node;
+	there.quest.node = quest >= 0 && quest < static_cast<Node>(names.size()) ? names[quest] : NoNode;
 	return there;
 }
 

@@ -70,6 +70,7 @@ A bred seat's horizon ends on `--days`. `--rolling` gives it the two-week rollin
 `--buy-all`, on run.py, ladder.py, `roll` and `mornings`, makes a bred seat buy every troop its towns can pay for each day before it builds, and plan with that.
 `--alone-dwellings`, on run.py, ladder.py, `roll` and `mornings`, makes the potential worth sell each held dwelling's weekly stock to the nearest town in the weeks it plays alone.
 `--home <w>` counts a troop in a town garrison at that share of its strength under `--worth potential`, 1 by default.
+`--objective`, on run.py, ladder.py and `roll`, makes a bred seat hold one objective across days: a free town, a troop delivery or a dwelling. `client.out` logs each ruling as `objective opened|held|done|lost|dangerous|beaten`.
 `--build <dir>` runs the plugin from another build tree, such as a copy of `build/` made while a series uses the first.
 
 The scripts start the container themselves and read the game data from the VCMI flatpak under `~/.var/app/eu.vcmi.VCMI`.

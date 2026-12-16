@@ -286,6 +286,8 @@ void VanguardAI::choosePlanner()
 	drill.buyAll = buyAll && std::string(buyAll) == "1";
 	const char * itinerary = std::getenv("VANGUARD_ITINERARY");
 	drill.itinerary = itinerary && std::string(itinerary) == "1";
+	const char * objective = std::getenv("VANGUARD_OBJECTIVE");
+	drill.objective = objective && std::string(objective) == "1";
 	const char * judge = std::getenv("VANGUARD_WORTH");
 	const std::string scored = judge ? judge : "army";
 	int alone = drill.ahead;
@@ -483,6 +485,11 @@ void VanguardAI::takeTurn()
 			logAi->info("Vanguard %s day %d: expects army %d garrison %d gold %d heroes %d taken %d troops %d builds %d hires %d found %d won %d lost %d", playerID.toString(), day, static_cast<int>(expects.army), static_cast<int>(expects.garrison), static_cast<int>(expects.gold), expects.heroes, expects.taken, static_cast<int>(expects.tally.troopGold), static_cast<int>(expects.tally.buildGold), static_cast<int>(expects.tally.hireGold), static_cast<int>(expects.tally.foundGold), expects.won, expects.lost);
 			for(const vanguard::sim::DayRow & row : outlook.ahead)
 				logAi->info("Vanguard %s day %d: ahead %d day %d army %d garrison %d gold %d heroes %d taken %d won %d lost %d", playerID.toString(), day, row.day - day, row.day, static_cast<int>(row.army), static_cast<int>(row.garrison), static_cast<int>(row.gold), row.heroes, row.taken, row.won, row.lost);
+			for(const vanguard::sim::Ruling & ruling : outlook.rulings)
+			{
+				const vanguard::sim::Objective & aim = ruling.objective;
+				logAi->info("Vanguard %s day %d: objective %s %s %d at %d,%d,%d by hero %d opened day %d due day %d", playerID.toString(), day, vanguard::sim::name(ruling.verdict), vanguard::sim::name(aim.kind), aim.id, aim.tile.x, aim.tile.y, aim.tile.z, aim.hero, aim.opened, aim.due);
+			}
 			for(const auto & [hero, ids] : outlook.legs)
 			{
 				std::string line;

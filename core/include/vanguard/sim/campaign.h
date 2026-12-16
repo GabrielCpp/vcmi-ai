@@ -59,6 +59,18 @@ struct Meet
 	friend bool operator==(const Meet &, const Meet &) = default;
 };
 
+constexpr double QuestCaution = 0.95;
+constexpr double DeliveryShare = 0.25;
+
+struct Quest
+{
+	int captain = -1;
+	Node node = NoNode;
+	bool home = false;
+
+	friend bool operator==(const Quest &, const Quest &) = default;
+};
+
 struct Plan
 {
 	std::vector<std::vector<int>> builds;
@@ -69,6 +81,7 @@ struct Plan
 	std::vector<int> shares;
 	int hold = 0;
 	std::vector<Meet> meets;
+	Quest quest;
 
 	friend bool operator==(const Plan &, const Plan &) = default;
 };
@@ -90,6 +103,8 @@ struct DayRow
 	int64_t host = 0;
 	int64_t lead = 0;
 };
+
+bool waits(const Position & position, int captain, int seat);
 
 double giftGold(const Gift & gift, const Habits & habits, double wearer);
 

@@ -35,7 +35,7 @@ Aim aimAt(const Atlas & atlas, Node node, ObjectId hero)
 
 }
 
-Herald::Herald(const Atlas & atlas, Game & game, const Meeting & meeting, double caution, double strikeBar, int lead, bool looksAgain)
+Herald::Herald(const Atlas & atlas, Game & game, const Meeting & meeting, double caution, double strikeBar, int lead, bool looksAgain, int quester)
 	: atlas(atlas)
 	, start(atlas.start())
 	, game(game)
@@ -44,6 +44,7 @@ Herald::Herald(const Atlas & atlas, Game & game, const Meeting & meeting, double
 	, strikeBar(strikeBar)
 	, lead(lead)
 	, looksAgain(looksAgain)
+	, quester(quester)
 {
 	for(size_t captain = 0; captain < start.heroes.size(); ++captain)
 	{
@@ -244,7 +245,7 @@ void Herald::strike()
 		return;
 	const ObjectId chief = hero->id;
 	const auto captain = std::find(heroes.begin(), heroes.end(), chief);
-	if(captain == heroes.end())
+	if(captain == heroes.end() || captain - heroes.begin() == quester)
 		return;
 	const std::vector<Guard> standing = game.guards();
 	const Guard * best = nullptr;
@@ -298,13 +299,14 @@ bool Herald::dares(const Leg & leg) const
 	if(hero == band.end())
 		return true;
 	const std::vector<Guard> standing = game.guards();
+	const double bar = leg.captain == quester ? std::min(caution, QuestCaution) : caution;
 	const auto faces = [&](Node node)
 	{
 		const PlaceSpec * place = atlas.place(node);
 		if(!place || !place->zone)
 			return true;
 		const auto guard = std::find_if(standing.begin(), standing.end(), [&](const Guard & each) { return each.id == place->id; });
-		return guard == standing.end() || meeting.chance(hero->strength, guard->strength) >= caution;
+		return guard == standing.end() || meeting.chance(hero->strength, guard->strength) >= bar;
 	};
 	const Node from = leg.captain < static_cast<int>(at.size()) ? at[leg.captain] : NoNode;
 	if(const Way * way = from == NoNode ? nullptr : atlas.way(from, leg.to))
