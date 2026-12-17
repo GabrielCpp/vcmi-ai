@@ -8,8 +8,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parent.parent
-CORPORA = REPO / "corpora"
+from arena.config import python_env
+from arena.paths import CORPORA, RUNS
 
 
 def parse() -> argparse.Namespace:
@@ -60,12 +60,12 @@ def curve_line(view: Path, day: int) -> str:
 
 
 def read_day(entry: Path, save: Path, seat: int, cpu_shares: int) -> tuple[int, Path] | None:
-    run = REPO / "runs/corpus" / entry.name / f"save-{number_of(save)}"
+    run = RUNS / "corpus" / entry.name / f"save-{number_of(save)}"
     if not any((run / "starts").glob(f"belief-{seat}-*.txt")):
         subprocess.run(
-            [sys.executable, str(REPO / "arena/run.py"), "--map", str(save), "--ai", "Vanguard", "--planner", "chooser",
+            [sys.executable, "-m", "arena.run", "--map", str(save), "--ai", "Vanguard", "--planner", "chooser",
              "--days", "2", "--starts", "--timeout", "120", "--cpu-shares", str(cpu_shares), "--out", str(run)],
-            check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=python_env(),
         )
     views = sorted((run / "starts").glob(f"belief-{seat}-*.txt"), key=day_of)
     if not views:

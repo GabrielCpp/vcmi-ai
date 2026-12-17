@@ -9,9 +9,7 @@ import statistics
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
-from gamelog import BATTLE, DAY, HERO, OVER, games_in, lines_of, vanguard_colours  # noqa: E402
+from arena.gamelog import BATTLE, DAY, HERO, OVER, games_in, lines_of, vanguard_colours
 
 SEES = re.compile(r"Vanguard (\w+) day (\d+): sees rival (\d+) player (\w+) at \d+,\d+,\d+ strength (\d+) seen (\d+) inside (\d) reach (\d+)")
 DEFAULTS = {"keep": 7, "inside": 0, "rate": 0, "lead": 0, "pace": 0}

@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 import statistics
 import struct
@@ -12,8 +11,8 @@ import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parent.parent
-GAME_HOME = Path(os.environ.get("VANGUARD_GAME_HOME") or Path.home() / ".var/app/eu.vcmi.VCMI")
+from arena.paths import GAME_HOME, REPO
+
 LOG = Path("cache/vcmi/VCMI_Client_log.txt")
 NEW_TURN = re.compile(r"Sending a pack of type 7NewTurn")
 BATTLE_START = re.compile(r"Sending a pack of type 11BattleStart")

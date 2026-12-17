@@ -9,7 +9,8 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-RUN = Path(__file__).resolve().parent / "run.py"
+from arena.config import add_planner_args, planner_cli_args, python_env
+
 COLOURS = ("red", "blue", "tan", "green", "orange", "purple", "teal", "pink")
 MEASURES = (
     ("ArmyStrength", "army"),
@@ -23,23 +24,19 @@ MEASURES = (
 )
 
 
-def parse_args() -> argparse.Namespace:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Play a series of AI-only games, each AI in each seat in turn, and score the AIs.")
     parser.add_argument("--map", type=Path, required=True, help="the .vmap or .h3m file to play")
     parser.add_argument("--ai", nargs="+", required=True, help="one adventure AI per seat, in player order for the first match")
     parser.add_argument("--days", type=int, default=28, help="the day each game stops on")
     parser.add_argument("--out", type=Path, required=True, help="the folder the series writes to, one subfolder per match")
-    parser.add_argument("--planner", choices=["kingdom", "bred", "chooser"], default="kingdom", help="the planner every Vanguard seat uses")
-    parser.add_argument("--months", type=int, default=0, help="the simulated months a bred turn may play, by default the plugin's own")
-    parser.add_argument("--beyond", choices=["bare", "likeness", "truth"], default="bare", help="what a bred turn takes to lie past the fog")
-    parser.add_argument("--worth", choices=["army", "lead"], default="army", help="what a bred turn judges a plan by: the sum of the hero armies, or the strongest hero")
-    parser.add_argument("--rolling", action="store_true", help="let a bred turn look two weeks past today and not end on the last day")
-    parser.add_argument("--build", type=Path, default=None, help="the build folder that holds the client and the plugin, by default the arena's own")
+    add_planner_args(parser)
+    parser.add_argument("--build", type=Path, default=None, help="the build folder that holds the client and the plugins")
     parser.add_argument("--matches", type=int, default=0, help="the number of matches, by default one per seat")
     parser.add_argument("--jobs", type=int, default=2, help="the number of matches played at the same time")
     parser.add_argument("--timeout", type=int, default=900, help="seconds before one game is stopped")
     parser.add_argument("--report-days", type=int, nargs="+", default=[], help="the days to report, by default the middle and the last")
-    return parser.parse_args()
+    return parser.parse_args(argv)
 
 
 def seating(ais: list[str], match: int) -> list[str]:
@@ -50,22 +47,17 @@ def seating(ais: list[str], match: int) -> list[str]:
 def play(args: argparse.Namespace, match: int) -> tuple[int, list[str], int]:
     seats = seating(args.ai, match)
     command = [
-        sys.executable, str(RUN),
+        sys.executable, "-m", "arena.run",
         "--map", str(args.map),
         "--ai", *seats,
         "--days", str(args.days),
         "--out", str(args.out / f"m{match}"),
         "--timeout", str(args.timeout),
-        "--planner", args.planner,
-        "--months", str(args.months),
-        "--beyond", args.beyond,
-        "--worth", args.worth,
+        *planner_cli_args(args),
     ]
-    if args.rolling:
-        command.append("--rolling")
     if args.build:
         command += ["--build", str(args.build)]
-    done = subprocess.run(command, capture_output=True, text=True, check=False)
+    done = subprocess.run(command, capture_output=True, text=True, check=False, env=python_env())
     return match, seats, done.returncode
 
 
@@ -107,11 +99,11 @@ def summarise(samples: list[dict[str, object]], days: list[int]) -> list[list[st
 def show(table: list[list[str]]) -> None:
     widths = [max(len(line[i]) for line in table) for i in range(len(table[0]))]
     for line in table:
-        print("  ".join(cell.ljust(width) for cell, width in zip(line, widths)))
+        print("  ".join(cell.ljust(width) for cell, width in zip(line, widths, strict=True)))
 
 
-def main() -> int:
-    args = parse_args()
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
     args.out = args.out.resolve()
     args.out.mkdir(parents=True, exist_ok=True)
     matches = args.matches or len(args.ai)

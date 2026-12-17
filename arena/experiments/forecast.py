@@ -6,9 +6,7 @@ import re
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
-from gamelog import BATTLE, DAY, HERO, OVER, games_in, lines_of, vanguard_colours  # noqa: E402
+from arena.gamelog import BATTLE, DAY, HERO, OVER, games_in, lines_of, vanguard_colours
 
 AHEAD = re.compile(r"Vanguard (\w+) day (\d+): ahead (\d+) day (\d+) army (\d+)")
 HOLDS = re.compile(r"Vanguard (\w+) day (\d+): holds army (\d+)")

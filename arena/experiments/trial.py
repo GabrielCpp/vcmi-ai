@@ -9,9 +9,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parent.parent
+from arena.paths import DEFAULT_SIM, REPO
+
 IMAGE = "vcmi-ai-build"
-TOOL = "/work/build-core-release/vanguard_sim"
+TOOL = "/" + str(Path("work") / DEFAULT_SIM.relative_to(REPO))
 COLOURS = ("red", "blue", "tan", "green", "orange", "purple", "teal", "pink")
 RESOURCES = ("wood", "mercury", "ore", "sulfur", "crystal", "gems", "gold")
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
@@ -205,9 +206,9 @@ def gap(real: int, sim: int) -> str:
 
 def show(headers: list[str], rows: list[list[str]]) -> None:
     widths = [max(len(header), *(len(row[i]) for row in rows)) if rows else len(header) for i, header in enumerate(headers)]
-    print("  ".join(header.rjust(width) for header, width in zip(headers, widths)))
+    print("  ".join(header.rjust(width) for header, width in zip(headers, widths, strict=True)))
     for row in rows:
-        print("  ".join(cell.rjust(width) for cell, width in zip(row, widths)))
+        print("  ".join(cell.rjust(width) for cell, width in zip(row, widths, strict=True)))
 
 
 def day_table(real: dict[int, dict[str, str]], days: list[dict[str, str]]) -> None:

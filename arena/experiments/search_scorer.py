@@ -8,11 +8,12 @@ import subprocess
 import sys
 from pathlib import Path
 
-from gamelog import vanguard_colours
-from reading import number, rows_at
+from arena.config import python_env
+from arena.gamelog import vanguard_colours
+from arena.paths import RUNS
+from arena.reading import number, rows_at
 
-ROOT = Path(__file__).resolve().parent.parent
-LADDER = Path(__file__).resolve().parent / "ladder.py"
+SCORERS = Path(__file__).resolve().parent / "scorers"
 KEYS = ["worth", "days", "odds", "win", "risky", "mine", "dwelling", "neutralTown", "enemyTown", "rival", "guard", "home", "prize", "explore", "lead", "share", "hazard", "threat", "experience", "bias"]
 WIDE = ["lead", "risky", "guard"]
 WON = 1.5
@@ -24,7 +25,7 @@ KEEP = 4
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Search the chooser's scorer weights with a (mu, lambda) evolution strategy, scoring each member on games against Nullkiller2.")
-    parser.add_argument("--start", type=Path, default=ROOT / "arena" / "scorers" / "today.txt", help="the key=value file the first mean is read from")
+    parser.add_argument("--start", type=Path, default=SCORERS / "today.txt", help="the key=value file the first mean is read from")
     parser.add_argument("--out", type=Path, help="the folder the search writes to")
     parser.add_argument("--population", type=int, default=8, help="the members of each generation, the mean included")
     parser.add_argument("--generations", type=int, default=3, help="the generations to run")
@@ -32,7 +33,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--difficulty", type=int, default=0, help="the game difficulty, 0 pawn to 4 emperor")
     parser.add_argument("--jobs", type=int, default=4, help="the games each member plays at the same time")
     parser.add_argument("--timeout", type=int, default=600, help="seconds before one game is stopped")
-    parser.add_argument("--maps", type=Path, nargs="+", default=sorted((ROOT / "runs" / "maps" / "duel").glob("ppmap_s2*_72.vmap")), help="the two-player maps every member plays")
+    parser.add_argument("--maps", type=Path, nargs="+", default=sorted((RUNS / "maps" / "duel").glob("ppmap_s2*_72.vmap")), help="the two-player maps every member plays")
     parser.add_argument("--sigma", type=float, default=0.5, help="the standard deviation of a step on most keys")
     parser.add_argument("--wide-sigma", type=float, default=3.0, help="the standard deviation of a step on lead, risky and guard")
     parser.add_argument("--decay", type=float, default=0.85, help="the factor the deviations shrink by each generation")
@@ -139,7 +140,7 @@ def score_folder(folder: Path, days: int, expected: int | None = None, fitness: 
 
 def play_member(args: argparse.Namespace, generation: int, index: int, folder: Path, scorer: Path, pack: Path | None = None) -> None:
     command = [
-        sys.executable, str(LADDER),
+        sys.executable, "-m", "arena.ladder",
         "--maps", *[str(path) for path in args.maps],
         "--ai", "Vanguard", "Nullkiller2",
         "--planner", "chooser",
@@ -155,7 +156,7 @@ def play_member(args: argparse.Namespace, generation: int, index: int, folder: P
         command += ["--pack", str(pack)]
     folder.parent.mkdir(parents=True, exist_ok=True)
     with (folder.parent / f"member-{index}.log").open("w") as log:
-        subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, check=False)
+        subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, check=False, env=python_env())
 
 
 def step(args: argparse.Namespace, mean: dict[str, float], generation: int, rng: random.Random) -> dict[str, float]:

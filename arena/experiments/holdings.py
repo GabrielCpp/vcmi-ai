@@ -11,6 +11,8 @@ from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
+from arena.paths import DEFAULT_SIM
+
 KINDS = ("dwelling", "mine", "town")
 BUCKETS = ("held", "ordered", "never", "out of reach", "scored below")
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
@@ -25,7 +27,7 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Sort the dwellings, mines and towns on a Vanguard seat's half of the map into held, ordered, never seen, out of reach and scored below.")
     parser.add_argument("folders", type=Path, nargs="+", help="ladder folders or game folders")
     parser.add_argument("--days", type=float, default=7.0, help="the most days a holding may lie from the strongest hero to count as in reach")
-    parser.add_argument("--sim", type=Path, default=Path(__file__).resolve().parent.parent / "build-core-release" / "vanguard_sim", help="the simulator that prints the reach")
+    parser.add_argument("--sim", type=Path, default=DEFAULT_SIM, help="the simulator that prints the reach")
     parser.add_argument("--settle", type=int, default=7, help="the last days of a game whose orders do not count, because a hero has no time left to take the place")
     parser.add_argument("--every", type=int, default=1, help="read every Nth morning")
     return parser.parse_args()

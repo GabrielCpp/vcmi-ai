@@ -10,10 +10,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-from ladder import score as read_result
-from reading import read_arm
+from arena.config import python_env
+from arena.ladder import score as read_result
+from arena.reading import read_arm
 
-LADDER = Path(__file__).resolve().parent / "ladder.py"
 AI = "Vanguard"
 RIVAL = "Nullkiller2"
 DEFAULTS = {
@@ -107,7 +107,7 @@ def fitness(arm: dict[str, object], games: list[dict[str, object]]) -> tuple[flo
 
 def play(args: argparse.Namespace, pack: Path, folder: Path) -> None:
     command = [
-        sys.executable, str(LADDER),
+        sys.executable, "-m", "arena.ladder",
         "--maps", *(str(path) for path in args.maps),
         "--ai", AI, RIVAL,
         "--planner", "chooser",
@@ -117,7 +117,7 @@ def play(args: argparse.Namespace, pack: Path, folder: Path) -> None:
         "--out", str(folder),
     ]
     with (folder.parent / f"{folder.name}.log").open("w") as log:
-        subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, check=False)
+        subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, check=False, env=python_env())
 
 
 def main() -> int:
