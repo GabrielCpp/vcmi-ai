@@ -9,6 +9,8 @@ build-*/
 *.so
 __pycache__/
 *.pyc
+.pytest_cache/
+.ruff_cache/
 
 deps/
 
@@ -18,5 +20,8 @@ deps/
 
 corpora/*/saves/
 corpora/*/views/
+data/corpora/*/saves/
+data/corpora/*/views/
 
 docs/*.pdf
+docs/reference/*.pdf
