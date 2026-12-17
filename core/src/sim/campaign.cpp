@@ -1,6 +1,5 @@
 #include "vanguard/sim/campaign.h"
 
-#include "vanguard/judgement.h"
 #include "vanguard/sim/worth.h"
 
 #include <algorithm>

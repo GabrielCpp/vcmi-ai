@@ -1,6 +1,7 @@
 #pragma once
 
-#include "vanguard/intent.h"
+#include "vanguard/books.h"
+#include "vanguard/planner.h"
 
 #include "lib/constants/EntityIdentifiers.h"
 #include "lib/int3.h"

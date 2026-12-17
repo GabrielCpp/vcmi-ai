@@ -65,6 +65,14 @@ struct Resources
 	friend bool operator==(const Resources &, const Resources &) = default;
 };
 
+inline int64_t goldValue(const Resources & resources)
+{
+	int64_t total = resources[Res::Gold];
+	total += 250 * (resources[Res::Wood] + resources[Res::Ore]);
+	total += 500 * (resources[Res::Mercury] + resources[Res::Sulfur] + resources[Res::Crystal] + resources[Res::Gems]);
+	return total;
+}
+
 enum class Ground
 {
 	Unseen,

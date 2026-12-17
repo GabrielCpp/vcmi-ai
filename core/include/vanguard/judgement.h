@@ -31,8 +31,6 @@ private:
 	double margin;
 };
 
-int64_t goldValue(const Resources & resources);
-
 struct Yield
 {
 	int horizonDays = 28;

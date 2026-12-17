@@ -50,11 +50,6 @@ int unseenAround(const View & view, Tile at)
 
 }
 
-double Aim::rate() const
-{
-	return (worth - losses) / (days + StepDays);
-}
-
 std::vector<Aim> CollectSource::propose(const Hero & hero, const Situation & situation) const
 {
 	std::vector<Aim> aims;

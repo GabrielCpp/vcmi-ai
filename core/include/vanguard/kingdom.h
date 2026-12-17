@@ -1,5 +1,6 @@
 #pragma once
 
+#include "intent.h"
 #include "planner.h"
 
 #include <memory>

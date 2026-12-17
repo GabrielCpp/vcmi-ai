@@ -2,7 +2,6 @@
 
 #include "vanguard/planner.h"
 #include "vanguard/sim/campaign.h"
-#include "vanguard/sim/campaigner.h"
 #include "vanguard/sim/hazard.h"
 #include "vanguard/sim/herald.h"
 #include "vanguard/sim/scorer.h"
@@ -56,7 +55,7 @@ Plan choose(const Rulebook & rulebook, const Position & position, int carriedLea
 class Chooser : public Planner
 {
 public:
-	Chooser(Campaigner::Scout scout, std::shared_ptr<const Meeting> meeting, Bearing bearing = {});
+	Chooser(Scout scout, std::shared_ptr<const Meeting> meeting, Bearing bearing = {});
 
 	TurnReport takeTurn(Game & game) override;
 	const Plan & lastPlan() const;
@@ -64,7 +63,7 @@ public:
 private:
 	bool playRound(Game & game, int round, TurnReport & report);
 
-	Campaigner::Scout scout;
+	Scout scout;
 	std::shared_ptr<const Meeting> meeting;
 	Bearing bearing;
 	Plan last;

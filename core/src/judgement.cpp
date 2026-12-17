@@ -25,14 +25,6 @@ Outcome StrengthForecast::meet(int64_t ours, int64_t theirs) const
 	return {win, 1.0 - std::sqrt(1.0 - ratio * ratio)};
 }
 
-int64_t goldValue(const Resources & resources)
-{
-	int64_t total = resources[Res::Gold];
-	total += 250 * (resources[Res::Wood] + resources[Res::Ore]);
-	total += 500 * (resources[Res::Mercury] + resources[Res::Sulfur] + resources[Res::Crystal] + resources[Res::Gems]);
-	return total;
-}
-
 double Yield::prize(const Prize & prize, double daysAway) const
 {
 	if(prize.owner == Owner::Us)

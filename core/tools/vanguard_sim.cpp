@@ -3,7 +3,6 @@
 #include "vanguard/sim/breeder.h"
 #include "vanguard/sim/campaign.h"
 #include "vanguard/sim/campaigner.h"
-#include "vanguard/judgement.h"
 #include "vanguard/sim/chooser.h"
 #include "vanguard/sim/sightings.h"
 #include "vanguard/sim/stage.h"

@@ -225,8 +225,8 @@ vanguard::Resources resourcesOf(const ResourceSet & set)
 
 std::vector<vanguard::Recruit> purchasesAt(const CGDwelling & dwelling, const ResourceSet & gold)
 {
-	vanguard::Purse purse{resourcesOf(gold), {}};
-	return vanguard::Outlay::enlist(dwelling.id.getNum(), offersOf(dwelling), purse).recruits;
+	vanguard::Resources purse = resourcesOf(gold);
+	return vanguard::books::enlistOffers(dwelling.id.getNum(), offersOf(dwelling), purse).recruits;
 }
 
 struct VcmiGame::Look

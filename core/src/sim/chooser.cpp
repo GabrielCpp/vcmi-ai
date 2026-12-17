@@ -1,6 +1,5 @@
 #include "vanguard/sim/chooser.h"
 
-#include "vanguard/judgement.h"
 #include "vanguard/sim/hazard.h"
 
 #include <algorithm>
@@ -866,7 +865,7 @@ Plan choose(const Rulebook & rulebook, const Position & position, int carriedLea
 	return plan;
 }
 
-Chooser::Chooser(Campaigner::Scout scout, std::shared_ptr<const Meeting> meeting, Bearing bearing)
+Chooser::Chooser(Scout scout, std::shared_ptr<const Meeting> meeting, Bearing bearing)
 	: scout(std::move(scout))
 	, meeting(std::move(meeting))
 	, bearing(bearing)

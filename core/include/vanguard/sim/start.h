@@ -5,6 +5,7 @@
 #include "vanguard/types.h"
 
 #include <cstdint>
+#include <functional>
 #include <iosfwd>
 #include <stdexcept>
 #include <string>
@@ -277,6 +278,8 @@ struct Start
 
 	friend bool operator==(const Start &, const Start &) = default;
 };
+
+using Scout = std::function<Start()>;
 
 class BadStart : public std::runtime_error
 {

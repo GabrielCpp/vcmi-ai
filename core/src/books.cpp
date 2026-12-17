@@ -1,7 +1,5 @@
 #include "vanguard/books.h"
 
-#include "vanguard/intent.h"
-
 #include <algorithm>
 
 namespace vanguard::books
@@ -41,15 +39,43 @@ std::optional<UpgradeOption> upgrade(Town & town, ObjectId holder, int slot, Res
 	return taken;
 }
 
+Enlistment enlistOffers(ObjectId place, const std::vector<RecruitOption> & recruits, Resources & purse)
+{
+	std::vector<const RecruitOption *> levels;
+	for(const RecruitOption & r : recruits)
+		levels.push_back(&r);
+	std::sort(levels.begin(), levels.end(), [](const RecruitOption * a, const RecruitOption * b) {
+		return a->level > b->level;
+	});
+
+	Enlistment enlistment;
+	for(const RecruitOption * option : levels)
+	{
+		int count = option->available;
+		for(int i = 0; i < ResCount; ++i)
+			if(option->unitCost.amount[i] > 0)
+				count = std::min(count, static_cast<int>(purse.amount[i] / option->unitCost.amount[i]));
+		if(count <= 0)
+			continue;
+		Resources cost;
+		for(int i = 0; i < ResCount; ++i)
+			cost.amount[i] = option->unitCost.amount[i] * count;
+		if(!purse.covers(cost))
+			continue;
+		purse -= cost;
+		enlistment.recruits.push_back(Recruit{place, option->level, count});
+		enlistment.strength += count * option->unitStrength;
+	}
+	return enlistment;
+}
+
 int64_t enlist(Dwelling & dwelling, Resources & purse)
 {
-	Purse wallet{purse, {}};
-	const Enlistment bought = Outlay::enlist(dwelling.id, dwelling.recruits, wallet);
+	const Enlistment bought = enlistOffers(dwelling.id, dwelling.recruits, purse);
 	for(const Recruit & recruit : bought.recruits)
 		for(RecruitOption & option : dwelling.recruits)
 			if(option.level == recruit.level)
 				option.available -= recruit.count;
-	purse = wallet.free;
 	return bought.strength;
 }
 

@@ -1,7 +1,6 @@
 #include "vanguard/sim/rulebook.h"
 
 #include "vanguard/books.h"
-#include "vanguard/judgement.h"
 
 #include <algorithm>
 #include <cmath>

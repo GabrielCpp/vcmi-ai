@@ -98,7 +98,7 @@ struct Outlook
 class Campaigner : public Planner
 {
 public:
-	using Scout = std::function<Start()>;
+	using Scout = vanguard::sim::Scout;
 
 	Campaigner(Scout scout, std::shared_ptr<const Breeder> breeder, std::shared_ptr<const Meeting> meeting, Drill drill = {}, std::shared_ptr<const Beyond> beyond = std::make_shared<Bare>(), std::shared_ptr<const Worth> worth = std::make_shared<ArmyWorth>(), std::shared_ptr<const Reckoning> reckoning = std::make_shared<LastEvening>());
 
