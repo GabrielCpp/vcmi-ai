@@ -17,3 +17,5 @@ deps/
 
 corpora/*/saves/
 corpora/*/views/
+
+docs/*.pdf
