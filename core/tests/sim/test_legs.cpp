@@ -90,6 +90,22 @@ TEST(Legs, BuildsJoinTheStartTownInOrderAndAnUnknownOneIsReported)
 	EXPECT_EQ(legs.unmatched, std::vector<std::string>{"build:99"});
 }
 
+TEST(Legs, ABuildThatNamesItsTownJoinsThatTown)
+{
+	Map map;
+	const int home = addTown(map.start, 5, 5);
+	const int second = addTown(map.start, 12, 12);
+	map.start.towns[home].id = 40;
+	map.start.towns[second].id = 41;
+	map.start.towns[home].buildings = {building(11, 2500), building(14, 500)};
+	map.start.towns[second].buildings = {building(14, 500), building(11, 2500)};
+	Atlas atlas(map.start, quiet());
+	std::istringstream text("build 3 11 41\nbuild 3 14 40\nbuild 5 14\n");
+	const Legs legs = routed(atlas, text);
+	const std::vector<std::vector<int>> expected = {{1, 1}, {1}};
+	EXPECT_EQ(legs.plan.builds, expected);
+}
+
 TEST(Legs, SharesGoToEachListedHeroAndTheHoldToTheGarrison)
 {
 	Map map;

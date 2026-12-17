@@ -1382,7 +1382,7 @@ void fidelityLine(const Rulebook & rules, const Season & season, const Plan & pl
 	int level = 0;
 	for(const Captain & hero : at.captains)
 		level = std::max(level, hero.level);
-	std::printf("  legs fidelity day %d income %lld towns %d dwellings %d won %d level %d\n", row.day, static_cast<long long>(row.income), towns, dwellings, row.won, level);
+	std::printf("  legs fidelity day %d income %lld towns %d dwellings %d won %d level %d heroes %lld garrison %lld gold %lld\n", row.day, static_cast<long long>(row.income), towns, dwellings, row.won, level, static_cast<long long>(row.host), static_cast<long long>(row.garrison), static_cast<long long>(row.gold));
 }
 
 void refusedLines(const Rulebook & rules, const Season & season, const Legs & legs, const Position & end)
@@ -1486,7 +1486,8 @@ void followed(const Args & args, const Rulebook & rules, const Season & season, 
 	refusedLines(rules, sighted, legs, end);
 	dayLines(rules, sighted, legs.plan, 28);
 	std::printf("  legs %.0f against bred %.0f\n", sighted.score(legs.plan), season.score(bred));
-	fidelityLine(rules, sighted, legs.plan, 14);
+	fidelityLine(rules, sighted, legs.plan, static_cast<int>(args.number("fidelity", 14)));
+	fidelityLine(rules, season, bred, static_cast<int>(args.number("fidelity", 14)));
 	orders(rules, sighted, legs.plan, args.has("trace"));
 }
 

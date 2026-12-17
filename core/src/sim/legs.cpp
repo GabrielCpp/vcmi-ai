@@ -42,11 +42,19 @@ int captainFor(const Start & start, std::vector<int> & hired, int id)
 	return static_cast<int>(start.heroes.size()) + static_cast<int>(known - hired.begin());
 }
 
-int buildingAt(const Start & start, int id)
+size_t seatOf(const Start & start, int town)
 {
-	if(start.towns.empty())
+	for(size_t i = 0; i < start.towns.size(); ++i)
+		if(start.towns[i].id == town)
+			return i;
+	return 0;
+}
+
+int buildingAt(const Start & start, size_t seat, int id)
+{
+	if(seat >= start.towns.size())
 		return -1;
-	const std::vector<BuildingSpec> & buildings = start.towns.front().buildings;
+	const std::vector<BuildingSpec> & buildings = start.towns[seat].buildings;
 	for(size_t i = 0; i < buildings.size(); ++i)
 		if(buildings[i].id == id)
 			return static_cast<int>(i);
@@ -89,12 +97,14 @@ Legs routed(const Atlas & atlas, std::istream & text)
 		{
 			int day = 0;
 			int id = -1;
-			words >> day >> id;
-			const int index = buildingAt(start, id);
+			int town = -1;
+			words >> day >> id >> town;
+			const size_t seat = seatOf(start, town);
+			const int index = buildingAt(start, seat, id);
 			if(index < 0)
 				legs.unmatched.push_back("build:" + std::to_string(id));
 			else
-				plan.builds.front().push_back(index);
+				plan.builds[seat].push_back(index);
 			continue;
 		}
 		if(head == "hold")
