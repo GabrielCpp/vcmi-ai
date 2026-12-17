@@ -27,7 +27,7 @@ Run commands with `PYTHONPATH=arena/src python3 -m arena.<cmd>` (or after `pip i
 - `--starts`: writes starting views and daily beliefs (`brief-<seat>-<day>.txt`) under `<run>/starts/`.
 - `--save-days <days...>`: saves `day<N>.vsgm1` under `<run>/data/vcmi/Saves`.
 - `ladder --saves <folder> --save-day <N>`: resumes games from saved mornings.
-- `--build <dir>`: runs VCMI from another build tree (defaults to `var/build/vcmi`, falling back to `build/`).
+- `--build <dir>`: runs VCMI from another build tree (defaults to `build/vcmi`).
 - `--cpu-shares <n>`: sets the Docker CPU weight.
 - `--debug`: runs under `gdb` and prints every thread's backtrace on crash.
 
@@ -40,7 +40,7 @@ Experiment and calibration scripts live under `arena/experiments/` and run with 
 
 ## Offline simulator CLI (`vanguard_sim`)
 
-Built at `var/build/core-debug/tools/sim-cli/vanguard_sim` (or `core-release`).
+Built at `build/core-debug/tools/sim-cli/vanguard_sim` (or `build/core-release`).
 
 - `sample`, `describe`, `play`, `way`, `strikes`: generate or inspect starts, paths, and rival strikes.
 - `breed <start>`: breeds a month offline.

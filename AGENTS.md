@@ -29,9 +29,9 @@ CMake caches hold those absolute paths, so any other mount breaks them.
 Common targets live in `Makefile`:
 
 ```bash
-make test-core      # build libs/ + tools/sim-cli/ into var/build/core-debug and run GoogleTest
-make build-sim      # release build of vanguard_sim into var/build/core-release
-make build-plugins  # build Vanguard, NullkillerBench and VanguardBattle against VCMI
+make test-core      # build libs/ + tools/sim-cli/ into build/core-debug and run GoogleTest
+make build-sim      # release build of vanguard_sim into build/core-release
+make build-plugins  # build Vanguard, NullkillerBench and VanguardBattle into build/vcmi
 make test-arena     # run pytest on arena/tests
 make lint-arena     # run ruff on arena/
 make check          # run test-core, test-arena and lint-arena
@@ -90,5 +90,5 @@ The entry names the sections it changes and lands in the same commit as the code
 
 ## Outputs
 
-`var/`, `build/`, `build-*/`, `runs/`, `.ccache/`, and `deps/` are outputs that git ignores.
-New builds and runs go under `var/` (`var/build/`, `var/runs/`). Never edit generated outputs by hand.
+`build/`, `var/`, `runs/`, `.ccache/`, and `deps/` are outputs that git ignores.
+All CMake build trees live under `build/` (`build/vcmi`, `build/core-debug`, `build/core-release`, and snapshots). Never edit generated outputs by hand.

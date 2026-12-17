@@ -37,7 +37,8 @@ vcmi-ai/
 │   ├── design/                   # adventure-ai.md, simulator.md
 │   ├── notes/                    # manual-digest.md, my-play.md
 │   └── cli.md                    # CLI flag reference for arena and vanguard_sim
-└── var/                          # single gitignored output root (build/, runs/, deps/, ccache/)
+├── build/                        # single gitignored build root (vcmi/, core-debug/, core-release/, snapshots)
+└── var/                          # gitignored runtime outputs (runs/, deps/)
 ```
 
 ## Allowed C++ dependency edges

@@ -10,7 +10,7 @@ GAME_HOME = Path(os.environ.get("VANGUARD_GAME_HOME") or Path.home() / ".var/app
 
 
 def default_build() -> Path:
-    preferred = VAR / "build" / "vcmi"
+    preferred = REPO / "build" / "vcmi"
     if preferred.exists():
         return preferred
     return REPO / "build"
@@ -18,13 +18,13 @@ def default_build() -> Path:
 
 def default_sim() -> Path:
     for candidate in (
-        VAR / "build" / "core-release" / "tools" / "sim-cli" / "vanguard_sim",
-        VAR / "build" / "core-debug" / "tools" / "sim-cli" / "vanguard_sim",
-        REPO / "build-core-release" / "vanguard_sim",
+        REPO / "build" / "core-release" / "tools" / "sim-cli" / "vanguard_sim",
+        REPO / "build" / "core-debug" / "tools" / "sim-cli" / "vanguard_sim",
+        REPO / "build" / "old-core-release" / "vanguard_sim",
     ):
         if candidate.exists():
             return candidate
-    return VAR / "build" / "core-release" / "tools" / "sim-cli" / "vanguard_sim"
+    return REPO / "build" / "core-release" / "tools" / "sim-cli" / "vanguard_sim"
 
 
 def default_deps() -> Path:
