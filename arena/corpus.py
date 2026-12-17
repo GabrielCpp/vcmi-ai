@@ -17,6 +17,7 @@ def parse() -> argparse.Namespace:
     parser.add_argument("--saves", type=Path, required=True, help="the game's autosave folder")
     parser.add_argument("--map", type=Path, required=True, help="the map the game was played on")
     parser.add_argument("--seat", type=int, default=0, help="the operator's seat, red being 0")
+    parser.add_argument("--cpu-shares", type=int, default=0, help="the docker CPU weight of the game that reads each save")
     return parser.parse_args()
 
 
@@ -58,12 +59,12 @@ def curve_line(view: Path, day: int) -> str:
     return f"{day}\t{len(heroes)}\t{levels}\t{armies}\t{towns}\t{dwellings}\t{mines}\t{gold}"
 
 
-def read_day(entry: Path, save: Path, seat: int) -> tuple[int, Path] | None:
+def read_day(entry: Path, save: Path, seat: int, cpu_shares: int) -> tuple[int, Path] | None:
     run = REPO / "runs/corpus" / entry.name / f"save-{number_of(save)}"
     if not any((run / "starts").glob(f"belief-{seat}-*.txt")):
         subprocess.run(
             [sys.executable, str(REPO / "arena/run.py"), "--map", str(save), "--ai", "Vanguard", "--planner", "chooser",
-             "--days", "2", "--starts", "--timeout", "120", "--out", str(run)],
+             "--days", "2", "--starts", "--timeout", "120", "--cpu-shares", str(cpu_shares), "--out", str(run)],
             check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
     views = sorted((run / "starts").glob(f"belief-{seat}-*.txt"), key=day_of)
@@ -86,7 +87,7 @@ def main() -> int:
         shutil.copy(save, entry / "saves" / save.name)
     days: dict[int, Path] = {}
     for save in saves:
-        read = read_day(entry, entry / "saves" / save.name, args.seat)
+        read = read_day(entry, entry / "saves" / save.name, args.seat, args.cpu_shares)
         if read is None:
             print(f"save {number_of(save)}: no view", file=sys.stderr)
             continue
