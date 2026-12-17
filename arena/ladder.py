@@ -13,7 +13,7 @@ from pathlib import Path
 from reading import header, line, read_arm
 
 RUN = Path(__file__).resolve().parent / "run.py"
-BRED = ["--rolling", "--beyond", "likeness"]
+BRED = ["--rolling"]
 
 
 def parse_args() -> argparse.Namespace:
@@ -26,6 +26,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--timeout", type=int, default=14400, help="seconds before one game is stopped")
     parser.add_argument("--cpu-shares", type=int, default=0, help="the docker CPU weight of each game")
     parser.add_argument("--starts", action="store_true", help="save each bred or chooser seat's mornings")
+    parser.add_argument("--beyond", choices=["bare", "likeness", "truth"], default="likeness", help="what a bred turn takes to lie past the fog, where truth is for measurement only")
     parser.add_argument("--save-days", type=int, nargs="+", default=[], help="the days whose morning every Vanguard seat saves")
     parser.add_argument("--saves", type=Path, default=None, help="a ladder folder played with --save-days, whose saved mornings the games play on from")
     parser.add_argument("--save-day", type=int, default=0, help="the saved morning --saves plays on from")
@@ -97,6 +98,8 @@ def play(args: argparse.Namespace, game: tuple[Path, list[str], str]) -> dict[st
         "--worth",
         args.worth,
         *BRED,
+        "--beyond",
+        args.beyond,
     ]
     if args.stretch is not None:
         command += ["--stretch", str(args.stretch)]
