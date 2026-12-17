@@ -1,5 +1,6 @@
 #include "StdInc.h"
 
+#include "Config.h"
 #include "Keepsake.h"
 
 #include <lib/callback/CCallback.h>
@@ -9,11 +10,11 @@
 
 void keepMorning(CCallback & callback)
 {
-	const char * wanted = std::getenv("VANGUARD_SAVE_DAYS");
+	const auto wanted = PluginConfig::load().text("save_days");
 	if(!wanted)
 		return;
 	const int day = callback.getDate(Date::DAY);
-	std::stringstream days(wanted);
+	std::stringstream days(*wanted);
 	std::string entry;
 	while(std::getline(days, entry, ','))
 	{

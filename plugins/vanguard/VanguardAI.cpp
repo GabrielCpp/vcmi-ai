@@ -1,9 +1,9 @@
 #include "StdInc.h"
 #include "VanguardAI.h"
 
-#include "Keepsake.h"
-
 #include "BattleLog.h"
+#include "Config.h"
+#include "Keepsake.h"
 #include "Mechanics.h"
 #include "Outfit.h"
 #include "Survey.h"
@@ -72,21 +72,21 @@ private:
 
 void saveBelief(const vanguard::sim::Start & start, PlayerColor player)
 {
-	const char * folder = std::getenv("VANGUARD_START_DIR");
-	if(!folder || !*folder)
+	const auto folder = PluginConfig::load().text("start_dir");
+	if(!folder)
 		return;
 	const std::string file = "belief-" + std::to_string(player.getNum()) + "-" + std::to_string(start.day) + ".txt";
-	std::ofstream out(std::filesystem::path(folder) / file);
+	std::ofstream out(std::filesystem::path(*folder) / file);
 	vanguard::sim::write(start, out);
 }
 
 void saveBrief(const vanguard::sim::Outlook & outlook, int day, PlayerColor player)
 {
-	const char * folder = std::getenv("VANGUARD_START_DIR");
-	if(!folder || !*folder)
+	const auto folder = PluginConfig::load().text("start_dir");
+	if(!folder)
 		return;
 	const std::string file = "brief-" + std::to_string(player.getNum()) + "-" + std::to_string(day) + ".txt";
-	std::ofstream out(std::filesystem::path(folder) / file);
+	std::ofstream out(std::filesystem::path(*folder) / file);
 	out << "months " << outlook.months << "\n";
 	vanguard::sim::write(outlook.carried, out);
 }
@@ -181,71 +181,72 @@ vanguard::sim::Campaigner::Scout VanguardAI::makeScout()
 
 void VanguardAI::choosePlanner()
 {
-	if(const char * given = std::getenv("VANGUARD_RIVALRY"))
+	const PluginConfig config = PluginConfig::load();
+	if(const auto given = config.text("rivalry"))
 	{
 		try
 		{
-			rivalry = vanguard::sim::parseRivalry(given);
+			rivalry = vanguard::sim::parseRivalry(*given);
 		}
 		catch(const std::exception & error)
 		{
 			logAi->error("Vanguard %s: VANGUARD_RIVALRY is ignored: %s", playerID.toString(), error.what());
 		}
 	}
-	const char * choice = std::getenv("VANGUARD_PLANNER");
-	if(choice && std::string(choice) == "chooser")
+	const std::string choice = config.text("planner", "kingdom");
+	if(choice == "chooser")
 	{
 		vanguard::sim::Bearing bearing;
-		if(const char * time = std::getenv("VANGUARD_TURN_MS"))
-			bearing.time = std::chrono::milliseconds(std::max(1, std::atoi(time)));
-		if(const char * rounds = std::getenv("VANGUARD_ROUNDS"))
-			bearing.rounds = std::max(1, std::atoi(rounds));
-		if(const char * heroes = std::getenv("VANGUARD_HEROES"))
-			bearing.heroes = std::max(1, std::atoi(heroes));
-		if(const char * caution = std::getenv("VANGUARD_CAUTION"))
-			bearing.caution = std::clamp(std::atof(caution), 0.0, 1.0);
-		if(const char * strike = std::getenv("VANGUARD_STRIKE"))
-			bearing.strikeBar = std::clamp(std::atof(strike), 0.0, 1.0);
-		if(const char * experience = std::getenv("VANGUARD_EXPERIENCE"))
-			bearing.experienceGold = std::max(0.0, std::atof(experience));
-		if(const char * perTown = std::getenv("VANGUARD_PER_TOWN"))
-			bearing.perTown = std::max(0, std::atoi(perTown));
-		if(const char * heroCap = std::getenv("VANGUARD_HERO_CAP"))
-			bearing.heroCap = std::max(1, std::atoi(heroCap));
-		if(const char * claimAhead = std::getenv("VANGUARD_CLAIM_AHEAD"))
-			bearing.claimAhead = std::max(0, std::atoi(claimAhead));
-		if(const char * lowDwellings = std::getenv("VANGUARD_LOW_DWELLINGS"))
-			bearing.lowDwellings = std::max(0, std::atoi(lowDwellings));
-		if(const char * flagFloor = std::getenv("VANGUARD_FLAG_FLOOR"))
-			bearing.flagFloor = std::max(0.0, std::atof(flagFloor));
-		if(const char * horizon = std::getenv("VANGUARD_HORIZON"))
-			bearing.horizon = std::max(0, std::atoi(horizon));
-		if(const char * dayFloor = std::getenv("VANGUARD_DAY_FLOOR"))
-			bearing.dayFloor = std::clamp(std::atof(dayFloor), 0.01, 1.0);
-		if(const char * courierShare = std::getenv("VANGUARD_COURIER_SHARE"))
-			bearing.courierShare = std::clamp(std::atof(courierShare), 0.0, 1.0);
-		if(const char * collectorShare = std::getenv("VANGUARD_COLLECTOR_SHARE"))
-			bearing.collectorShare = std::clamp(std::atof(collectorShare), 0.0, 1.0);
-		if(const char * couriers = std::getenv("VANGUARD_COURIERS"))
-			bearing.couriers = std::atoi(couriers) != 0;
-		if(const char * margin = std::getenv("VANGUARD_MARGIN"))
-			bearing.margin = std::atoi(margin) != 0;
-		if(const char * given = std::getenv("VANGUARD_HAZARD"); given && *given)
+		if(const auto time = config.integer("turn_ms"))
+			bearing.time = std::chrono::milliseconds(std::max(1, *time));
+		if(const auto rounds = config.integer("rounds"))
+			bearing.rounds = std::max(1, *rounds);
+		if(const auto heroes = config.integer("heroes"))
+			bearing.heroes = std::max(1, *heroes);
+		if(const auto caution = config.real("caution"))
+			bearing.caution = std::clamp(*caution, 0.0, 1.0);
+		if(const auto strike = config.real("strike"))
+			bearing.strikeBar = std::clamp(*strike, 0.0, 1.0);
+		if(const auto experience = config.real("experience"))
+			bearing.experienceGold = std::max(0.0, *experience);
+		if(const auto perTown = config.integer("per_town"))
+			bearing.perTown = std::max(0, *perTown);
+		if(const auto heroCap = config.integer("hero_cap"))
+			bearing.heroCap = std::max(1, *heroCap);
+		if(const auto claimAhead = config.integer("claim_ahead"))
+			bearing.claimAhead = std::max(0, *claimAhead);
+		if(const auto lowDwellings = config.integer("low_dwellings"))
+			bearing.lowDwellings = std::max(0, *lowDwellings);
+		if(const auto flagFloor = config.real("flag_floor"))
+			bearing.flagFloor = std::max(0.0, *flagFloor);
+		if(const auto horizon = config.integer("horizon"))
+			bearing.horizon = std::max(0, *horizon);
+		if(const auto dayFloor = config.real("day_floor"))
+			bearing.dayFloor = std::clamp(*dayFloor, 0.01, 1.0);
+		if(const auto courierShare = config.real("courier_share"))
+			bearing.courierShare = std::clamp(*courierShare, 0.0, 1.0);
+		if(const auto collectorShare = config.real("collector_share"))
+			bearing.collectorShare = std::clamp(*collectorShare, 0.0, 1.0);
+		if(const auto couriers = config.integer("couriers"))
+			bearing.couriers = *couriers != 0;
+		if(const auto margin = config.integer("margin"))
+			bearing.margin = *margin != 0;
+		if(const auto given = config.text("hazard"))
 		{
 			try
 			{
-				bearing.hazard = vanguard::sim::parseHazard(given);
+				bearing.hazard = vanguard::sim::parseHazard(*given);
 			}
 			catch(const std::exception & error)
 			{
 				logAi->error("Vanguard %s: VANGUARD_HAZARD is ignored: %s", playerID.toString(), error.what());
 			}
 		}
-		if(const char * given = std::getenv("VANGUARD_SCORER"); given && *given)
+		if(const auto given = config.text("scorer"))
 		{
 			try
 			{
-				bearing.scorer = vanguard::sim::parseScorer(given);
+				bearing.scorer = vanguard::sim::parseScorer(*given);
 			}
 			catch(const std::exception & error)
 			{
@@ -258,7 +259,7 @@ void VanguardAI::choosePlanner()
 		logAi->info("Vanguard %s: chooser planner, %d rounds or %d ms a turn, heroes %d, perTown %d, heroCap %d, caution %.3f, strike %.3f, experienceGold %.3f, claimAhead %d, lowDwellings %d, flagFloor %.3f, horizon %d, dayFloor %.3f, courierShare %.3f, collectorShare %.3f, couriers %d, margin %d, hazard %s, scorer %s", playerID.toString(), bearing.rounds, static_cast<int>(bearing.time->count()), bearing.heroes, bearing.perTown, bearing.heroCap, bearing.caution, bearing.strikeBar, bearing.experienceGold, bearing.claimAhead, bearing.lowDwellings, bearing.flagFloor, bearing.horizon, bearing.dayFloor, bearing.courierShare, bearing.collectorShare, bearing.couriers ? 1 : 0, bearing.margin ? 1 : 0, bearing.hazard ? vanguard::sim::hazardText(*bearing.hazard) : std::string("none"), bearing.scorer ? vanguard::sim::scorerText(*bearing.scorer) : std::string("none"));
 		return;
 	}
-	if(!choice || std::string(choice) != "bred")
+	if(choice != "bred")
 	{
 		planner = std::make_unique<vanguard::Kingdom>(vanguard::makeKingdom());
 		return;
@@ -267,34 +268,28 @@ void VanguardAI::choosePlanner()
 	vanguard::sim::Drill drill;
 	drill.months = BredMonths;
 	drill.time = BredTime;
-	if(const char * months = std::getenv("VANGUARD_MONTHS"))
-		drill.months = std::max(1, std::atoi(months));
-	if(const char * time = std::getenv("VANGUARD_TURN_MS"))
-		drill.time = std::chrono::milliseconds(std::max(1, std::atoi(time)));
-	if(const char * rounds = std::getenv("VANGUARD_ROUNDS"))
-		drill.rounds = std::max(1, std::atoi(rounds));
-	if(const char * judged = std::getenv("VANGUARD_JUDGED_DAY"))
-		drill.judged = std::max(1, std::atoi(judged));
-	const char * chosen = std::getenv("VANGUARD_BEYOND");
-	const std::string past = chosen ? chosen : "bare";
+	if(const auto months = config.integer("months"))
+		drill.months = std::max(1, *months);
+	if(const auto time = config.integer("turn_ms"))
+		drill.time = std::chrono::milliseconds(std::max(1, *time));
+	if(const auto rounds = config.integer("rounds"))
+		drill.rounds = std::max(1, *rounds);
+	if(const auto judged = config.integer("judged_day"))
+		drill.judged = std::max(1, *judged);
+	const std::string past = config.text("beyond", "bare");
 	std::shared_ptr<const vanguard::sim::Beyond> beyond = std::make_shared<vanguard::sim::Bare>();
 	if(past == "likeness")
 		beyond = std::make_shared<vanguard::sim::Likeness>();
 	else if(past == "truth")
 		beyond = std::make_shared<Truth>([this]() { return survey(*cb, playerID, foes, true); });
-	const char * general = std::getenv("VANGUARD_GENERAL");
-	drill.strongestLeads = !general || std::string(general) != "bred";
-	const char * buyAll = std::getenv("VANGUARD_BUY_ALL");
-	drill.buyAll = buyAll && std::string(buyAll) == "1";
-	const char * itinerary = std::getenv("VANGUARD_ITINERARY");
-	drill.itinerary = itinerary && std::string(itinerary) == "1";
-	const char * objective = std::getenv("VANGUARD_OBJECTIVE");
-	drill.objective = objective && std::string(objective) == "1";
-	const char * judge = std::getenv("VANGUARD_WORTH");
-	const std::string scored = judge ? judge : "army";
+	drill.strongestLeads = config.text("general", "strongest") != "bred";
+	drill.buyAll = config.flag("buy_all");
+	drill.itinerary = config.flag("itinerary");
+	drill.objective = config.flag("objective");
+	const std::string scored = config.text("worth", "army");
 	int alone = drill.ahead;
-	if(const char * given = std::getenv("VANGUARD_ALONE"))
-		alone = std::max(0, std::atoi(given));
+	if(const auto given = config.integer("alone"))
+		alone = std::max(0, *given);
 	std::shared_ptr<const vanguard::sim::Worth> worth = std::make_shared<vanguard::sim::ArmyWorth>();
 	if(scored == "lead")
 		worth = std::make_shared<vanguard::sim::LeadWorth>();
@@ -306,28 +301,21 @@ void VanguardAI::choosePlanner()
 		worth = std::make_shared<vanguard::sim::OutputWorth>(alone);
 	else if(scored == "potential")
 	{
-		double home = 1.0;
-		if(const char * given = std::getenv("VANGUARD_HOME"))
-			home = std::max(0.0, std::atof(given));
-		const char * fetching = std::getenv("VANGUARD_ALONE_DWELLINGS");
-		worth = std::make_shared<vanguard::sim::PotentialWorth>(alone, vanguard::sim::PotentialWeeks, home, fetching && std::string(fetching) == "1");
+		const double home = std::max(0.0, config.real("home").value_or(1.0));
+		worth = std::make_shared<vanguard::sim::PotentialWorth>(alone, vanguard::sim::PotentialWeeks, home, config.flag("alone_dwellings"));
 	}
 	else if(scored == "tail")
 	{
-		double stretch = BredStretch;
-		if(const char * given = std::getenv("VANGUARD_STRETCH"))
-			stretch = std::max(0.0, std::atof(given));
+		const double stretch = std::max(0.0, config.real("stretch").value_or(BredStretch));
 		worth = std::make_shared<vanguard::sim::TailWorth>(std::make_shared<vanguard::sim::OutputWorth>(alone), stretch, drill.ahead);
 	}
-	double reveal = BredReveal;
-	if(const char * given = std::getenv("VANGUARD_REVEAL"))
-		reveal = std::max(0.0, std::atof(given));
+	const double reveal = std::max(0.0, config.real("reveal").value_or(BredReveal));
 	if(reveal > 0.0)
 		worth = std::make_shared<vanguard::sim::RevealWorth>(worth, reveal);
 	std::shared_ptr<const vanguard::sim::Reckoning> reckoning = std::make_shared<vanguard::sim::LastEvening>();
 	if(!drill.judged)
 		reckoning = std::make_shared<vanguard::sim::EveryEvening>();
-	const std::string breederName = std::getenv("VANGUARD_BREEDER") ? std::getenv("VANGUARD_BREEDER") : "neighbourhood";
+	const std::string breederName = config.text("breeder", "neighbourhood");
 	auto bred = std::make_unique<vanguard::sim::Campaigner>(
 		makeScout(),
 		std::make_shared<vanguard::sim::Neighbourhood>(10, std::vector<vanguard::sim::Opening>{}, breederName == "flow", breederName == "sweep"), std::make_shared<vanguard::sim::RatioOdds>(), drill, beyond, worth, reckoning);
@@ -357,15 +345,15 @@ void VanguardAI::finish()
 
 void VanguardAI::saveStart()
 {
-	const char * folder = std::getenv("VANGUARD_START_DIR");
-	if(!folder || !*folder || started)
+	const auto folder = PluginConfig::load().text("start_dir");
+	if(!folder || started)
 		return;
 	started = true;
 
 	try
 	{
 		const vanguard::sim::Start start = survey(*cb, playerID, foes, true);
-		const std::filesystem::path path = std::filesystem::path(folder) / ("start-" + std::to_string(playerID.getNum()) + ".txt");
+		const std::filesystem::path path = std::filesystem::path(*folder) / ("start-" + std::to_string(playerID.getNum()) + ".txt");
 		std::ofstream out(path);
 		vanguard::sim::write(start, out);
 		out.close();

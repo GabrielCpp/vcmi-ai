@@ -1,10 +1,10 @@
 #include "StdInc.h"
 
+#include "Config.h"
+
 #include <Engine/Settings.h>
 #include <lib/constants/StringConstants.h>
 #include <lib/json/JsonUtils.h>
-
-#include <cstdlib>
 
 namespace NK2AI
 {
@@ -13,11 +13,11 @@ namespace NK2AI
 		JsonNode tuned(int difficultyLevel)
 		{
 			JsonNode node = JsonUtils::assembleFromFiles("config/ai/nk2ai/nk2ai-settings")[GameConstants::DIFFICULTY_NAMES[difficultyLevel]];
-			const char * tune = std::getenv("VANGUARD_TUNE");
+			const auto tune = PluginConfig::load().text("tune");
 			if(!tune)
 				return node;
 			std::vector<std::string> pairs;
-			boost::split(pairs, std::string(tune), boost::is_any_of(","));
+			boost::split(pairs, *tune, boost::is_any_of(","));
 			for(const auto & pair : pairs)
 			{
 				const auto equals = pair.find('=');
