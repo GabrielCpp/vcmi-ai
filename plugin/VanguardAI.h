@@ -7,8 +7,8 @@
 #include "Handover.h"
 
 #include "vanguard/planner.h"
-#include "vanguard/sim/campaigner.h"
-#include "vanguard/sim/chooser.h"
+#include "vanguard/bred/campaigner.h"
+#include "vanguard/chooser/chooser.h"
 
 VCMI_LIB_NAMESPACE_BEGIN
 class AsyncRunner;

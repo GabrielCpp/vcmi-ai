@@ -1,6 +1,6 @@
 #pragma once
 
-#include "vanguard/foresight.h"
+#include "vanguard/kingdom/foresight.h"
 
 #include <array>
 

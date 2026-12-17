@@ -30,10 +30,10 @@
 #include "lib/serializer/CTypeList.h"
 #include "lib/spells/CSpellHandler.h"
 
-#include "vanguard/foresight.h"
-#include "vanguard/kingdom.h"
-#include "vanguard/sim/campaigner.h"
-#include "vanguard/sim/chooser.h"
+#include "vanguard/kingdom/foresight.h"
+#include "vanguard/kingdom/kingdom.h"
+#include "vanguard/bred/campaigner.h"
+#include "vanguard/chooser/chooser.h"
 #include "vanguard/sim/sightings.h"
 #include "vanguard/sim/start.h"
 
