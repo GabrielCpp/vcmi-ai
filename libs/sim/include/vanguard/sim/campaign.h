@@ -19,7 +19,7 @@ struct Target
 	friend bool operator==(const Target &, const Target &) = default;
 };
 
-constexpr double CautionFloor = 0.9;
+constexpr double CautionFloor = 0.78;
 
 struct Habits
 {

@@ -364,7 +364,7 @@ bool Campaigner::playRound(Game & game, int round, TurnReport & report)
 			view.legs.emplace_back(known.heroes[c].id, std::move(ids));
 		}
 	}
-	Herald herald(played.atlas(), game, played.meeting(), plan.habits.caution, std::clamp(plan.habits.caution, StrikeFloor, StrikeCeiling), plan.lead, round + 1 < rounds, plan.quest.captain);
+	Herald herald(played.atlas(), game, played.meeting(), plan.habits.caution, std::clamp(plan.habits.caution, drill.strikeFloor, StrikeCeiling), plan.lead, round + 1 < rounds, plan.quest.captain);
 	TurnReport done = herald.carryOut(today(played, std::move(position), plan, lastDay));
 	report.events.insert(report.events.end(), done.events.begin(), done.events.end());
 	report.rounds += done.rounds;

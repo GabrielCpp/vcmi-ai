@@ -128,6 +128,7 @@ struct HeroSpec
 	std::vector<std::string> machines;
 	double castMight = 1.0;
 	bool casts = false;
+	int spellTier = 0;
 	std::vector<int> strides;
 
 	friend bool operator==(const HeroSpec &, const HeroSpec &) = default;

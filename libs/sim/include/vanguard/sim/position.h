@@ -42,6 +42,7 @@ struct Captain
 	double extra = 0.0;
 	double castMight = 1.0;
 	bool casts = false;
+	int spellTier = 0;
 	int doors = 0;
 	bool flying = false;
 	bool afloat = false;

@@ -185,10 +185,19 @@ double WarWorth::of(const Rulebook & rulebook, const Position & position) const
 		}
 		garrisons += (threatened ? 1.0 : home) * static_cast<double>(troops);
 	}
+	double dwellGrowth = 0.0;
+	for(Node node = 0; node < atlas.size(); ++node)
+	{
+		const PlaceSpec * place = atlas.place(node);
+		if(!place || place->kind != "dwelling" || !(position.marks[node] & Ours))
+			continue;
+		for(const Units & unit : place->gift.units)
+			dwellGrowth += 0.5 * static_cast<double>(weeks) * static_cast<double>(unit.growth) * static_cast<double>(unit.unitStrength);
+	}
 	const double aloneGrowth = std::max(0.0, ArmyWorth{}.of(week) - ArmyWorth{}.of(position));
 	const double warSwing = RivalKillWeight * static_cast<double>(position.tally.rivalsSlain)
 		+ EnemyTownBonus * static_cast<double>(position.tally.enemyTownsTaken);
-	return field + LeadFocus * bestHero + garrisons + home * aloneGrowth
+	return field + LeadFocus * bestHero + garrisons + aloneGrowth + dwellGrowth
 		+ (rate + SurplusShare * surplus) * weeks * leadMight(week)
 		+ SurplusShare * kept + warSwing - MusterWorth::fallen(rulebook, position);
 }

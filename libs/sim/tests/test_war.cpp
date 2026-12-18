@@ -136,5 +136,35 @@ TEST(WarMagic, GeneralTargetsBeatableEnemyHero)
 	EXPECT_TRUE(end.marks[world.place(rival)] & Fallen);
 }
 
+TEST(WarMagic, MageGuildUpgradesBoostSpellTierAndTeachTownPortal)
+{
+	Start start = grass(12, 3);
+	start.rules.hireCost[Res::Gold] = 2500;
+	const int town = addTown(start, 4, 1);
+	start.towns[town].guild = 4;
+	start.towns[town].spells.push_back(GuildSpell{"core:townPortal", 4, false, true});
+	addHero(start, 0, 1);
+	start.heroes[0].book = true;
+	start.heroes[0].casts = true;
+	start.heroes[0].spellTier = 1;
+	start.heroes[0].guildCap = 4;
+	start.heroes[0].might = 1.2;
+	start.heroes[0].daily = 1500;
+	start.heroes[0].points = 1500;
+	World world(start);
+	world.position.captains[0].army = Army(20000);
+	Plan plan;
+	plan.lead = 0;
+
+	const Position end = oneDay(world.rules, world.position, plan, 5);
+	EXPECT_EQ(end.captains[0].spellTier, 4);
+	EXPECT_GT(end.captains[0].might, 1.2);
+	const bool learnedPortal = std::any_of(end.captains[0].spells.begin(), end.captains[0].spells.end(), [](const KnownSpell & s)
+	{
+		return s.key == "townPortal";
+	});
+	EXPECT_TRUE(learnedPortal);
+}
+
 }
 }

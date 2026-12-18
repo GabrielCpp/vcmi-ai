@@ -67,7 +67,7 @@ private:
 };
 
 inline constexpr int PotentialWeeks = 10;
-inline constexpr int WarWeeks = 6;
+inline constexpr int WarWeeks = 10;
 inline constexpr double WarHome = 0.35;
 inline constexpr double SurplusShare = 0.5;
 

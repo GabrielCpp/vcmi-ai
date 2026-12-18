@@ -516,7 +516,7 @@ bool Rulebook::teachesAt(const Position & position, int captain, int seat) const
 	const Captain & hero = position.captains[captain];
 	const int reach = std::min(guildOf(position, seat), hero.guildCap);
 	for(const GuildSpell & spell : atlas_.start().towns[seat].spells)
-		if(spell.combat && spell.level <= reach)
+		if(spell.level <= reach && (spell.combat || (hero.spellTier >= 1 && spell.level > hero.spellTier)))
 			return true;
 	return false;
 }
@@ -524,10 +524,45 @@ bool Rulebook::teachesAt(const Position & position, int captain, int seat) const
 void Rulebook::study(Position & position, int captain) const
 {
 	Captain & hero = position.captains[captain];
-	if(!hero.book || hero.casts || !teaches(position, captain))
+	const int seat = seatUnder(position, captain);
+	if(!hero.book || seat < 0)
 		return;
-	hero.casts = true;
-	hero.might *= hero.castMight;
+	const int reach = std::min(guildOf(position, seat), hero.guildCap);
+	int highest = 0;
+	bool combat = false;
+	for(const GuildSpell & spell : atlas_.start().towns[seat].spells)
+	{
+		if(spell.level <= reach)
+		{
+			highest = std::max(highest, spell.level);
+			combat = combat || spell.combat;
+		}
+	}
+	if(!hero.casts && combat)
+	{
+		hero.casts = true;
+		hero.might *= hero.castMight;
+		hero.spellTier = std::max(hero.spellTier, 1);
+	}
+	if(highest > hero.spellTier && highest >= 2)
+	{
+		const int base = std::max(1, hero.spellTier);
+		hero.might *= std::pow(1.06, highest - base);
+		hero.spellTier = highest;
+		hero.casts = true;
+	}
+	for(const GuildSpell & spell : atlas_.start().towns[seat].spells)
+	{
+		if(!spell.adventure || spell.level > reach)
+			continue;
+		const size_t colon = spell.key.find(':');
+		const std::string name = colon == std::string::npos ? spell.key : spell.key.substr(colon + 1);
+		if(name != "townPortal" && name != "dimensionDoor" && name != "fly" && name != "waterWalk")
+			continue;
+		const bool already = std::any_of(hero.spells.begin(), hero.spells.end(), [&](const KnownSpell & k) { return k.key == name; });
+		if(!already)
+			hero.spells.push_back(KnownSpell{name, spell.level >= 5 ? 25 : (spell.level == 4 ? 16 : 12), 1});
+	}
 }
 
 bool Rulebook::bindBook(Position & position, int captain) const

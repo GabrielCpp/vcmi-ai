@@ -295,6 +295,7 @@ sim::HeroSpec heroSpecOf(const CGHeroInstance & hero)
 		for(const SpellID & id : hero.getSpellsInSpellbook())
 		{
 			const CSpell * spell = id.toSpell();
+			out.spellTier = std::max(out.spellTier, static_cast<int>(spell->getLevel()));
 			if(spell->isAdventure())
 				out.spells.push_back(sim::KnownSpell{spell->getJsonKey().substr(spell->getJsonKey().find(':') + 1), static_cast<int>(hero.getSpellCost(spell)), static_cast<int>(hero.getSpellSchoolLevel(spell))});
 		}

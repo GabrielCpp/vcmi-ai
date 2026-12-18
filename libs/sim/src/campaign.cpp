@@ -160,6 +160,9 @@ double townMagicGain(const Context & context, const Position & position, int cap
 	const Captain & hero = position.captains[captain];
 	const Habits & habits = context.plan.habits;
 	double gain = manaRefillGain(hero, habits);
+	const int reach = std::min(context.rulebook.guildOf(position, seat), hero.guildCap);
+	if(hero.book && hero.spellTier >= 1 && reach > hero.spellTier)
+		gain += static_cast<double>(hero.army.total()) * 0.06 * static_cast<double>(reach - hero.spellTier) * habits.armyGold;
 	if(!hero.book && (captain == general(position) || hero.army.total() >= 1000)
 		&& position.purse[Res::Gold] >= context.atlas.start().rules.bookCost)
 		gain += static_cast<double>(hero.army.total()) * 0.08 * habits.armyGold;
@@ -696,8 +699,10 @@ bool courier(const Context & context, Position & position, int captain)
 	Errand best = errand(context, position, captain);
 	if(best.score <= 0.0)
 		return false;
-	const double bar = std::min(10000.0, context.plan.habits.courierShare * static_cast<double>(position.captains[lead].army.total()));
-	const bool own = static_cast<double>(position.captains[captain].army.total()) >= bar;
+	const double rawBar = context.plan.habits.courierShare * static_cast<double>(position.captains[lead].army.total());
+	const double bar = context.plan.habits.couriers ? std::clamp(rawBar, 2500.0, 12000.0) : std::min(10000.0, rawBar);
+	const bool own = static_cast<double>(position.captains[captain].army.total()) >= bar
+		&& static_cast<double>(context.rulebook.delivery(position, captain, -1).moved) >= bar * 0.5;
 	if(best.from >= 0 && best.via != NoNode && own && static_cast<double>(position.seats[best.from].garrison.total()) < bar)
 	{
 		best = errand(context, position, captain, true);
@@ -716,6 +721,8 @@ bool courier(const Context & context, Position & position, int captain)
 		return false;
 	if(best.via == NoNode)
 	{
+		if(static_cast<double>(context.rulebook.delivery(position, captain, best.from).moved) < bar * 0.5)
+			return false;
 		if(const int relay = relayFor(context, position, captain, lead); relay >= 0)
 			position.captains[captain].with = relay;
 		return carried(context, position, captain);
