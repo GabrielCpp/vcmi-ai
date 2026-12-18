@@ -308,6 +308,18 @@ bool safeFor(const PathCheck & check, double minOdds, double maxLoss)
 	return check.reachable && check.minOdds >= minOdds && check.totalLoss <= maxLoss;
 }
 
+bool safeDestination(const Rulebook & rulebook, const Position & position, int captain, Node node)
+{
+	const Atlas & atlas = rulebook.atlas();
+	if(const int seat = atlas.seatAt(node); seat >= 0 && rulebook.holds(position, seat))
+		return true;
+	Captain there = position.captains[captain];
+	there.at = node;
+	there.to = NoNode;
+	there.gone = 0;
+	return !rulebook.exposed(position, there);
+}
+
 void runMagicRefillAndDefense(const Rulebook & rulebook, Position & position, std::vector<Order> & orders, int general, const MarshalOptions & options, std::vector<uint8_t> & busy)
 {
 	if(general < 0 || !position.captains[general].alive)
@@ -751,13 +763,13 @@ void runGeneralTurn(const Rulebook & rulebook, Position & position, std::vector<
 				{
 					reqOdds = chk.cost <= hero.points ? 0.72 : options.heroAttackOdds;
 					reqLoss = 0.42;
-					maxDays = 3.5;
+					maxDays = 8.0;
 				}
 				else if(place && place->kind == "town")
 				{
 					reqOdds = options.townCaptureOdds;
-					reqLoss = 0.32;
-					maxDays = 5.5;
+					reqLoss = 0.35;
+					maxDays = place->owner == Owner::Other ? 14.0 : 8.0;
 				}
 				else if(place && place->kind == "bank")
 				{
@@ -768,6 +780,9 @@ void runGeneralTurn(const Rulebook & rulebook, Position & position, std::vector<
 					maxDays = 7.0;
 				const double days = static_cast<double>(chk.cost) / static_cast<double>(std::max(1, hero.daily));
 				if(days > maxDays || !safeFor(chk, reqOdds, reqLoss))
+					continue;
+				const bool offensive = place && (place->kind == "rival" || (place->kind == "town" && place->owner == Owner::Other));
+				if(!offensive && !safeDestination(rulebook, position, general, node))
 					continue;
 				const double lossPenalty = 1.0 - chk.totalLoss * 1.4;
 				const double score = (val * std::max(0.25, lossPenalty)) / (days + 0.30);
@@ -851,6 +866,8 @@ void runHelperTurn(const Rulebook & rulebook, Position & position, std::vector<O
 			const double days = static_cast<double>(chk.cost) / static_cast<double>(std::max(1, hero.daily));
 			if(days > 4.0)
 				continue;
+			if(!safeDestination(rulebook, position, captain, node))
+				continue;
 			if(!collector && atlas.node(node).kind == NodeKind::Lookout && scoutCount > 1)
 			{
 				const Tile t = atlas.node(node).tile;
@@ -933,10 +950,16 @@ std::vector<Order> planMarshalDay(const Rulebook & rulebook, Position position, 
 		if(c == general || busy[c] || !position.captains[c].alive)
 			continue;
 		const Captain & h = position.captains[c];
+		const int seat = rulebook.seatUnder(position, c);
+		if(seat >= 0 && marshal::townThreatened(rulebook, position, seat, 2))
+		{
+			busy[c] = 1;
+			continue;
+		}
 		if(findSpell(h, "townPortal") && (rulebook.exposed(position, h) || h.army.total() >= 10000))
 		{
-			for(int seat = 0; seat < static_cast<int>(position.seats.size()); ++seat)
-				if(tryPortal(rulebook, position, orders, c, seat))
+			for(int s = 0; s < static_cast<int>(position.seats.size()); ++s)
+				if(tryPortal(rulebook, position, orders, c, s))
 				{
 					rulebook.leave(position, c);
 					busy[c] = 1;

@@ -353,5 +353,87 @@ TEST(Marshal, DoesNotRevisitPerHeroBoostAlreadyUsedByGeneral)
 	EXPECT_FALSE(revisited);
 }
 
+TEST(Marshal, DoesNotHireSuicideScoutAtCampedEmptyTownAndAvoidsThreatZone)
+{
+	Start start = makeBaseStart(20, 10);
+	start.day = 16;
+	start.purse[Res::Gold] = 8000;
+	TownSpec town = makeTown(100, Tile{2, 2, 0});
+	town.garrison = Army(0);
+	for(BuildingSpec & b : town.buildings)
+		b.built = true;
+	start.towns.push_back(town);
+	start.heroes.push_back(makeHero(1, Tile{15, 8, 0}, 30000, 1500));
+	start.heroes.push_back(makeHero(2, Tile{2, 2, 0}, 200, 1500));
+
+	PlaceSpec rival;
+	rival.id = 600;
+	rival.tile = Tile{5, 2, 0};
+	rival.kind = "rival";
+	rival.seen = true;
+	rival.guard = 5000;
+	rival.reach = 1500;
+	start.places.push_back(rival);
+
+	PlaceSpec bait;
+	bait.id = 601;
+	bait.tile = Tile{6, 3, 0};
+	bait.kind = "pile";
+	bait.seen = true;
+	bait.gift.once[Res::Gold] = 2000;
+	start.places.push_back(bait);
+
+	Atlas atlas(start);
+	const Position pos = first(atlas, 1);
+	const RatioOdds odds;
+	const Rulebook rulebook(atlas, odds);
+	MarshalState state;
+	const std::vector<Order> orders = planMarshalDay(rulebook, pos, state);
+
+	const bool hired = std::any_of(orders.begin(), orders.end(), [](const Order & o) { return std::holds_alternative<Call>(o); });
+	const bool scoutLeft = std::any_of(orders.begin(), orders.end(), [](const Order & o)
+	{
+		const auto * l = std::get_if<Leg>(&o);
+		return l && l->captain == 1;
+	});
+	EXPECT_FALSE(hired);
+	EXPECT_FALSE(scoutLeft);
+}
+
+TEST(Marshal, MarchesAcrossMapToConquerBeatableEnemyCapital)
+{
+	Start start = makeBaseStart(40, 10);
+	start.day = 50;
+	TownSpec home = makeTown(100, Tile{2, 2, 0});
+	for(BuildingSpec & b : home.buildings)
+		b.built = true;
+	start.towns.push_back(home);
+	start.heroes.push_back(makeHero(1, Tile{3, 2, 0}, 120000, 1500));
+
+	PlaceSpec enemyTown;
+	enemyTown.id = 700;
+	enemyTown.tile = Tile{38, 8, 0};
+	enemyTown.kind = "town";
+	enemyTown.owner = Owner::Other;
+	enemyTown.seen = true;
+	enemyTown.guard = 30000;
+	start.places.push_back(enemyTown);
+
+	Atlas atlas(start);
+	const Position pos = first(atlas, 1);
+	const RatioOdds odds;
+	const Rulebook rulebook(atlas, odds);
+	MarshalState state;
+	const std::vector<Order> orders = planMarshalDay(rulebook, pos, state);
+
+	const bool marched = std::any_of(orders.begin(), orders.end(), [](const Order & o)
+	{
+		const auto * l = std::get_if<Leg>(&o);
+		return l && l->captain == 0;
+	});
+	EXPECT_TRUE(marched);
+	EXPECT_EQ(state.goalObject, 700);
+}
+
 }
 }

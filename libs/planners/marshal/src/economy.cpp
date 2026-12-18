@@ -511,8 +511,12 @@ void runEconomy(const Rulebook & rulebook, Position & position, std::vector<Orde
 					if(i != static_cast<int>(Res::Gold))
 						nextBuildReserve.amount[i] = std::max(nextBuildReserve.amount[i], cost.amount[i]);
 				const int64_t daily = std::max<int64_t>(500, position.income[Res::Gold]);
-				if(isCap && position.purse[Res::Gold] + daily >= cost[Res::Gold] && position.day > 1)
-					holdForBuild = std::max(holdForBuild, std::max<int64_t>(0, cost[Res::Gold] - daily));
+				if(isCap && position.day > 1)
+				{
+					const int64_t need = cost[Res::Gold];
+					if(position.purse[Res::Gold] + daily * 2 >= need)
+						holdForBuild = std::max(holdForBuild, std::max<int64_t>(0, need - daily));
+				}
 			}
 		}
 	}
@@ -520,15 +524,17 @@ void runEconomy(const Rulebook & rulebook, Position & position, std::vector<Orde
 	const int towns = ownedTowns(rulebook, position);
 	int targetHeroes = 3;
 	if(position.day >= 22)
-		targetHeroes = std::min(start.rules.heroCap, std::min(7, 5 + (towns >= 3 ? 1 : 0)));
+		targetHeroes = std::min(start.rules.heroCap, std::min(6, 4 + (towns >= 2 ? 1 : 0) + (towns >= 3 ? 1 : 0)));
 	else if(position.day >= 11)
-		targetHeroes = std::min(start.rules.heroCap, 5);
+		targetHeroes = std::min(start.rules.heroCap, 4);
 	else if(position.day >= 4)
 		targetHeroes = std::min(start.rules.heroCap, 4);
 
 	for(int seat = 0; seat < seats; ++seat)
 	{
 		if(!townThreatened(rulebook, position, seat, 1))
+			continue;
+		if(position.seats[seat].garrison.total() < 3000)
 			continue;
 		bool defenderPresent = false;
 		for(int c = 0; c < static_cast<int>(position.captains.size()); ++c)
@@ -544,15 +550,15 @@ void runEconomy(const Rulebook & rulebook, Position & position, std::vector<Orde
 	if(!position.hiredToday && livingHeroes(position) < targetHeroes)
 	{
 		const int64_t hireGold = start.rules.hireCost[Res::Gold];
-		const bool canAfford = position.purse[Res::Gold] - holdForBuild >= hireGold + (position.day == 1 ? 1500 : 0);
-		if(canAfford)
+		const int64_t minPurse = holdForBuild + hireGold + (position.day == 1 ? 1500 : (livingHeroes(position) >= 2 ? 2500 : 0));
+		if(position.purse[Res::Gold] >= minPurse)
 		{
 			const int prefer = cap >= 0 ? cap : 0;
-			if(rulebook.holds(position, prefer) && rulebook.hire(position, prefer))
+			if(rulebook.holds(position, prefer) && !townThreatened(rulebook, position, prefer, 1) && rulebook.hire(position, prefer))
 				orders.push_back(Call{prefer});
 			else
 				for(int seat = 0; seat < seats; ++seat)
-					if(rulebook.holds(position, seat) && rulebook.hire(position, seat))
+					if(rulebook.holds(position, seat) && !townThreatened(rulebook, position, seat, 1) && rulebook.hire(position, seat))
 					{
 						orders.push_back(Call{seat});
 						break;
