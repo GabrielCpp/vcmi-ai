@@ -314,6 +314,7 @@ void VanguardAI::choosePlanner()
 		worth = std::make_shared<vanguard::sim::WarWorth>(alone, vanguard::sim::WarWeeks, home, true);
 		drill.couriers = true;
 		drill.courierShare = 0.12;
+		drill.courierFloor = 2500.0;
 		drill.strikeFloor = 0.90;
 	}
 	else if(scored == "tail")

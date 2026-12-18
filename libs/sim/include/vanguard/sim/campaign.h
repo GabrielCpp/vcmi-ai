@@ -37,6 +37,7 @@ struct Habits
 	bool troopsFirst = false;
 	bool buyAll = false;
 	double courierShare = 0.25;
+	double courierFloor = 0.0;
 	bool couriers = false;
 
 	friend bool operator==(const Habits &, const Habits &) = default;

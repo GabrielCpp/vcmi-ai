@@ -300,6 +300,7 @@ bool Campaigner::playRound(Game & game, int round, TurnReport & report)
 	{
 		carriedPlan.habits.couriers = true;
 		carriedPlan.habits.courierShare = drill.courierShare;
+		carriedPlan.habits.courierFloor = drill.courierFloor;
 	}
 	if(drill.itinerary)
 		keepOpen(carriedPlan, season.first, atlas);

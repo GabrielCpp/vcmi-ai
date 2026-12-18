@@ -141,7 +141,8 @@ WarWorth::WarWorth(int days, int weeks, double home, bool fetching)
 
 double WarWorth::of(const Rulebook & rulebook, const Position & position) const
 {
-	constexpr double LeadFocus = 0.35;
+	constexpr double LeadFocus = 0.75;
+	constexpr double SecondaryShare = 0.70;
 	constexpr double RivalKillWeight = 1.25;
 	constexpr double EnemyTownBonus = 30000.0;
 
@@ -154,12 +155,14 @@ double WarWorth::of(const Rulebook & rulebook, const Position & position) const
 
 	double field = 0.0;
 	double bestHero = 0.0;
-	for(const Captain & hero : position.captains)
+	const int chief = general(position);
+	for(int i = 0; i < static_cast<int>(position.captains.size()); ++i)
 	{
+		const Captain & hero = position.captains[i];
 		if(!hero.alive)
 			continue;
 		const double f = hero.battleForce();
-		field += f;
+		field += (chief < 0 || i == chief ? 1.0 : SecondaryShare) * f;
 		bestHero = std::max(bestHero, f);
 	}
 	double garrisons = 0.0;

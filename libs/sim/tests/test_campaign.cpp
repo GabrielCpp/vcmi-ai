@@ -1032,8 +1032,8 @@ TEST(Play, ACourierHandsOffToAnIntermediateRelayHero)
 	World world(start);
 	world.position.captains[0].army = Army(100);
 	world.position.captains[1].army = Army(100);
-	world.position.captains[2].army = Army(1000);
-	world.position.seats[0].garrison = Army(500);
+	world.position.captains[2].army = Army(10000);
+	world.position.seats[0].garrison = Army(5000);
 	Plan plan;
 	plan.lead = 2;
 	plan.habits.couriers = true;

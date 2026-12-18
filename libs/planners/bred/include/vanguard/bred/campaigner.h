@@ -75,6 +75,7 @@ struct Drill
 	bool objective = false;
 	bool couriers = false;
 	double courierShare = 0.25;
+	double courierFloor = 0.0;
 	double strikeFloor = 0.985;
 	double boldness = MeasuredBoldness;
 	Loan loan{};

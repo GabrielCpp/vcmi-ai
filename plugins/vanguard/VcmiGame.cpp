@@ -837,7 +837,7 @@ bool VcmiGame::stepAside(vanguard::ObjectId heroId, const std::vector<vanguard::
 	return false;
 }
 
-VcmiGame::Cleared VcmiGame::clearWay(vanguard::ObjectId walkerId, const int3 & target)
+VcmiGame::Cleared VcmiGame::clearWay(vanguard::ObjectId walkerId, const int3 & target, vanguard::ObjectId meetTarget)
 {
 	const CGHeroInstance * walker = ourHero(walkerId);
 	if(!walker || walker->inBoat() || walker->visitablePos().z != target.z)
@@ -865,6 +865,11 @@ VcmiGame::Cleared VcmiGame::clearWay(vanguard::ObjectId walkerId, const int3 & t
 		const int3 at = other->visitablePos();
 		if(other == walker || at.z != stand.z)
 			continue;
+		if(other->id.getNum() == meetTarget)
+		{
+			floor.open[floor.index(tileOf(at))] = true;
+			continue;
+		}
 		floor.open[floor.index(tileOf(at))] = false;
 		const bool housed = other->isGarrisoned() || other->getVisitedTown() || other->inBoat();
 		if(housed || (at != target && cb.getVisitableObjs(at, false).size() > 1))
@@ -904,7 +909,7 @@ vanguard::MoveResult VcmiGame::moveToward(vanguard::ObjectId heroId, vanguard::T
 	return walk(heroId, to, true);
 }
 
-vanguard::MoveResult VcmiGame::walk(vanguard::ObjectId heroId, vanguard::Tile to, bool askFriends)
+vanguard::MoveResult VcmiGame::walk(vanguard::ObjectId heroId, vanguard::Tile to, bool askFriends, vanguard::ObjectId meetTarget)
 {
 	const CGHeroInstance * hero = ourHero(heroId);
 	if(!hero)
@@ -944,9 +949,9 @@ vanguard::MoveResult VcmiGame::walk(vanguard::ObjectId heroId, vanguard::Tile to
 	CGPath path;
 	bool found = pathsOf(hero)->getPath(path, target);
 	seen.reset();
-	if(askFriends && (!found || heldByFriend(*hero, target)))
+	if(askFriends && (!found || (meetTarget == vanguard::NoObject && heldByFriend(*hero, target))))
 	{
-		const Cleared cleared = clearWay(heroId, target);
+		const Cleared cleared = clearWay(heroId, target, meetTarget);
 		hero = ourHero(heroId);
 		if(!hero)
 			return vanguard::MoveResult::HeroLost;
@@ -1057,7 +1062,7 @@ vanguard::MoveResult VcmiGame::carry(vanguard::ObjectId fromId, vanguard::Object
 	else
 	{
 		handover.expect({from->id, to->id, keep});
-		moved = walk(fromId, tileOf(to->visitablePos()), true);
+		moved = walk(fromId, tileOf(to->visitablePos()), true, toId);
 		handover.forget();
 	}
 

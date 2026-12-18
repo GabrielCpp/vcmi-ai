@@ -93,9 +93,9 @@ private:
 	void makeRoomAt(const CGHeroInstance & buyer, const int3 & at);
 	bool atGate(const CGHeroInstance & walker, const CGTownInstance & town) const;
 	bool pass(vanguard::ObjectId from, vanguard::ObjectId to, vanguard::ObjectId town);
-	vanguard::MoveResult walk(vanguard::ObjectId hero, vanguard::Tile to, bool askFriends);
+	vanguard::MoveResult walk(vanguard::ObjectId hero, vanguard::Tile to, bool askFriends, vanguard::ObjectId meetTarget = vanguard::NoObject);
 	bool heldByFriend(const CGHeroInstance & walker, const int3 & target) const;
-	Cleared clearWay(vanguard::ObjectId walker, const int3 & target);
+	Cleared clearWay(vanguard::ObjectId walker, const int3 & target, vanguard::ObjectId meetTarget = vanguard::NoObject);
 	bool stepAside(vanguard::ObjectId hero, const std::vector<vanguard::Tile> & refuges, std::set<vanguard::Tile> & taken);
 	void settle();
 

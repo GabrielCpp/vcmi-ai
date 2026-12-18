@@ -700,7 +700,7 @@ bool courier(const Context & context, Position & position, int captain)
 	if(best.score <= 0.0)
 		return false;
 	const double rawBar = context.plan.habits.courierShare * static_cast<double>(position.captains[lead].army.total());
-	const double bar = context.plan.habits.couriers ? std::clamp(rawBar, 2500.0, 12000.0) : std::min(10000.0, rawBar);
+	const double bar = context.plan.habits.couriers ? std::clamp(rawBar, context.plan.habits.courierFloor, 12000.0) : std::min(10000.0, rawBar);
 	const bool own = static_cast<double>(position.captains[captain].army.total()) >= bar
 		&& static_cast<double>(context.rulebook.delivery(position, captain, -1).moved) >= bar * 0.5;
 	if(best.from >= 0 && best.via != NoNode && own && static_cast<double>(position.seats[best.from].garrison.total()) < bar)
@@ -800,16 +800,23 @@ bool orderFromDefault(const Context & context, Position & position, int captain)
 			halt(position.captains[captain]);
 		}
 	}
-	const Errand toChief = context.plan.habits.couriers || captain == courierOf(position, general(position)) ? errand(context, position, captain) : Errand{};
-	if(toChief.score > bestScore)
+	const int lead = general(position);
+	const Errand toChief = context.plan.habits.couriers || captain == courierOf(position, lead) ? errand(context, position, captain) : Errand{};
+	if(toChief.score > bestScore && lead >= 0 && captain != lead)
 	{
-		if(toChief.via == NoNode)
+		const double rawBar = context.plan.habits.courierShare * static_cast<double>(position.captains[lead].army.total());
+		const double bar = context.plan.habits.couriers ? std::clamp(rawBar, context.plan.habits.courierFloor, 12000.0) : 0.0;
+		const double moved = static_cast<double>(context.rulebook.delivery(position, captain, toChief.from).moved);
+		if(moved >= bar * 0.5)
 		{
-			if(const int relay = relayFor(context, position, captain, general(position)); relay >= 0)
-				position.captains[captain].with = relay;
-			return carried(context, position, captain);
+			if(toChief.via == NoNode)
+			{
+				if(const int relay = relayFor(context, position, captain, lead); relay >= 0)
+					position.captains[captain].with = relay;
+				return carried(context, position, captain);
+			}
+			best = toChief.via;
 		}
-		best = toChief.via;
 	}
 	if(best == NoNode)
 	{
