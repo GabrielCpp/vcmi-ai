@@ -55,6 +55,10 @@ Herald::Herald(const Atlas & atlas, Game & game, const Meeting & meeting, double
 
 TurnReport Herald::carryOut(const std::vector<Order> & orders)
 {
+	carriers.clear();
+	for(const Order & order : orders)
+		if(const auto * carry = std::get_if<Carry>(&order))
+			carriers.insert(carry->captain);
 	bool struck = false;
 	for(const Order & order : orders)
 	{
@@ -346,17 +350,27 @@ void Herald::give(const Leg & leg)
 
 void Herald::give(const Carry & order)
 {
-	const ObjectId chief = general();
-	if(chief == NoObject || !marches(order.captain))
+	const ObjectId target = order.with >= 0 && order.with < static_cast<int>(heroes.size()) && heroes[order.with] != NoObject
+		? heroes[order.with]
+		: general();
+	if(target == NoObject || !marches(order.captain))
 		return;
 	Step step;
 	step.aim.kind = AimKind::Carry;
 	step.aim.hero = heroes[order.captain];
-	step.aim.target = chief;
-	step.result = game.carry(step.aim.hero, chief);
+	step.aim.target = target;
+	step.result = game.carry(step.aim.hero, target);
 	if(step.result != MoveResult::Arrived)
 		halted.insert(order.captain);
 	report.events.push_back(step);
+}
+
+bool Herald::isCarrier(ObjectId hero) const
+{
+	for(int captain : carriers)
+		if(captain >= 0 && captain < static_cast<int>(heroes.size()) && heroes[captain] == hero)
+			return true;
+	return false;
 }
 
 ObjectId Herald::general() const
@@ -367,7 +381,7 @@ ObjectId Herald::general() const
 bool Herald::arrive(const Aim & aim)
 {
 	const ObjectId chief = general();
-	if(chief == NoObject || chief == aim.hero)
+	if(chief == NoObject || chief == aim.hero || isCarrier(aim.hero))
 		return game.takeGarrison(aim.hero, aim.target);
 	game.leaveGarrison(aim.hero, aim.target);
 	stale = true;

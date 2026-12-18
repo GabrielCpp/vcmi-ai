@@ -39,6 +39,7 @@ if(VANGUARD_LIBS_STANDALONE AND DEFINED GTEST_DIR)
 		domain/tests/test_outfit.cpp
 		domain/tests/test_regroup.cpp
 		domain/tests/test_passage.cpp
+		domain/tests/test_retreat.cpp
 		planners/kingdom/tests/test_sight.cpp
 		planners/kingdom/tests/test_judgement.cpp
 		planners/kingdom/tests/test_intent.cpp
@@ -64,6 +65,7 @@ if(VANGUARD_LIBS_STANDALONE AND DEFINED GTEST_DIR)
 		sim/tests/test_hazard.cpp
 		sim/tests/test_loan.cpp
 		sim/tests/test_legs.cpp
+		sim/tests/test_war.cpp
 		bridge/tests/test_stage.cpp
 		bridge/tests/test_trial.cpp
 		planners/bred/tests/test_breeder.cpp

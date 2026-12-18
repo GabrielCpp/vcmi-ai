@@ -52,6 +52,16 @@ struct Captain
 	bool alive = true;
 
 	double force() const { return static_cast<double>(army.total()) * might + extra; }
+	double battleForce() const
+	{
+		if(!casts || manaCap <= 0 || castMight <= 1.0)
+			return force();
+		const double floor = std::max(12.0, 0.35 * static_cast<double>(manaCap));
+		const double share = std::clamp(static_cast<double>(mana) / floor, 0.0, 1.0);
+		const double base = might / castMight;
+		const double effective = base * (1.0 + (castMight - 1.0) * share);
+		return static_cast<double>(army.total()) * effective + extra;
+	}
 
 	friend bool operator==(const Captain &, const Captain &) = default;
 };
@@ -74,6 +84,8 @@ struct Tally
 	int64_t foundGold = 0;
 	int64_t soldGold = 0;
 	int64_t fallen = 0;
+	int64_t rivalsSlain = 0;
+	int64_t enemyTownsTaken = 0;
 
 	friend bool operator==(const Tally &, const Tally &) = default;
 };

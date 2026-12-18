@@ -159,7 +159,7 @@ bool Rulebook::fight(Position & position, int captain, Node guard) const
 {
 	Captain & hero = position.captains[captain];
 	const PlaceSpec & place = *atlas_.place(guard);
-	int64_t ours = static_cast<int64_t>(hero.force());
+	int64_t ours = static_cast<int64_t>(hero.battleForce());
 	int64_t theirs = guardAt(position, guard);
 	uint64_t draw = splitmix(position.random);
 	Result result = meeting_.meet(ours, theirs, draw);
@@ -171,6 +171,10 @@ bool Rulebook::fight(Position & position, int captain, Node guard) const
 		return false;
 	}
 	position.tally.fallen += hero.army.lose(result.lossShare);
+	if(hero.casts && hero.mana > 0 && theirs > ours / 10)
+		hero.mana = std::max(0, hero.mana - std::clamp(hero.manaCap / 5, 4, 16));
+	if(place.kind == "rival")
+		position.tally.rivalsSlain += theirs;
 	position.marks[guard] |= Fallen;
 	++position.won;
 	earn(position, captain, place.guardExperience * theirs / std::max<int64_t>(1, place.guard));
@@ -328,6 +332,7 @@ void Rulebook::raid(Position & position, Node rival) const
 		position.tally.fallen += position.captains[prey].army.lose(result.lossShare);
 	if(held >= 0)
 		position.tally.fallen += position.seats[held].garrison.lose(result.lossShare);
+	position.tally.rivalsSlain += theirs;
 	position.marks[rival] |= Fallen | Taken;
 	++position.won;
 	if(prey >= 0)
@@ -427,6 +432,11 @@ bool Rulebook::visit(Position & position, int captain) const
 		if(!fight(position, captain, node))
 			return false;
 	}
+	if(place.kind == "well")
+	{
+		hero.mana = std::max(hero.mana, hero.manaCap);
+		return true;
+	}
 	if(!place.offers.empty())
 		return true;
 	switch(place.renewal)
@@ -456,6 +466,8 @@ bool Rulebook::visit(Position & position, int captain) const
 		{
 			position.marks[node] |= Ours;
 			position.income += place.gift.daily;
+			if(atlas_.seatAt(node) >= 0 && place.owner == Owner::Other)
+				++position.tally.enemyTownsTaken;
 			give(position, captain, node);
 		}
 		break;

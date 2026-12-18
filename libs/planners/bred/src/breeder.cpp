@@ -21,7 +21,7 @@ Pool poolFrom(const Atlas & atlas, const std::vector<uint8_t> & marks)
 		if(!(marks[node] & Known) || info.kind == NodeKind::Camp)
 			continue;
 		pool.known.push_back(node);
-		if(info.kind == NodeKind::Place && !(marks[node] & (Taken | Ours)))
+		if(info.kind == NodeKind::Place && !(marks[node] & (Taken | Ours | Fallen)))
 			pool.left.push_back(node);
 	}
 	return pool;

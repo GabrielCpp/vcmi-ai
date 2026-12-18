@@ -67,12 +67,27 @@ private:
 };
 
 inline constexpr int PotentialWeeks = 10;
+inline constexpr int WarWeeks = 6;
+inline constexpr double WarHome = 0.35;
 inline constexpr double SurplusShare = 0.5;
 
 class PotentialWorth : public Worth
 {
 public:
 	PotentialWorth(int days, int weeks, double home = 1.0, bool fetching = false);
+	double of(const Rulebook & rulebook, const Position & position) const override;
+
+private:
+	int days;
+	int weeks;
+	double home;
+	bool fetching;
+};
+
+class WarWorth : public Worth
+{
+public:
+	WarWorth(int days, int weeks = WarWeeks, double home = WarHome, bool fetching = true);
 	double of(const Rulebook & rulebook, const Position & position) const override;
 
 private:

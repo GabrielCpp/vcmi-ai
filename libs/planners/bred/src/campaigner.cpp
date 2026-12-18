@@ -296,6 +296,11 @@ bool Campaigner::playRound(Game & game, int round, TurnReport & report)
 	const Brief morning = carried;
 	Plan carriedPlan = settle(carried, atlas);
 	carriedPlan.habits.buyAll = drill.buyAll;
+	if(drill.couriers)
+	{
+		carriedPlan.habits.couriers = true;
+		carriedPlan.habits.courierShare = drill.courierShare;
+	}
 	if(drill.itinerary)
 		keepOpen(carriedPlan, season.first, atlas);
 	if(!drill.loan.empty())

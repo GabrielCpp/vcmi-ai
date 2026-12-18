@@ -1019,6 +1019,33 @@ TEST(Play, ABigGarrisonReachesTheGeneralWithinDays)
 	EXPECT_GE(end.captains[1].army.total(), 1000 + moved);
 }
 
+TEST(Play, ACourierHandsOffToAnIntermediateRelayHero)
+{
+	Start start = grass(46, 3);
+	addTown(start, 0, 1);
+	addHero(start, 0, 1);
+	addHero(start, 10, 1);
+	addHero(start, 40, 1);
+	start.heroes[0].daily = 1500;
+	start.heroes[1].daily = 1500;
+	start.heroes[2].daily = 1500;
+	World world(start);
+	world.position.captains[0].army = Army(100);
+	world.position.captains[1].army = Army(100);
+	world.position.captains[2].army = Army(1000);
+	world.position.seats[0].garrison = Army(500);
+	Plan plan;
+	plan.lead = 2;
+	plan.habits.couriers = true;
+	const std::vector<Order> orders = today(world.rules, world.position, plan, 3);
+	const bool relayed = std::any_of(orders.begin(), orders.end(), [](const Order & order)
+	{
+		const auto * carry = std::get_if<Carry>(&order);
+		return carry && carry->captain == 0 && carry->with == 1;
+	});
+	EXPECT_TRUE(relayed);
+}
+
 TEST(Play, TheGeneralItselfCarriesNothing)
 {
 	Start start = grass(12, 12);

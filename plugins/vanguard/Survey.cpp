@@ -485,6 +485,13 @@ struct Reader
 			return out;
 		}
 
+		if(object.ID == Obj::MAGIC_WELL || object.ID == Obj::MAGIC_SPRING)
+		{
+			out.kind = "well";
+			out.renewal = sim::Renewal::Never;
+			return out;
+		}
+
 		if(object.ID == Obj::BLACK_MARKET)
 			if(const auto * market = dynamic_cast<const IMarket *>(&object))
 			{

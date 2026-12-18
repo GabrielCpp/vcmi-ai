@@ -142,6 +142,8 @@ std::unique_ptr<Worth> worthNamed(const std::string & name, int days, int alone,
 		return std::make_unique<OutputWorth>(alone);
 	if(name == "potential")
 		return std::make_unique<PotentialWorth>(alone, PotentialWeeks, home, fetching);
+	if(name == "war")
+		return std::make_unique<WarWorth>(alone, WarWeeks, home < 1.0 ? home : WarHome, true);
 	if(name == "tail")
 		return std::make_unique<TailWorth>(std::make_shared<const OutputWorth>(alone), stretch, days);
 	throw std::runtime_error("unknown worth " + name);

@@ -131,6 +131,68 @@ double PotentialWorth::of(const Rulebook & rulebook, const Position & position) 
 	return MusterWorth::mustered(week, home) + (rate + SurplusShare * surplus) * weeks * leadMight(week) + SurplusShare * kept - MusterWorth::fallen(rulebook, position);
 }
 
+WarWorth::WarWorth(int days, int weeks, double home, bool fetching)
+	: days(days)
+	, weeks(weeks)
+	, home(home)
+	, fetching(fetching)
+{
+}
+
+double WarWorth::of(const Rulebook & rulebook, const Position & position) const
+{
+	constexpr double LeadFocus = 0.35;
+	constexpr double RivalKillWeight = 1.25;
+	constexpr double EnemyTownBonus = 30000.0;
+
+	const Position settled = seatsAlone(rulebook, position, days, fetching);
+	const Position week = seatsAlone(rulebook, settled, 7, fetching);
+	const double rate = std::max(0.0, ArmyWorth{}.of(week) - ArmyWorth{}.of(settled));
+	const double funded = 7.0 * static_cast<double>(week.income[Res::Gold]) / Habits{}.armyGold;
+	const double surplus = std::max(0.0, funded - rate);
+	const double kept = static_cast<double>(std::max<int64_t>(0, week.purse[Res::Gold])) / Habits{}.armyGold;
+
+	double field = 0.0;
+	double bestHero = 0.0;
+	for(const Captain & hero : position.captains)
+	{
+		if(!hero.alive)
+			continue;
+		const double f = hero.battleForce();
+		field += f;
+		bestHero = std::max(bestHero, f);
+	}
+	double garrisons = 0.0;
+	const Atlas & atlas = rulebook.atlas();
+	for(size_t s = 0; s < position.seats.size(); ++s)
+	{
+		const int64_t troops = position.seats[s].garrison.total();
+		if(troops <= 0)
+			continue;
+		bool threatened = false;
+		const Node seatNode = atlas.seatNode(static_cast<int>(s));
+		for(Node rival : atlas.rivals())
+		{
+			if(!(position.marks[rival] & Fallen))
+			{
+				const int eta = rulebook.threat(position, rival, seatNode);
+				if(eta >= 0 && eta <= 2)
+				{
+					threatened = true;
+					break;
+				}
+			}
+		}
+		garrisons += (threatened ? 1.0 : home) * static_cast<double>(troops);
+	}
+	const double aloneGrowth = std::max(0.0, ArmyWorth{}.of(week) - ArmyWorth{}.of(position));
+	const double warSwing = RivalKillWeight * static_cast<double>(position.tally.rivalsSlain)
+		+ EnemyTownBonus * static_cast<double>(position.tally.enemyTownsTaken);
+	return field + LeadFocus * bestHero + garrisons + home * aloneGrowth
+		+ (rate + SurplusShare * surplus) * weeks * leadMight(week)
+		+ SurplusShare * kept + warSwing - MusterWorth::fallen(rulebook, position);
+}
+
 TailWorth::TailWorth(std::shared_ptr<const Worth> inner, double stretch, int span)
 	: inner(std::move(inner))
 	, stretch(stretch)

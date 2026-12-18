@@ -5,6 +5,7 @@
 #include "Foes.h"
 #include "Handover.h"
 #include "Mechanics.h"
+#include "Outfit.h"
 #include "Troops.h"
 
 #include "vanguard/passage.h"
@@ -1016,6 +1017,17 @@ vanguard::MoveResult VcmiGame::carry(vanguard::ObjectId fromId, vanguard::Object
 		return vanguard::MoveResult::Stuck;
 
 	const CGTownInstance * town = from->getVisitedTown();
+	if(town && from->isGarrisoned() && !town->getVisitingHero())
+	{
+		seen.reset();
+		cb.swapGarrisonHero(town);
+		settle();
+		from = ourHero(fromId);
+		to = ourHero(toId);
+		if(!from || !to)
+			return from ? vanguard::MoveResult::Stuck : vanguard::MoveResult::HeroLost;
+		town = from->getVisitedTown();
+	}
 	if(town && !from->isGarrisoned())
 	{
 		takeGarrison(fromId, town->id.getNum());
@@ -1037,11 +1049,15 @@ vanguard::MoveResult VcmiGame::carry(vanguard::ObjectId fromId, vanguard::Object
 		{
 			settle();
 		});
+		from = ourHero(fromId);
+		to = ourHero(toId);
+		if(from && to)
+			dress(cb, *to, from);
 	}
 	else
 	{
 		handover.expect({from->id, to->id, keep});
-		moved = walk(fromId, tileOf(to->visitablePos()), false);
+		moved = walk(fromId, tileOf(to->visitablePos()), true);
 		handover.forget();
 	}
 
@@ -1255,9 +1271,22 @@ bool VcmiGame::cast(vanguard::ObjectId heroId, const std::string & spell, vangua
 	if(!hero->canCastThisSpell(id.toSpell()) || hero->mana < hero->getSpellCost(id.toSpell()))
 		return false;
 	const int mana = hero->mana;
+	bool portal = false;
+	if(spell == "townPortal")
+	{
+		for(const CGTownInstance * town : cb.getTownsInfo())
+			if(town && town->getOwner() == player && tileOf(town->visitablePos()) == target)
+			{
+				handover.expectPortal(town->id);
+				portal = true;
+				break;
+			}
+	}
 	seen.reset();
 	cb.castSpell(hero, id, posOf(target));
 	settle();
+	if(portal)
+		handover.forgetPortal();
 	const CGHeroInstance * after = ourHero(heroId);
 	return after && after->mana < mana;
 }
@@ -1294,8 +1323,24 @@ bool VcmiGame::takeGarrison(vanguard::ObjectId heroId, vanguard::ObjectId townId
 {
 	const CGTownInstance * town = ourTown(townId);
 	const CGHeroInstance * hero = ourHero(heroId);
-	if(!town || !hero || town->getGarrisonHero())
+	if(!town || !hero)
 		return false;
+	if(const CGHeroInstance * garrisonHero = town->getGarrisonHero())
+	{
+		if(town->getVisitingHero() != hero || garrisonHero == hero)
+			return false;
+		const SlotID keep = keptSlot(*garrisonHero);
+		if(!keep.validSlot())
+			return false;
+		const ui64 before = garrisonHero->getArmyStrength();
+		seen.reset();
+		regroup(cb, *garrisonHero, *hero, keep, [this]()
+		{
+			settle();
+		});
+		garrisonHero = town->getGarrisonHero();
+		return garrisonHero && garrisonHero->getArmyStrength() < before;
+	}
 	if(town->getVisitingHero() != hero)
 	{
 		const CGHeroInstance * holder = town->getVisitingHero();

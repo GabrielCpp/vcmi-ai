@@ -73,6 +73,8 @@ struct Drill
 	bool buyAll = false;
 	bool itinerary = false;
 	bool objective = false;
+	bool couriers = false;
+	double courierShare = 0.25;
 	double boldness = MeasuredBoldness;
 	Loan loan{};
 };

@@ -16,6 +16,8 @@
 #include "lib/CSkillHandler.h"
 #include "lib/UnlockGuard.h"
 #include "lib/battle/BattleAction.h"
+#include "lib/battle/BattleStateInfoForRetreat.h"
+#include "lib/battle/CPlayerBattleCallback.h"
 #include "lib/entities/artifact/CArtifact.h"
 #include "lib/entities/artifact/CArtifactInstance.h"
 #include "lib/callback/CCallback.h"
@@ -30,6 +32,7 @@
 #include "lib/serializer/CTypeList.h"
 #include "lib/spells/CSpellHandler.h"
 
+#include "vanguard/retreat.h"
 #include "vanguard/kingdom/foresight.h"
 #include "vanguard/kingdom/kingdom.h"
 #include "vanguard/bred/campaigner.h"
@@ -304,6 +307,13 @@ void VanguardAI::choosePlanner()
 	{
 		const double home = std::max(0.0, config.real("home").value_or(1.0));
 		worth = std::make_shared<vanguard::sim::PotentialWorth>(alone, vanguard::sim::PotentialWeeks, home, config.flag("alone_dwellings"));
+	}
+	else if(scored == "war")
+	{
+		const double home = std::max(0.0, config.real("home").value_or(vanguard::sim::WarHome));
+		worth = std::make_shared<vanguard::sim::WarWorth>(alone, vanguard::sim::WarWeeks, home, true);
+		drill.couriers = true;
+		drill.courierShare = 0.12;
 	}
 	else if(scored == "tail")
 	{
@@ -683,11 +693,38 @@ void VanguardAI::showTeleportDialog(const CGHeroInstance * hero, TeleportChannel
 void VanguardAI::showMapObjectSelectDialog(QueryID askID, const Component & icon, const MetaString & title, const MetaString & description, const std::vector<ObjectInstanceID> & objects)
 {
 	busy.queryOpened(askID);
-	answerLater("showMapObjectSelectDialog", askID, objects.empty() ? 0 : objects.front().getNum());
+	const std::optional<ObjectInstanceID> chosen = handover.claimPortal(objects);
+	const int reply = chosen ? chosen->getNum() : (objects.empty() ? 0 : objects.front().getNum());
+	answerLater("showMapObjectSelectDialog", askID, reply);
 }
 
 std::optional<BattleAction> VanguardAI::makeSurrenderRetreatDecision(const BattleID & battleID, const BattleStateInfoForRetreat & battleState)
 {
+	if(!battleState.ourHero || battleState.ourHero->patrol.patrolling)
+		return std::nullopt;
+	vanguard::BattleSituation situation;
+	situation.ourStrength = static_cast<int64_t>(battleState.getOurStrength());
+	situation.enemyStrength = static_cast<int64_t>(battleState.getEnemyStrength());
+	situation.heroLevel = static_cast<int>(battleState.ourHero->level);
+	situation.artifacts = static_cast<int>(battleState.ourHero->artifactsWorn.size());
+	situation.hasEnemyHero = battleState.enemyHero != nullptr;
+	situation.canRetreat = battleState.canFlee;
+	situation.canSurrender = battleState.canSurrender;
+	if(situation.canSurrender && cb->getBattle(battleID))
+		situation.surrenderCost = cb->getBattle(battleID)->battleGetSurrenderCost();
+	situation.gold = cb->getResourceAmount(EGameResID::GOLD);
+
+	const vanguard::RetreatVerdict verdict = vanguard::decideRetreat(situation);
+	if(verdict == vanguard::RetreatVerdict::Surrender)
+	{
+		logAi->info("Vanguard %s surrenders hero %d (%d vs %d) for %d gold", playerID.toString(), battleState.ourHero->id.getNum(), static_cast<int>(situation.ourStrength), static_cast<int>(situation.enemyStrength), static_cast<int>(situation.surrenderCost));
+		return BattleAction::makeSurrender(battleState.ourSide);
+	}
+	if(verdict == vanguard::RetreatVerdict::Retreat)
+	{
+		logAi->info("Vanguard %s retreats hero %d (%d vs %d)", playerID.toString(), battleState.ourHero->id.getNum(), static_cast<int>(situation.ourStrength), static_cast<int>(situation.enemyStrength));
+		return BattleAction::makeRetreat(battleState.ourSide);
+	}
 	return std::nullopt;
 }
 

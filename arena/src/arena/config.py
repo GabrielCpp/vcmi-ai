@@ -23,7 +23,7 @@ PACK_KEYS: dict[str, str] = {
     "couriers": "couriers",
 }
 
-WORTH_CHOICES = ("army", "lead", "prospect", "muster", "output", "potential", "tail")
+WORTH_CHOICES = ("army", "lead", "prospect", "muster", "output", "potential", "tail", "war")
 BEYOND_CHOICES = ("bare", "likeness", "truth")
 BREEDER_CHOICES = ("neighbourhood", "flow", "sweep")
 PLANNER_CHOICES = ("kingdom", "bred", "chooser", "nullkiller")

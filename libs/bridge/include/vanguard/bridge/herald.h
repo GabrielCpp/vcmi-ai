@@ -46,6 +46,8 @@ private:
 	std::set<int> halted;
 	std::set<int> levied;
 	std::set<ObjectId> looked;
+	std::set<int> carriers;
+	bool isCarrier(ObjectId hero) const;
 
 	void give(const Sell & sell);
 	void give(const Buy & buy);

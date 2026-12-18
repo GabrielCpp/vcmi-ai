@@ -26,3 +26,28 @@ std::optional<Transfer> Handover::claim(ObjectInstanceID one, ObjectInstanceID o
 	pending.reset();
 	return out;
 }
+
+void Handover::expectPortal(ObjectInstanceID town)
+{
+	std::lock_guard lock(mx);
+	portalTown = town;
+}
+
+void Handover::forgetPortal()
+{
+	std::lock_guard lock(mx);
+	portalTown.reset();
+}
+
+std::optional<ObjectInstanceID> Handover::claimPortal(const std::vector<ObjectInstanceID> & choices)
+{
+	std::lock_guard lock(mx);
+	if(!portalTown)
+		return std::nullopt;
+	const ObjectInstanceID wanted = *portalTown;
+	portalTown.reset();
+	for(const ObjectInstanceID & each : choices)
+		if(each == wanted)
+			return each;
+	return std::nullopt;
+}

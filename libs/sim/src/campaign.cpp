@@ -125,6 +125,8 @@ int bestOffer(const Context & context, const Position & position, int captain, N
 bool barren(const Context & context, const Position & position, Node node)
 {
 	const PlaceSpec & place = *context.atlas.place(node);
+	if(place.kind == "well")
+		return false;
 	if(place.guard > 0 && !(position.marks[node] & Fallen))
 		return false;
 	const Gift & gift = place.gift;
@@ -142,6 +144,28 @@ bool studies(const Context & context, const Position & position, int captain, in
 	return hero.book && !hero.casts && context.rulebook.holds(position, seat) && context.rulebook.teachesAt(position, captain, seat);
 }
 
+double manaRefillGain(const Captain & hero, const Habits & habits)
+{
+	if(hero.manaCap <= 0 || hero.mana * 2 >= hero.manaCap || hero.army.total() <= 0)
+		return 0.0;
+	const double missing = 1.0 - static_cast<double>(hero.mana) / static_cast<double>(hero.manaCap);
+	const double spellFactor = std::max(0.08, hero.castMight - 1.0);
+	return static_cast<double>(hero.army.total()) * spellFactor * missing * habits.armyGold;
+}
+
+double townMagicGain(const Context & context, const Position & position, int captain, int seat)
+{
+	if(seat < 0 || !context.rulebook.holds(position, seat) || context.rulebook.guildOf(position, seat) <= 0)
+		return 0.0;
+	const Captain & hero = position.captains[captain];
+	const Habits & habits = context.plan.habits;
+	double gain = manaRefillGain(hero, habits);
+	if(!hero.book && (captain == general(position) || hero.army.total() >= 1000)
+		&& position.purse[Res::Gold] >= context.atlas.start().rules.bookCost)
+		gain += static_cast<double>(hero.army.total()) * 0.08 * habits.armyGold;
+	return gain;
+}
+
 bool spent(const Context & context, const Position & position, int captain, Node node)
 {
 	uint8_t marks = position.marks[node];
@@ -153,12 +177,17 @@ bool spent(const Context & context, const Position & position, int captain, Node
 	case NodeKind::Camp:
 		return true;
 	case NodeKind::Seat:
-		return homecoming(context, position, captain, info.spec) <= 0 && !studies(context, position, captain, info.spec);
+		return homecoming(context, position, captain, info.spec) <= 0 && !studies(context, position, captain, info.spec) && townMagicGain(context, position, captain, info.spec) <= 0.0;
 	case NodeKind::Place:
 		break;
 	}
 	if(const int seat = context.atlas.seatAt(node); seat >= 0)
-		return context.rulebook.holds(position, seat) && homecoming(context, position, captain, seat) <= 0 && !studies(context, position, captain, seat);
+		return context.rulebook.holds(position, seat) && homecoming(context, position, captain, seat) <= 0 && !studies(context, position, captain, seat) && townMagicGain(context, position, captain, seat) <= 0.0;
+	if(context.atlas.place(node)->kind == "well")
+	{
+		const Captain & hero = position.captains[captain];
+		return hero.manaCap <= 0 || hero.mana * 2 >= hero.manaCap;
+	}
 	if(!context.atlas.place(node)->offers.empty())
 		return bestOffer(context, position, captain, node) < 0;
 	if(context.atlas.place(node)->kind == "dwelling" && !(marks & (Ours | Taken)))
@@ -231,12 +260,24 @@ Reading read(const Context & context, const Position & position, int captain, No
 	if(spent(context, position, captain, node))
 		return reading;
 
-	int64_t ours = static_cast<int64_t>(hero.force());
+	int64_t ours = static_cast<int64_t>(hero.battleForce());
 	double experience = 0.0;
 	if(way)
 		for(const Stop & stop : context.atlas.stops(*way))
 			if(!(position.marks[stop.guard] & Fallen) && !fightable(context, position, captain, ours, stop.guard, reading.lossShare, experience))
 				return reading;
+
+	if(captain != general(position))
+	{
+		for(Node rival : context.atlas.rivals())
+		{
+			if(rival == node || (position.marks[rival] & Fallen))
+				continue;
+			const int eta = context.rulebook.threat(position, rival, node);
+			if(eta >= 0 && eta <= 1 && context.rulebook.meeting().chance(ours, context.rulebook.guardAt(position, rival)) < 0.5)
+				return reading;
+		}
+	}
 
 	const double days = way ? std::max(1.0, static_cast<double>(way->cost)) / std::max(1, hero.daily) : 0.0;
 	const NodeInfo & info = context.atlas.node(node);
@@ -249,19 +290,28 @@ Reading read(const Context & context, const Position & position, int captain, No
 	case NodeKind::Camp:
 		break;
 	case NodeKind::Seat:
-		gain = static_cast<double>(homecoming(context, position, captain, info.spec)) * habits.armyGold;
+		gain = static_cast<double>(homecoming(context, position, captain, info.spec)) * habits.armyGold
+			+ townMagicGain(context, position, captain, info.spec);
 		break;
 	case NodeKind::Place:
 	{
 		const int seat = context.atlas.seatAt(node);
 		if(seat >= 0 && context.rulebook.holds(position, seat))
 		{
-			gain = static_cast<double>(homecoming(context, position, captain, seat)) * habits.armyGold;
+			gain = static_cast<double>(homecoming(context, position, captain, seat)) * habits.armyGold
+				+ townMagicGain(context, position, captain, seat);
 			break;
 		}
 		const PlaceSpec & place = *context.atlas.place(node);
 		if(place.guard > 0 && !(position.marks[node] & Fallen) && !fightable(context, position, captain, ours, node, reading.lossShare, experience))
 			return reading;
+		if(place.kind == "well")
+		{
+			gain += manaRefillGain(hero, habits);
+			break;
+		}
+		if(place.kind == "rival" && !(position.marks[node] & Fallen))
+			gain += static_cast<double>(context.rulebook.guardAt(position, node)) * habits.armyGold * 1.25;
 		if(!place.offers.empty())
 		{
 			double net = 0.0;
@@ -282,6 +332,8 @@ Reading read(const Context & context, const Position & position, int captain, No
 			const int arrive = position.day + static_cast<int>(std::ceil(days));
 			const int weeks = std::max(0, (context.lastDay - 1) / 7 - (arrive - 1) / 7);
 			gain += BoughtShare * static_cast<double>(context.rulebook.sells(position, seat, weeks)) * habits.armyGold;
+			if(place.owner == Owner::Other)
+				gain += 15000.0;
 		}
 		break;
 	}
@@ -451,13 +503,14 @@ bool orderFromQuest(const Context & context, Position & position, int captain)
 
 bool carried(const Context & context, Position & position, int captain)
 {
+	const int with = position.captains[captain].with;
 	if(context.rulebook.deliver(position, captain))
 	{
 		if(context.orders)
-			context.orders->push_back(Carry{captain});
+			context.orders->push_back(Carry{captain, with});
 		return true;
 	}
-	if(context.rulebook.carry(position, captain, position.captains[captain].with) && !dares(context, position, captain))
+	if(context.rulebook.carry(position, captain, with) && !dares(context, position, captain))
 		halt(position.captains[captain]);
 	return false;
 }
@@ -521,6 +574,64 @@ Errand errand(const Context & context, const Position & position, int captain, b
 	return best;
 }
 
+bool canPortalTo(const Context & context, const Position & position, int captain, int seat)
+{
+	const Captain & hero = position.captains[captain];
+	if(!hero.alive || !hero.book || hero.to != NoNode || hero.gone != 0 || !context.rulebook.holds(position, seat))
+		return false;
+	const auto known = std::find_if(hero.spells.begin(), hero.spells.end(), [](const KnownSpell & spell) { return spell.key == "townPortal"; });
+	if(known == hero.spells.end() || hero.mana < known->mana)
+		return false;
+	const Start & start = context.atlas.start();
+	const SpellCost & cost = known->mastery >= 3 ? start.rules.portalExpert : start.rules.portal;
+	if(hero.points < cost.needed)
+		return false;
+	const Node node = context.atlas.seatNode(seat);
+	if(node == hero.at)
+		return false;
+	for(const Captain & other : position.captains)
+		if(&other != &hero && other.alive && other.at == node && other.gone == 0)
+			return false;
+	if(known->mastery < 2)
+	{
+		const Tile from = context.atlas.node(hero.at).tile;
+		auto apart = [&](int each)
+		{
+			const Tile at = start.towns[each].tile;
+			return (at.x - from.x) * (at.x - from.x) + (at.y - from.y) * (at.y - from.y);
+		};
+		for(int other = 0; other < static_cast<int>(start.towns.size()); ++other)
+			if(context.rulebook.holds(position, other) && (apart(other) < apart(seat) || (apart(other) == apart(seat) && other < seat)))
+				return false;
+	}
+	return true;
+}
+
+bool defendByPortal(const Context & context, Position & position, int captain)
+{
+	if(captain != general(position))
+		return false;
+	const Captain & hero = position.captains[captain];
+	if(!hero.alive || hero.to != NoNode || hero.gone != 0)
+		return false;
+	const int64_t ours = static_cast<int64_t>(hero.battleForce());
+	for(int seat = 0; seat < static_cast<int>(position.seats.size()); ++seat)
+	{
+		if(!canPortalTo(context, position, captain, seat))
+			continue;
+		const Node home = context.atlas.seatNode(seat);
+		for(Node rival : context.atlas.rivals())
+		{
+			if(position.marks[rival] & Fallen)
+				continue;
+			const int eta = context.rulebook.threat(position, rival, home);
+			if(eta >= 0 && eta <= 2 && context.rulebook.meeting().chance(ours, context.rulebook.guardAt(position, rival)) >= 0.65)
+				return portal(context, position, captain, seat);
+		}
+	}
+	return false;
+}
+
 Errand fetch(const Context & context, const Position & position, int captain)
 {
 	Errand best;
@@ -534,10 +645,45 @@ Errand fetch(const Context & context, const Position & position, int captain)
 		const int walk = context.atlas.far(hero.at, home);
 		if(walk <= 0 || !context.rulebook.holds(position, seat) || !(position.marks[home] & Known) || claimed(context, position, captain, home))
 			continue;
-		const double gain = static_cast<double>(homecoming(context, position, captain, seat)) * context.plan.habits.armyGold;
-		const double score = gain / (static_cast<double>(walk) / std::max(1, hero.daily));
+		const double gain = static_cast<double>(homecoming(context, position, captain, seat)) * context.plan.habits.armyGold
+			+ townMagicGain(context, position, captain, seat);
+		if(gain <= 0.0)
+			continue;
+		const double time = canPortalTo(context, position, captain, seat)
+			? 0.5
+			: static_cast<double>(walk) / std::max(1, hero.daily);
+		const double score = gain / std::max(0.25, time);
 		if(score > best.score)
 			best = Errand{home, score};
+	}
+	return best;
+}
+
+int relayFor(const Context & context, const Position & position, int captain, int lead)
+{
+	const Captain & hero = position.captains[captain];
+	const Captain & chief = position.captains[lead];
+	const int direct = context.rulebook.apart(position, captain);
+	if(direct <= hero.points)
+		return -1;
+	int best = -1;
+	int bestOnward = direct;
+	for(int other = 0; other < static_cast<int>(position.captains.size()); ++other)
+	{
+		if(other == captain || other == lead)
+			continue;
+		const Captain & mate = position.captains[other];
+		if(!mate.alive || mate.carries || mate.gone > 0)
+			continue;
+		const int hop = context.atlas.far(hero.at, mate.at);
+		const int onward = context.atlas.far(mate.at, chief.at);
+		if(hop < 0 || hop > hero.points || onward < 0)
+			continue;
+		if(onward + hero.daily / 2 < bestOnward)
+		{
+			best = other;
+			bestOnward = onward;
+		}
 	}
 	return best;
 }
@@ -550,7 +696,7 @@ bool courier(const Context & context, Position & position, int captain)
 	Errand best = errand(context, position, captain);
 	if(best.score <= 0.0)
 		return false;
-	const double bar = context.plan.habits.courierShare * static_cast<double>(position.captains[lead].army.total());
+	const double bar = std::min(10000.0, context.plan.habits.courierShare * static_cast<double>(position.captains[lead].army.total()));
 	const bool own = static_cast<double>(position.captains[captain].army.total()) >= bar;
 	if(best.from >= 0 && best.via != NoNode && own && static_cast<double>(position.seats[best.from].garrison.total()) < bar)
 	{
@@ -559,11 +705,21 @@ bool courier(const Context & context, Position & position, int captain)
 			return false;
 	}
 	if(best.from < 0)
-		return best.via == NoNode && own && carried(context, position, captain);
+	{
+		if(best.via != NoNode || !own)
+			return false;
+		if(const int relay = relayFor(context, position, captain, lead); relay >= 0)
+			position.captains[captain].with = relay;
+		return carried(context, position, captain);
+	}
 	if(!own && static_cast<double>(position.seats[best.from].garrison.total()) < bar)
 		return false;
 	if(best.via == NoNode)
+	{
+		if(const int relay = relayFor(context, position, captain, lead); relay >= 0)
+			position.captains[captain].with = relay;
 		return carried(context, position, captain);
+	}
 	if(context.rulebook.go(position, captain, best.via, context.plan.habits.learn) && !dares(context, position, captain))
 		halt(position.captains[captain]);
 	return false;
@@ -619,22 +775,33 @@ Pace bestWay(const Context & context, const Position & position, int captain)
 
 bool orderFromDefault(const Context & context, Position & position, int captain)
 {
+	if(defendByPortal(context, position, captain))
+		return true;
 	const Captain & hero = position.captains[captain];
 	const Pace pace = bestWay(context, position, captain);
 	Node best = pace.to;
 	double bestScore = pace.score;
 	const Errand home = fetch(context, position, captain);
-	if(home.score > bestScore && context.rulebook.go(position, captain, home.via, context.plan.habits.learn))
+	if(home.score > bestScore)
 	{
-		if(dares(context, position, captain))
-			return false;
-		halt(position.captains[captain]);
+		if(portalAhead(context, position, captain, home.via))
+			return true;
+		if(context.rulebook.go(position, captain, home.via, context.plan.habits.learn))
+		{
+			if(dares(context, position, captain))
+				return false;
+			halt(position.captains[captain]);
+		}
 	}
 	const Errand toChief = context.plan.habits.couriers || captain == courierOf(position, general(position)) ? errand(context, position, captain) : Errand{};
 	if(toChief.score > bestScore)
 	{
 		if(toChief.via == NoNode)
+		{
+			if(const int relay = relayFor(context, position, captain, general(position)); relay >= 0)
+				position.captains[captain].with = relay;
 			return carried(context, position, captain);
+		}
 		best = toChief.via;
 	}
 	if(best == NoNode)
@@ -648,8 +815,13 @@ bool orderFromDefault(const Context & context, Position & position, int captain)
 			return reading.allowed && reading.gain > 0.0;
 		});
 	}
-	if(best != NoNode && context.rulebook.go(position, captain, best, context.plan.habits.learn) && !dares(context, position, captain))
-		halt(position.captains[captain]);
+	if(best != NoNode)
+	{
+		if(doorAhead(context, position, captain, best))
+			return true;
+		if(context.rulebook.go(position, captain, best, context.plan.habits.learn) && !dares(context, position, captain))
+			halt(position.captains[captain]);
+	}
 	return false;
 }
 
@@ -960,6 +1132,9 @@ void shop(const Context & context, Position & position, int captain)
 	}
 }
 
+void studyHero(const Context & context, Position & position, int captain);
+void forge(const Context & context, Position & position);
+
 void act(const Context & context, Position & position)
 {
 	int count = static_cast<int>(position.captains.size());
@@ -1060,7 +1235,7 @@ void act(const Context & context, Position & position)
 			floatAhead(context, position, i);
 			flyAhead(context, position, i);
 			if(context.orders && hero.gone == 0 && hero.carries)
-				context.orders->push_back(Carry{i});
+				context.orders->push_back(Carry{i, hero.with});
 			else if(context.orders && hero.gone == 0)
 				route(context, position, i);
 			const bool carrying = hero.carries;
@@ -1077,7 +1252,13 @@ void act(const Context & context, Position & position)
 				carried(context, position, i);
 			shop(context, position, i);
 			if(const int seat = context.rulebook.seatUnder(position, i); seat >= 0)
+			{
+				if(i == general(position) || position.captains[i].army.total() >= 1000)
+					studyHero(context, position, i);
+				if(i == general(position))
+					forge(context, position);
 				refit(context, position, seat, kept(context, seat));
+			}
 		}
 	}
 }
@@ -1180,18 +1361,30 @@ std::vector<int64_t> saving(const Context & context, const Position & position)
 	return keep;
 }
 
-void study(const Context & context, Position & position)
+void studyHero(const Context & context, Position & position, int captain)
 {
-	const int lead = general(position);
-	if(lead < 0 || !context.plan.habits.book)
+	if(captain < 0 || !context.plan.habits.book)
 		return;
-	const int seat = context.rulebook.seatUnder(position, lead);
-	if(seat < 0 || position.captains[lead].book || !context.rulebook.teaches(position, lead))
+	const Captain & hero = position.captains[captain];
+	if(!hero.alive || hero.book)
+		return;
+	const int seat = context.rulebook.seatUnder(position, captain);
+	if(seat < 0 || !context.rulebook.teaches(position, captain))
 		return;
 	if(position.purse[Res::Gold] - kept(context, seat) < context.atlas.start().rules.bookCost)
 		return;
-	if(context.rulebook.bindBook(position, lead) && context.orders)
-		context.orders->push_back(Study{lead, seat});
+	if(context.rulebook.bindBook(position, captain) && context.orders)
+		context.orders->push_back(Study{captain, seat});
+}
+
+void study(const Context & context, Position & position)
+{
+	const int lead = general(position);
+	if(lead >= 0)
+		studyHero(context, position, lead);
+	for(int i = 0; i < static_cast<int>(position.captains.size()); ++i)
+		if(i != lead && position.captains[i].army.total() >= 1000)
+			studyHero(context, position, i);
 }
 
 void forge(const Context & context, Position & position)

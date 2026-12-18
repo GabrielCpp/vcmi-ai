@@ -218,6 +218,7 @@ struct Venture
 struct Carry
 {
 	int captain = 0;
+	int with = -1;
 
 	friend bool operator==(const Carry &, const Carry &) = default;
 };
