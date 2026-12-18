@@ -435,5 +435,52 @@ TEST(Marshal, MarchesAcrossMapToConquerBeatableEnemyCapital)
 	EXPECT_EQ(state.goalObject, 700);
 }
 
+TEST(Marshal, DoesNotYoyoBackToMageGuildAfterLearningSpells)
+{
+	Start start = makeBaseStart(20, 10);
+	start.day = 21;
+	TownSpec home = makeTown(100, Tile{2, 2, 0});
+	home.guild = 2;
+	home.spells.push_back(GuildSpell{"core:slow", 1, true, false});
+	home.spells.push_back(GuildSpell{"core:blind", 2, true, false});
+	for(BuildingSpec & b : home.buildings)
+		b.built = true;
+	start.towns.push_back(home);
+
+	HeroSpec gen = makeHero(1, Tile{6, 2, 0}, 40000, 1500);
+	gen.book = true;
+	gen.casts = true;
+	gen.spellTier = 2;
+	gen.guildCap = 2;
+	gen.mana = 30;
+	gen.manaCap = 30;
+	start.heroes.push_back(gen);
+
+	PlaceSpec guard;
+	guard.id = 800;
+	guard.tile = Tile{11, 2, 0};
+	guard.kind = "monster";
+	guard.seen = true;
+	guard.zone = true;
+	guard.guard = 10000;
+	guard.guardExperience = 4000;
+	start.places.push_back(guard);
+
+	Atlas atlas(start);
+	const Position pos = first(atlas, 1);
+	const RatioOdds odds;
+	const Rulebook rulebook(atlas, odds);
+	MarshalState state;
+	const std::vector<Order> orders = planMarshalDay(rulebook, pos, state);
+
+	const Node homeNode = atlas.seatNode(0);
+	const bool wentHome = std::any_of(orders.begin(), orders.end(), [&](const Order & o)
+	{
+		const auto * l = std::get_if<Leg>(&o);
+		return l && l->captain == 0 && l->to == homeNode;
+	});
+	EXPECT_FALSE(wentHome);
+}
+
 }
 }

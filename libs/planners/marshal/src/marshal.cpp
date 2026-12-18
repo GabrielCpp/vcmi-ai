@@ -529,6 +529,37 @@ void runRelayLogistics(const Rulebook & rulebook, Position & position, std::vect
 	}
 }
 
+bool townTeachesNew(const Rulebook & rulebook, const Position & position, int captain, int seat)
+{
+	if(seat < 0 || !rulebook.holds(position, seat))
+		return false;
+	const Captain & hero = position.captains[captain];
+	const int reach = std::min(rulebook.guildOf(position, seat), hero.guildCap);
+	if(reach <= 0)
+		return false;
+	if(!hero.book)
+		return position.purse[Res::Gold] >= rulebook.atlas().start().rules.bookCost;
+	const TownSpec & town = rulebook.atlas().start().towns[seat];
+	int highestCombat = 0;
+	for(const GuildSpell & spell : town.spells)
+	{
+		if(spell.level > reach)
+			continue;
+		if(spell.combat)
+			highestCombat = std::max(highestCombat, spell.level);
+		if(spell.adventure)
+		{
+			const size_t colon = spell.key.find(':');
+			const std::string name = colon == std::string::npos ? spell.key : spell.key.substr(colon + 1);
+			if((name == "townPortal" || name == "dimensionDoor" || name == "fly" || name == "waterWalk") && !findSpell(hero, name))
+				return true;
+		}
+	}
+	if(!hero.casts && highestCombat > 0)
+		return true;
+	return highestCombat > hero.spellTier;
+}
+
 double strategicValue(const Rulebook & rulebook, const Position & position, int captain, Node node, bool isGeneral)
 {
 	const Atlas & atlas = rulebook.atlas();
@@ -541,15 +572,17 @@ double strategicValue(const Rulebook & rulebook, const Position & position, int 
 		if(!rulebook.holds(position, seat))
 			return 0.0;
 		double val = 0.0;
-		if(isGeneral && rulebook.teachesAt(position, captain, seat))
+		if(isGeneral && townTeachesNew(rulebook, position, captain, seat))
 		{
 			const int guild = rulebook.guildOf(position, seat);
 			val += guild >= 4 ? 36000.0 : (guild >= 3 ? 22000.0 : 14000.0);
 		}
-		if(isGeneral && hero.manaCap > 0 && hero.mana * 100 < hero.manaCap * 50 && rulebook.guildOf(position, seat) >= 1)
+		if(isGeneral && hero.manaCap > 0 && hero.mana * 100 < hero.manaCap * 45 && rulebook.guildOf(position, seat) >= 1)
 			val += 9000.0;
-		if(isGeneral && position.seats[seat].garrison.total() >= 3000)
-			val += static_cast<double>(position.seats[seat].garrison.total()) * 0.65;
+		const int64_t gar = position.seats[seat].garrison.total();
+		const int64_t bigPull = std::max<int64_t>(15000, static_cast<int64_t>(hero.army.total() * 0.35));
+		if(isGeneral && gar >= bigPull)
+			val += static_cast<double>(gar) * 0.65;
 		return val;
 	}
 	if(info.kind == NodeKind::Lookout)
@@ -660,7 +693,10 @@ double strategicValue(const Rulebook & rulebook, const Position & position, int 
 			else
 				unlock += 2000.0;
 		}
-		return 3500.0 + static_cast<double>(place->guardExperience) * 2.2 + unlock;
+		double breakout = 0.0;
+		if(place->zone && atlas.start().ground.unseenWithin(place->tile, 10) >= 18)
+			breakout = 16000.0;
+		return 3500.0 + static_cast<double>(place->guardExperience) * 2.2 + unlock + breakout;
 	}
 	return 0.0;
 }
