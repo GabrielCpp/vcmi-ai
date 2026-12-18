@@ -409,33 +409,37 @@ void runRelayLogistics(const Rulebook & rulebook, Position & position, std::vect
 	{
 		if(carrier < 0 || carrier == general || !position.captains[carrier].alive)
 			return;
+		if(carrier >= static_cast<int>(atlas.start().heroes.size()))
+			return;
 		const Captain & c = position.captains[carrier];
 		if(c.points <= 0 || c.army.total() < minDeliver)
 			return;
 		const Node gAt = position.captains[general].at;
-		const int direct = atlas.far(c.at, gAt);
-		if(direct >= 0 && direct <= c.points)
+		const PathCheck directChk = inspectPath(rulebook, position, carrier, gAt);
+		if(directChk.reachable && directChk.maxGuard == 0 && directChk.cost <= c.points)
 		{
 			if(executeCarry(rulebook, position, orders, carrier, general))
 				busy[carrier] = 1;
 			return;
 		}
 		int bestRelay = -1;
-		int bestRemain = direct >= 0 ? direct - 400 : std::numeric_limits<int>::max();
+		int bestRemain = (directChk.reachable && directChk.maxGuard == 0) ? directChk.cost - 400 : std::numeric_limits<int>::max();
 		for(int mid = 0; mid < count; ++mid)
 		{
 			if(mid == carrier || mid == general || busy[mid] || collectors[mid])
 				continue;
+			if(mid >= static_cast<int>(atlas.start().heroes.size()))
+				continue;
 			const Captain & m = position.captains[mid];
 			if(!m.alive || m.points <= 200)
 				continue;
-			const int toMid = atlas.far(c.at, m.at);
-			if(toMid < 0 || toMid > c.points)
+			const PathCheck toMid = inspectPath(rulebook, position, carrier, m.at);
+			if(!toMid.reachable || toMid.maxGuard > 0 || toMid.cost > c.points)
 				continue;
-			const int midToGen = atlas.far(m.at, gAt);
-			if(midToGen >= 0 && midToGen < bestRemain)
+			const PathCheck midToGen = inspectPath(rulebook, position, mid, gAt);
+			if(midToGen.reachable && midToGen.maxGuard == 0 && midToGen.cost < bestRemain)
 			{
-				bestRemain = midToGen;
+				bestRemain = midToGen.cost;
 				bestRelay = mid;
 			}
 		}
@@ -449,7 +453,7 @@ void runRelayLogistics(const Rulebook & rulebook, Position & position, std::vect
 				return;
 			}
 		}
-		if(direct >= 0 && direct <= c.daily * 4)
+		if(directChk.reachable && directChk.maxGuard == 0 && directChk.cost <= c.daily * 4)
 		{
 			if(executeCarry(rulebook, position, orders, carrier, general))
 				busy[carrier] = 1;
@@ -478,6 +482,8 @@ void runRelayLogistics(const Rulebook & rulebook, Position & position, std::vect
 		for(int c = 0; c < count; ++c)
 		{
 			if(c == general || busy[c] || collectors[c])
+				continue;
+			if(c >= static_cast<int>(atlas.start().heroes.size()))
 				continue;
 			const Captain & h = position.captains[c];
 			if(!h.alive || h.points <= 0)
@@ -524,11 +530,14 @@ double strategicValue(const Rulebook & rulebook, const Position & position, int 
 			return 0.0;
 		double val = 0.0;
 		if(isGeneral && rulebook.teachesAt(position, captain, seat))
-			val += 14000.0;
+		{
+			const int guild = rulebook.guildOf(position, seat);
+			val += guild >= 4 ? 36000.0 : (guild >= 3 ? 22000.0 : 14000.0);
+		}
 		if(isGeneral && hero.manaCap > 0 && hero.mana * 100 < hero.manaCap * 50 && rulebook.guildOf(position, seat) >= 1)
-			val += 8000.0;
+			val += 9000.0;
 		if(isGeneral && position.seats[seat].garrison.total() >= 3000)
-			val += static_cast<double>(position.seats[seat].garrison.total()) * 0.6;
+			val += static_cast<double>(position.seats[seat].garrison.total()) * 0.65;
 		return val;
 	}
 	if(info.kind == NodeKind::Lookout)
@@ -546,9 +555,13 @@ double strategicValue(const Rulebook & rulebook, const Position & position, int 
 	const uint8_t m = position.marks[node];
 	if(!(m & Known))
 		return 0.0;
-	if((m & Taken) && place->renewal != Renewal::PerHero)
-		return 0.0;
-	if(place->renewal == Renewal::PerHero && (m & Taken))
+	if(place->renewal == Renewal::PerHero)
+	{
+		const uint8_t bit = static_cast<uint8_t>(1u << (captain % 8));
+		if(position.visitedBy[node] & bit)
+			return 0.0;
+	}
+	else if(m & Taken)
 		return 0.0;
 	if(place->kind == "rival")
 	{
@@ -599,7 +612,12 @@ double strategicValue(const Rulebook & rulebook, const Position & position, int 
 	if(place->kind == "chest")
 		return isGeneral ? 6500.0 : 5500.0;
 	if(place->kind == "pile")
-		return 3200.0 + static_cast<double>(goldValue(place->gift.once)) * 1.4;
+	{
+		const int64_t g = goldValue(place->gift.once);
+		if(g <= 0 && place->gift.experience <= 0)
+			return 0.0;
+		return 3200.0 + static_cast<double>(g) * 1.4;
+	}
 	if(place->kind == "merchant")
 	{
 		if(!isGeneral)
@@ -746,6 +764,8 @@ void runGeneralTurn(const Rulebook & rulebook, Position & position, std::vector<
 					reqOdds = 0.88;
 					reqLoss = 0.18;
 				}
+				else if(atlas.node(node).kind == NodeKind::Seat)
+					maxDays = 7.0;
 				const double days = static_cast<double>(chk.cost) / static_cast<double>(std::max(1, hero.daily));
 				if(days > maxDays || !safeFor(chk, reqOdds, reqLoss))
 					continue;
@@ -906,20 +926,24 @@ std::vector<Order> planMarshalDay(const Rulebook & rulebook, Position position, 
 	const int count = static_cast<int>(position.captains.size());
 	std::vector<uint8_t> collectors(count, 0);
 	std::vector<uint8_t> busy(count, 0);
-	const int64_t genArmy = general >= 0 ? position.captains[general].army.total() : 0;
-	if(position.day >= 21 && general >= 0)
-	{
-		for(int c = 0; c < count; ++c)
-		{
-			if(c == general || !position.captains[c].alive)
-				continue;
-			const int64_t army = position.captains[c].army.total();
-			if(army >= 8000 && army * 100 >= genArmy * 15)
-				collectors[c] = 1;
-		}
-	}
 
 	runMagicRefillAndDefense(rulebook, position, orders, general, options, busy);
+	for(int c = 0; c < count; ++c)
+	{
+		if(c == general || busy[c] || !position.captains[c].alive)
+			continue;
+		const Captain & h = position.captains[c];
+		if(findSpell(h, "townPortal") && (rulebook.exposed(position, h) || h.army.total() >= 10000))
+		{
+			for(int seat = 0; seat < static_cast<int>(position.seats.size()); ++seat)
+				if(tryPortal(rulebook, position, orders, c, seat))
+				{
+					rulebook.leave(position, c);
+					busy[c] = 1;
+					break;
+				}
+		}
+	}
 	runRelayLogistics(rulebook, position, orders, general, collectors, busy);
 
 	std::set<Node> claimed;

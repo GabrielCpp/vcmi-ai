@@ -260,7 +260,7 @@ std::vector<int> buildRoadmap(const Rulebook & rulebook, const Position & positi
 	return goals;
 }
 
-bool fundCost(const Rulebook & rulebook, Position & position, std::vector<Order> & orders, const Resources & cost, const Resources & protect)
+bool fundCost(const Rulebook & rulebook, Position & position, std::vector<Order> & orders, const Resources & cost, const Resources & protect, bool allowResourceBuy, int64_t maxBuyGold)
 {
 	if(position.purse.covers(cost))
 		return true;
@@ -274,12 +274,14 @@ bool fundCost(const Rulebook & rulebook, Position & position, std::vector<Order>
 		const int64_t lack = std::max<int64_t>(0, cost.amount[i] - position.purse.amount[i]);
 		if(lack > 0)
 		{
-			if(rules.price.amount[i] <= 0)
+			if(!allowResourceBuy || rules.price.amount[i] <= 0)
 				return false;
 			needBuy.amount[i] = lack;
 			buyGold += lack * rules.price.amount[i];
 		}
 	}
+	if(buyGold > maxBuyGold)
+		return false;
 	const int64_t totalGoldNeed = cost[Res::Gold] + buyGold;
 	int64_t goldShort = std::max<int64_t>(0, totalGoldNeed - position.purse[Res::Gold]);
 	if(goldShort > 0)
@@ -368,7 +370,7 @@ void recruitSeat(const Rulebook & rulebook, Position & position, std::vector<Ord
 					exact.amount[i] = unit.amount[i] * count;
 				Resources withKeep = exact;
 				withKeep[Res::Gold] += keepGold;
-				if(fundCost(rulebook, position, orders, withKeep, protect))
+				if(fundCost(rulebook, position, orders, withKeep, protect, false, 0))
 					break;
 			}
 		}
@@ -484,9 +486,15 @@ void runEconomy(const Rulebook & rulebook, Position & position, std::vector<Orde
 						break;
 					}
 				}
-				else if(highPriority && fundCost(rulebook, position, orders, cost, nextBuildReserve))
+				else if(highPriority)
 				{
-					if(rulebook.build(position, seat, step))
+					const bool milestone = town.buildings[step].daily[Res::Gold] >= 2000
+						|| town.buildings[step].fort >= 2
+						|| town.buildings[step].level >= 5
+						|| town.buildings[step].guild >= 3
+						|| town.buildings[step].market;
+					const int64_t maxBuy = milestone ? 6000 : 2000;
+					if(fundCost(rulebook, position, orders, cost, nextBuildReserve, milestone, maxBuy) && rulebook.build(position, seat, step))
 					{
 						orders.push_back(Raise{seat, step});
 						built = true;

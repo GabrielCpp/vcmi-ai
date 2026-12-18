@@ -317,5 +317,41 @@ TEST(Marshal, CapturesNeutralTownAndSkipsSuicideNeutralGuard)
 	EXPECT_FALSE(attackedSuicide);
 }
 
+TEST(Marshal, DoesNotRevisitPerHeroBoostAlreadyUsedByGeneral)
+{
+	Start start = makeBaseStart(16, 10);
+	start.day = 26;
+	TownSpec town = makeTown(100, Tile{2, 2, 0});
+	for(BuildingSpec & b : town.buildings)
+		b.built = true;
+	start.towns.push_back(town);
+	start.heroes.push_back(makeHero(1, Tile{4, 2, 0}, 30000, 1500));
+
+	PlaceSpec tower;
+	tower.id = 1366;
+	tower.tile = Tile{7, 2, 0};
+	tower.kind = "boost";
+	tower.seen = true;
+	tower.renewal = Renewal::PerHero;
+	tower.gift.might = 1.04;
+	tower.usedBy.push_back(1);
+	start.places.push_back(tower);
+
+	Atlas atlas(start);
+	const Position pos = first(atlas, 1);
+	const RatioOdds odds;
+	const Rulebook rulebook(atlas, odds);
+	MarshalState state;
+	const std::vector<Order> orders = planMarshalDay(rulebook, pos, state);
+
+	const Node towerNode = atlas.placeNode(0);
+	const bool revisited = std::any_of(orders.begin(), orders.end(), [&](const Order & o)
+	{
+		const auto * l = std::get_if<Leg>(&o);
+		return l && l->to == towerNode;
+	});
+	EXPECT_FALSE(revisited);
+}
+
 }
 }
