@@ -155,6 +155,11 @@ double levelGainOf(const CGHeroInstance & hero)
 	return vanguard::sim::levelGain(skills, odds, chargeOf(hero));
 }
 
+double shooterShareOf(const CGHeroInstance & hero)
+{
+	return shooterShare(hero);
+}
+
 vanguard::Boon boonOf(const CGHeroInstance & hero, SecondarySkill skill)
 {
 	vanguard::Boon out;

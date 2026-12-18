@@ -18,6 +18,7 @@
 #include "lib/battle/BattleAction.h"
 #include "lib/battle/BattleStateInfoForRetreat.h"
 #include "lib/battle/CPlayerBattleCallback.h"
+#include "lib/entities/hero/CHeroClass.h"
 #include "lib/entities/artifact/CArtifact.h"
 #include "lib/entities/artifact/CArtifactInstance.h"
 #include "lib/callback/CCallback.h"
@@ -25,6 +26,7 @@
 #include "lib/mapObjects/CGDwelling.h"
 #include "lib/mapObjects/CGHeroInstance.h"
 #include "lib/mapObjects/CGTownInstance.h"
+#include "lib/mapping/TerrainTile.h"
 #include "lib/networkPacks/Component.h"
 #include "lib/networkPacks/PacksForClient.h"
 #include "lib/networkPacks/PacksForClientBattle.h"
@@ -33,10 +35,12 @@
 #include "lib/spells/CSpellHandler.h"
 
 #include "vanguard/retreat.h"
+#include "vanguard/skill.h"
 #include "vanguard/kingdom/foresight.h"
 #include "vanguard/kingdom/kingdom.h"
 #include "vanguard/bred/campaigner.h"
 #include "vanguard/chooser/chooser.h"
+#include "vanguard/marshal/marshal.h"
 #include "vanguard/sim/loan.h"
 #include "vanguard/sim/sightings.h"
 #include "vanguard/sim/start.h"
@@ -198,6 +202,15 @@ void VanguardAI::choosePlanner()
 		}
 	}
 	const std::string choice = config.text("planner", "kingdom");
+	if(choice == "marshal")
+	{
+		vanguard::sim::MarshalOptions opts;
+		if(const auto rounds = config.integer("rounds"))
+			opts.rounds = std::max(1, *rounds);
+		planner = std::make_unique<vanguard::sim::Marshal>(makeScout(), std::make_shared<vanguard::sim::RatioOdds>(), opts);
+		logAi->info("Vanguard %s: marshal planner, %d rounds a turn", playerID.toString(), opts.rounds);
+		return;
+	}
 	if(choice == "chooser")
 	{
 		vanguard::sim::Bearing bearing;
@@ -641,21 +654,43 @@ int VanguardAI::pickSkill(ObjectInstanceID heroId, const std::vector<SecondarySk
 		return 0;
 
 	const auto started = std::chrono::steady_clock::now();
-	std::vector<vanguard::Boon> offers;
-	for(const SecondarySkill & skill : skills)
-		offers.push_back(boonOf(*hero, skill));
+	vanguard::SkillContext ctx;
+	const std::vector<const CGHeroInstance *> allHeroes = cb->getHeroesInfo();
+	const CGHeroInstance * strongest = hero;
+	for(const CGHeroInstance * other : allHeroes)
+		if(other && (strengthOf(*other) > strengthOf(*strongest) || (strengthOf(*other) == strengthOf(*strongest) && other->level > strongest->level)))
+			strongest = other;
+	ctx.isGeneral = allHeroes.size() <= 1 || strongest == hero;
+	ctx.magicClass = hero->getHeroClass() && hero->getHeroClass()->isMagicHero();
+	ctx.undead = hero->getHeroClass() && hero->getHeroClass()->faction == FactionID::NECROPOLIS;
+	ctx.shooterShare = shooterShareOf(*hero);
+	ctx.heroLevel = static_cast<int>(hero->level);
+	ctx.knownSkills = static_cast<int>(hero->secSkills.size());
 
-	VcmiGame game(*cb, playerID, busy, foes, handover, seen());
-	vanguard::Foresight foresight = vanguard::makeForesight();
-	const vanguard::Choice choice = foresight.choose(game, heroId.getNum(), offers);
+	const int3 mapSize = cb->getMapSize();
+	for(int z = 0; z < mapSize.z && !ctx.hasWater; ++z)
+		for(int y = 0; y < mapSize.y && !ctx.hasWater; y += 3)
+			for(int x = 0; x < mapSize.x && !ctx.hasWater; x += 3)
+			{
+				const TerrainTile * tile = cb->getTile(int3(x, y, z), false);
+				if(tile && tile->isWater())
+					ctx.hasWater = true;
+			}
+
+	std::vector<vanguard::SkillOffer> offers;
+	offers.reserve(skills.size());
+	for(const SecondarySkill & skill : skills)
+		offers.push_back({skill.toSkill()->getJsonKey(), static_cast<int>(hero->getSecSkillLevel(skill))});
+
+	const size_t pick = vanguard::pickBestSkill(ctx, offers);
 	const auto spent = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
 
 	for(size_t i = 0; i < skills.size(); ++i)
-		logAi->info("Vanguard %s: hero %d is offered %s, pace %.2f might %.2f gold %d, worth %.0f%s", playerID.toString(), heroId.getNum(),
-			skills[i].toSkill()->getJsonKey(), offers[i].pace, offers[i].might, static_cast<int>(offers[i].dailyGold), choice.worth[i],
-			i == choice.pick ? ", taken" : "");
+		logAi->info("Vanguard %s: hero %d is offered %s, pace 1.00 might 1.00 gold 0, worth %.0f%s", playerID.toString(), heroId.getNum(),
+			skills[i].toSkill()->getJsonKey(), vanguard::scoreSkill(ctx, offers[i]),
+			i == pick ? ", taken" : "");
 	logAi->info("Vanguard %s: skill choice for hero %d took %d ms", playerID.toString(), heroId.getNum(), static_cast<int>(spent));
-	return static_cast<int>(choice.pick);
+	return static_cast<int>(pick);
 }
 
 void VanguardAI::commanderGotLevel(const CCommanderInstance * commander, std::vector<ui32> skills, QueryID queryID)

@@ -14,7 +14,8 @@ vcmi-ai/
 │   └── planners/                 # independent planner implementations
 │       ├── kingdom/              # sight, judgement, intent, kingdom, foresight
 │       ├── bred/                 # breeder, objective, campaigner
-│       └── chooser/              # scorer, chooser
+│       ├── chooser/              # scorer, chooser
+│       └── marshal/              # economy, marshal (goal-tree, relay chaining, magic routing)
 ├── tools/
 │   └── sim-cli/                  # offline vanguard_sim CLI split by subcommand
 ├── plugins/                      # VCMI host plugins (-DEXTRA_AI_DIR=/work/plugins)

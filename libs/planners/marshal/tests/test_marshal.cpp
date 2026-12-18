@@ -1,0 +1,321 @@
+#include "vanguard/marshal/marshal.h"
+
+#include "vanguard/sim/atlas.h"
+#include "vanguard/sim/odds.h"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+
+namespace vanguard::sim
+{
+namespace
+{
+
+Start makeBaseStart(int width = 18, int height = 10)
+{
+	Start start;
+	start.day = 1;
+	start.ground.size = Tile{width, height, 1};
+	const size_t cells = static_cast<size_t>(width) * height;
+	start.ground.step.assign(cells, 100);
+	start.ground.road.assign(cells, 0);
+	start.ground.seen.assign(cells, 1);
+	start.ground.sides.assign(cells, EverySide);
+	start.ground.water.assign(cells, 0);
+	start.rules.heroCap = 8;
+	start.rules.hireCost[Res::Gold] = 2500;
+	start.rules.hireDaily = 1500;
+	start.rules.hireArmy = 500;
+	start.rules.hireToken = 50;
+	start.rules.bookCost = 500;
+	start.rules.sale[Res::Wood] = 100;
+	start.rules.sale[Res::Ore] = 100;
+	start.rules.sale[Res::Mercury] = 200;
+	start.rules.sale[Res::Sulfur] = 200;
+	start.rules.sale[Res::Crystal] = 200;
+	start.rules.sale[Res::Gems] = 200;
+	start.rules.price[Res::Wood] = 500;
+	start.rules.price[Res::Ore] = 500;
+	start.rules.price[Res::Mercury] = 1000;
+	start.rules.price[Res::Sulfur] = 1000;
+	start.rules.price[Res::Crystal] = 1000;
+	start.rules.price[Res::Gems] = 1000;
+	return start;
+}
+
+TownSpec makeTown(int id, Tile tile)
+{
+	TownSpec town;
+	town.id = id;
+	town.tile = tile;
+	town.held = true;
+	town.waiting = {10, 6, 4, 2, 1, 0, 0};
+
+	BuildingSpec village;
+	village.id = 10;
+	village.name = "villageHall";
+	village.built = true;
+	village.daily[Res::Gold] = 500;
+	town.buildings.push_back(village);
+
+	BuildingSpec townHall;
+	townHall.id = 11;
+	townHall.name = "townHall";
+	townHall.replaces = 10;
+	townHall.daily[Res::Gold] = 1000;
+	townHall.cost[Res::Gold] = 2500;
+	town.buildings.push_back(townHall);
+
+	BuildingSpec market;
+	market.id = 14;
+	market.name = "marketplace";
+	market.market = true;
+	market.cost[Res::Gold] = 500;
+	market.cost[Res::Wood] = 5;
+	town.buildings.push_back(market);
+
+	BuildingSpec guild1;
+	guild1.id = 0;
+	guild1.name = "mageGuild1";
+	guild1.guild = 1;
+	guild1.cost[Res::Gold] = 2000;
+	guild1.cost[Res::Wood] = 5;
+	guild1.cost[Res::Ore] = 5;
+	town.buildings.push_back(guild1);
+
+	BuildingSpec junk;
+	junk.id = 99;
+	junk.name = "tavernExtra";
+	junk.cost[Res::Gold] = 2000;
+	town.buildings.push_back(junk);
+
+	BuildingSpec dw0;
+	dw0.id = 30;
+	dw0.name = "tier1";
+	dw0.built = true;
+	dw0.level = 0;
+	dw0.growth = 12;
+	dw0.unitStrength = 80;
+	dw0.unitCost[Res::Gold] = 60;
+	dw0.kind = 1;
+	town.buildings.push_back(dw0);
+
+	BuildingSpec dw6;
+	dw6.id = 36;
+	dw6.name = "tier7";
+	dw6.level = 6;
+	dw6.growth = 1;
+	dw6.unitStrength = 5000;
+	dw6.unitCost[Res::Gold] = 3000;
+	dw6.kind = 7;
+	dw6.cost[Res::Gold] = 10000;
+	dw6.cost[Res::Gems] = 10;
+	town.buildings.push_back(dw6);
+
+	return town;
+}
+
+HeroSpec makeHero(int id, Tile tile, int64_t army, int points = 1500)
+{
+	HeroSpec hero;
+	hero.id = id;
+	hero.tile = tile;
+	hero.army = Army(army);
+	hero.points = points;
+	hero.daily = points;
+	hero.level = 1;
+	hero.might = 1.0;
+	hero.mana = 30;
+	hero.manaCap = 30;
+	return hero;
+}
+
+TEST(Marshal, TradesSurplusToFundPriorityTownHall)
+{
+	Start start = makeBaseStart();
+	start.purse[Res::Gold] = 1500;
+	start.purse[Res::Crystal] = 10;
+	start.towns.push_back(makeTown(100, Tile{2, 2, 0}));
+	start.heroes.push_back(makeHero(1, Tile{2, 2, 0}, 6000));
+
+	Atlas atlas(start);
+	const Position pos = first(atlas, 1);
+	const RatioOdds odds;
+	const Rulebook rulebook(atlas, odds);
+	MarshalState state;
+	const std::vector<Order> orders = planMarshalDay(rulebook, pos, state);
+
+	const bool sold = std::any_of(orders.begin(), orders.end(), [](const Order & o) { return std::holds_alternative<Sell>(o); });
+	const bool raisedHall = std::any_of(orders.begin(), orders.end(), [&](const Order & o)
+	{
+		const auto * r = std::get_if<Raise>(&o);
+		return r && start.towns[r->seat].buildings[r->building].id == 11;
+	});
+	EXPECT_TRUE(sold);
+	EXPECT_TRUE(raisedHall);
+}
+
+TEST(Marshal, StopsBuildingJunkOnceCoreBuildingsAreDone)
+{
+	Start start = makeBaseStart();
+	start.day = 25;
+	start.purse[Res::Gold] = 5000;
+	TownSpec town = makeTown(100, Tile{2, 2, 0});
+	for(BuildingSpec & b : town.buildings)
+		if(b.id != 99)
+			b.built = true;
+	start.towns.push_back(town);
+	start.heroes.push_back(makeHero(1, Tile{2, 2, 0}, 30000));
+
+	Atlas atlas(start);
+	const Position pos = first(atlas, 1);
+	const RatioOdds odds;
+	const Rulebook rulebook(atlas, odds);
+	MarshalState state;
+	const std::vector<Order> orders = planMarshalDay(rulebook, pos, state);
+
+	const bool builtJunk = std::any_of(orders.begin(), orders.end(), [&](const Order & o)
+	{
+		const auto * r = std::get_if<Raise>(&o);
+		return r && start.towns[r->seat].buildings[r->building].id == 99;
+	});
+	EXPECT_FALSE(builtJunk);
+}
+
+TEST(Marshal, CastsTownPortalToDefendThreatenedTown)
+{
+	Start start = makeBaseStart(28, 10);
+	start.day = 30;
+	TownSpec town = makeTown(100, Tile{2, 2, 0});
+	town.guild = 4;
+	town.garrison = Army(5000);
+	for(BuildingSpec & b : town.buildings)
+		b.built = true;
+	start.towns.push_back(town);
+
+	HeroSpec gen = makeHero(1, Tile{25, 2, 0}, 80000, 1500);
+	gen.book = true;
+	gen.mana = 50;
+	gen.manaCap = 50;
+	gen.spells.push_back(KnownSpell{"townPortal", 16, 3});
+	start.heroes.push_back(gen);
+
+	PlaceSpec rival;
+	rival.id = 500;
+	rival.tile = Tile{8, 2, 0};
+	rival.kind = "rival";
+	rival.seen = true;
+	rival.guard = 40000;
+	rival.reach = 1500;
+	start.places.push_back(rival);
+
+	Atlas atlas(start);
+	const Position pos = first(atlas, 1);
+	const RatioOdds odds;
+	const Rulebook rulebook(atlas, odds);
+	MarshalState state;
+	const std::vector<Order> orders = planMarshalDay(rulebook, pos, state);
+
+	const bool portaled = std::any_of(orders.begin(), orders.end(), [](const Order & o)
+	{
+		const auto * c = std::get_if<Cast>(&o);
+		return c && c->spell == "townPortal";
+	});
+	EXPECT_TRUE(portaled);
+}
+
+TEST(Marshal, RelaysTroopsAcrossTwoCouriersToGeneral)
+{
+	Start start = makeBaseStart(30, 6);
+	start.day = 20;
+	TownSpec town = makeTown(100, Tile{1, 2, 0});
+	town.garrison = Army(12000);
+	for(BuildingSpec & b : town.buildings)
+		b.built = true;
+	start.towns.push_back(town);
+
+	start.heroes.push_back(makeHero(1, Tile{24, 2, 0}, 40000, 1500));
+	start.heroes.push_back(makeHero(2, Tile{2, 2, 0}, 200, 1500));
+	start.heroes.push_back(makeHero(3, Tile{13, 2, 0}, 200, 1500));
+
+	Atlas atlas(start);
+	const Position pos = first(atlas, 1);
+	const RatioOdds odds;
+	const Rulebook rulebook(atlas, odds);
+	MarshalState state;
+	const std::vector<Order> orders = planMarshalDay(rulebook, pos, state);
+
+	int carries = 0;
+	bool handoffToMid = false;
+	bool handoffToGen = false;
+	for(const Order & o : orders)
+	{
+		if(const auto * c = std::get_if<Carry>(&o))
+		{
+			++carries;
+			if(c->captain == 1 && c->with == 2)
+				handoffToMid = true;
+			if(c->captain == 2 && c->with == 0)
+				handoffToGen = true;
+		}
+	}
+	EXPECT_GE(carries, 2);
+	EXPECT_TRUE(handoffToMid);
+	EXPECT_TRUE(handoffToGen);
+}
+
+TEST(Marshal, CapturesNeutralTownAndSkipsSuicideNeutralGuard)
+{
+	Start start = makeBaseStart(20, 10);
+	start.day = 5;
+	TownSpec town = makeTown(100, Tile{2, 2, 0});
+	for(BuildingSpec & b : town.buildings)
+		b.built = true;
+	start.towns.push_back(town);
+	start.heroes.push_back(makeHero(1, Tile{3, 2, 0}, 12000, 1500));
+
+	PlaceSpec suicide;
+	suicide.id = 200;
+	suicide.tile = Tile{5, 2, 0};
+	suicide.kind = "monster";
+	suicide.seen = true;
+	suicide.zone = true;
+	suicide.guard = 9000;
+	suicide.guardExperience = 5000;
+	start.places.push_back(suicide);
+
+	PlaceSpec freeTown;
+	freeTown.id = 201;
+	freeTown.tile = Tile{3, 7, 0};
+	freeTown.kind = "town";
+	freeTown.seen = true;
+	freeTown.owner = Owner::None;
+	freeTown.guard = 2000;
+	start.places.push_back(freeTown);
+
+	Atlas atlas(start);
+	const Position pos = first(atlas, 1);
+	const RatioOdds odds;
+	const Rulebook rulebook(atlas, odds);
+	MarshalState state;
+	const std::vector<Order> orders = planMarshalDay(rulebook, pos, state);
+
+	const Node townNode = atlas.placeNode(1);
+	const Node suicideNode = atlas.placeNode(0);
+	const bool wentTown = std::any_of(orders.begin(), orders.end(), [&](const Order & o)
+	{
+		const auto * l = std::get_if<Leg>(&o);
+		return l && l->to == townNode;
+	});
+	const bool attackedSuicide = std::any_of(orders.begin(), orders.end(), [&](const Order & o)
+	{
+		const auto * l = std::get_if<Leg>(&o);
+		return l && l->to == suicideNode;
+	});
+	EXPECT_TRUE(wentTown);
+	EXPECT_FALSE(attackedSuicide);
+}
+
+}
+}

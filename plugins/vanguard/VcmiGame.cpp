@@ -1275,25 +1275,103 @@ bool VcmiGame::cast(vanguard::ObjectId heroId, const std::string & spell, vangua
 	const SpellID id(decoded);
 	if(!hero->canCastThisSpell(id.toSpell()) || hero->mana < hero->getSpellCost(id.toSpell()))
 		return false;
-	const int mana = hero->mana;
+
+	int3 destination = posOf(target);
 	bool portal = false;
 	if(spell == "townPortal")
 	{
-		for(const CGTownInstance * town : cb.getTownsInfo())
-			if(town && town->getOwner() == player && tileOf(town->visitablePos()) == target)
+		const int earthLevel = hero->getSecSkillLevel(SecondarySkill::EARTH_MAGIC);
+		const int mpNeed = earthLevel >= 3 ? 200 : 300;
+		if(static_cast<int>(hero->movementPointsRemaining()) < mpNeed)
+			return false;
+		const CGTownInstance * town = nullptr;
+		for(const CGTownInstance * candidate : cb.getTownsInfo())
+			if(candidate && candidate->getOwner() == player && tileOf(candidate->visitablePos()) == target)
 			{
-				handover.expectPortal(town->id);
-				portal = true;
+				town = candidate;
 				break;
 			}
+		if(!town)
+			return false;
+		if(const CGHeroInstance * visitor = town->getVisitingHero())
+		{
+			if(visitor == hero)
+				return false;
+			if(visitor->getOwner() != player)
+				return false;
+			if(!town->getGarrisonHero())
+			{
+				seen.reset();
+				cb.swapGarrisonHero(town);
+				settle();
+				town = ourTown(town->id.getNum());
+				hero = ourHero(heroId);
+			}
+			else
+			{
+				clearWay(heroId, town->visitablePos());
+				town = ourTown(town->id.getNum());
+				hero = ourHero(heroId);
+			}
+			if(!town || !hero || town->getVisitingHero() != nullptr)
+				return false;
+		}
+		handover.expectPortal(town->id);
+		portal = true;
+		destination = town->visitablePos();
 	}
+	else if(spell == "dimensionDoor")
+	{
+		const int airLevel = hero->getSecSkillLevel(SecondarySkill::AIR_MAGIC);
+		const int mpNeed = airLevel >= 3 ? 200 : 300;
+		if(static_cast<int>(hero->movementPointsRemaining()) <= mpNeed)
+			return false;
+		const int3 stand = hero->getSightCenter();
+		const TerrainTile * curr = cb.getTile(stand, false);
+		if(!curr || destination.z != stand.z)
+			return false;
+		const auto validLanding = [&](const int3 & p)
+		{
+			if(p.z != stand.z || std::abs(p.x - stand.x) > 9 || std::abs(p.y - stand.y) > 8)
+				return false;
+			const TerrainTile * dest = cb.getTile(p, false);
+			return dest && !dest->blocked() && dest->isClear(curr) && !cb.isTileGuardedUnchecked(p);
+		};
+		if(!validLanding(destination))
+		{
+			int3 best(-1, -1, -1);
+			int bestDist = 1000000;
+			const int3 size = cb.getMapSize();
+			for(int dy = -2; dy <= 2; ++dy)
+				for(int dx = -2; dx <= 2; ++dx)
+				{
+					const int3 p(destination.x + dx, destination.y + dy, destination.z);
+					if(p.x < 0 || p.y < 0 || p.x >= size.x || p.y >= size.y)
+						continue;
+					if(!validLanding(p))
+						continue;
+					const int dist = std::abs(dx) + std::abs(dy);
+					if(dist < bestDist)
+					{
+						bestDist = dist;
+						best = p;
+					}
+				}
+			if(!best.isValid())
+				return false;
+			destination = best;
+		}
+	}
+
+	const int mana = hero->mana;
+	const int3 beforePos = hero->visitablePos();
 	seen.reset();
-	cb.castSpell(hero, id, posOf(target));
+	cb.castSpell(hero, id, destination);
 	settle();
 	if(portal)
 		handover.forgetPortal();
 	const CGHeroInstance * after = ourHero(heroId);
-	return after && after->mana < mana;
+	return after && (after->mana < mana || after->visitablePos() != beforePos);
 }
 
 bool VcmiGame::buyArtifact(vanguard::ObjectId heroId, vanguard::ObjectId marketId, const std::string & artifact)

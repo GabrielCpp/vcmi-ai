@@ -22,6 +22,7 @@ add_subdirectory(bridge)
 add_subdirectory(planners/kingdom)
 add_subdirectory(planners/bred)
 add_subdirectory(planners/chooser)
+add_subdirectory(planners/marshal)
 
 if(VANGUARD_LIBS_STANDALONE AND DEFINED GTEST_DIR)
 	set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
@@ -40,6 +41,7 @@ if(VANGUARD_LIBS_STANDALONE AND DEFINED GTEST_DIR)
 		domain/tests/test_regroup.cpp
 		domain/tests/test_passage.cpp
 		domain/tests/test_retreat.cpp
+		domain/tests/test_skill.cpp
 		planners/kingdom/tests/test_sight.cpp
 		planners/kingdom/tests/test_judgement.cpp
 		planners/kingdom/tests/test_intent.cpp
@@ -73,6 +75,7 @@ if(VANGUARD_LIBS_STANDALONE AND DEFINED GTEST_DIR)
 		planners/bred/tests/test_campaigner.cpp
 		planners/chooser/tests/test_scorer.cpp
 		planners/chooser/tests/test_chooser.cpp
+		planners/marshal/tests/test_marshal.cpp
 	)
 	target_include_directories(vanguard_core_tests PRIVATE
 		${CMAKE_CURRENT_SOURCE_DIR}/sim/tests
@@ -86,6 +89,7 @@ if(VANGUARD_LIBS_STANDALONE AND DEFINED GTEST_DIR)
 		vanguard_planner_kingdom
 		vanguard_planner_bred
 		vanguard_planner_chooser
+		vanguard_planner_marshal
 		gtest
 		gtest_main
 	)

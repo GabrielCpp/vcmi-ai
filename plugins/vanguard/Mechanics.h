@@ -17,4 +17,5 @@ const std::array<ArtifactID, 3> & warMachines();
 double castMightOf(const CGHeroInstance & hero);
 bool castsOf(const CGHeroInstance & hero);
 double levelGainOf(const CGHeroInstance & hero);
+double shooterShareOf(const CGHeroInstance & hero);
 vanguard::Boon boonOf(const CGHeroInstance & hero, SecondarySkill skill);
