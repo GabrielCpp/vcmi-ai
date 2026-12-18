@@ -96,6 +96,7 @@ def add_planner_args(
     parser.add_argument("--rivalry", type=Path, default=None, help="key=value file setting enemy hero model")
     parser.add_argument("--hazard", type=Path, default=None, help="key=value file setting chooser holding-loss hazard")
     parser.add_argument("--scorer", type=Path, default=None, help="key=value file setting chooser scorer weights")
+    parser.add_argument("--loan-plan", type=Path, default=None, help="measurement-only milestone file lending Vanguard a long-term holding plan")
 
 
 def planner_cli_args(args: argparse.Namespace, *, force_rolling: bool = False) -> list[str]:
@@ -156,6 +157,8 @@ def planner_cli_args(args: argparse.Namespace, *, force_rolling: bool = False) -
         cli += ["--hazard", str(args.hazard.resolve())]
     if args.scorer:
         cli += ["--scorer", str(args.scorer.resolve())]
+    if getattr(args, "loan_plan", None):
+        cli += ["--loan-plan", str(args.loan_plan.resolve())]
     return cli
 
 
@@ -173,6 +176,8 @@ def vanguard_config_entries(args: argparse.Namespace) -> dict[str, str]:
         entries["hazard"] = read_pairs(args.hazard)
     if args.scorer:
         entries["scorer"] = read_pairs(args.scorer)
+    if getattr(args, "loan_plan", None):
+        entries["loan_plan"] = "/arena/loan.txt"
     if args.profile:
         entries["profile"] = args.profile
     if args.tune:

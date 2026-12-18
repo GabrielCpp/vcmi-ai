@@ -70,6 +70,16 @@ def test_effective_ai_seats_routes_nullkiller_planner() -> None:
     assert effective_ai_seats(["Vanguard", "Nullkiller2"], "nullkiller") == ["NullkillerBench", "Nullkiller2"]
 
 
+def test_loan_plan_sets_config_and_cli_arg(tmp_path: Path) -> None:
+    loan = tmp_path / "loan.txt"
+    loan.write_text("2 mine 9 9 0\n")
+    args = _parse(["--planner", "bred", "--loan-plan", str(loan)])
+    entries = vanguard_config_entries(args)
+    assert entries["loan_plan"] == "/arena/loan.txt"
+    cli = planner_cli_args(args)
+    assert "--loan-plan" in cli
+
+
 def test_planner_cli_args_roundtrip() -> None:
     args = _parse([
         "--planner", "bred",

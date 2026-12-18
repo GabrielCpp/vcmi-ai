@@ -14,6 +14,7 @@ add_library(vanguard_sim STATIC
 	src/land.cpp
 	src/campaign.cpp
 	src/worth.cpp
+	src/loan.cpp
 	src/legs.cpp
 )
 target_include_directories(vanguard_sim PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)

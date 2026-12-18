@@ -298,6 +298,8 @@ bool Campaigner::playRound(Game & game, int round, TurnReport & report)
 	carriedPlan.habits.buyAll = drill.buyAll;
 	if(drill.itinerary)
 		keepOpen(carriedPlan, season.first, atlas);
+	if(!drill.loan.empty())
+		seedLoan(carriedPlan, rulebook, season.first, drill.loan);
 	if(drill.strongestLeads)
 		season.lead = leader(season.first, carriedPlan.lead, LeaderKeep);
 	std::vector<Ruling> rulings;

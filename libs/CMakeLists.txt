@@ -62,6 +62,7 @@ if(VANGUARD_LIBS_STANDALONE AND DEFINED GTEST_DIR)
 		sim/tests/test_sightings.cpp
 		sim/tests/test_rivalry.cpp
 		sim/tests/test_hazard.cpp
+		sim/tests/test_loan.cpp
 		sim/tests/test_legs.cpp
 		bridge/tests/test_stage.cpp
 		bridge/tests/test_trial.cpp

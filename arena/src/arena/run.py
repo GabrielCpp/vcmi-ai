@@ -73,6 +73,8 @@ def prepare(args: argparse.Namespace) -> tuple[Path, str]:
             shutil.copy(source, config / name)
     hide_window(config / "settings.json", args.difficulty)
     enable_mods(config / "modSettings.json", [mod.name for mod in args.mod])
+    if getattr(args, "loan_plan", None):
+        shutil.copy(args.loan_plan, run / "loan.txt")
     write_vanguard_config(run / "vanguard.cfg", vanguard_config_entries(args))
     if args.map.suffix == ".vsgm1":
         (data / "Saves/arena").mkdir()

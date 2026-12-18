@@ -33,6 +33,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         include_rolling=False,
     )
     parser.add_argument("--order", choices=["a", "b", "both"], default="both", help="the seat orders played: a, b or both")
+    parser.add_argument("--loan-dir", type=Path, default=None, help="measurement-only folder holding <game>.txt milestone plans")
     parser.add_argument("--build", type=Path, default=None, help="the build folder that holds the client and the plugins")
     return parser.parse_args(argv)
 
@@ -72,6 +73,10 @@ def play(args: argparse.Namespace, game: tuple[Path, list[str], str]) -> dict[st
         "--cpu-shares", str(args.cpu_shares),
         *planner_cli_args(args, force_rolling=True),
     ]
+    if args.loan_dir:
+        loan_file = args.loan_dir.resolve() / f"{name}.txt"
+        if loan_file.exists():
+            command += ["--loan-plan", str(loan_file)]
     if args.build:
         command += ["--build", str(args.build)]
     with (args.out / f"{name}.log").open("w") as log:

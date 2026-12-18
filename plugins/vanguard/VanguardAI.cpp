@@ -34,6 +34,7 @@
 #include "vanguard/kingdom/kingdom.h"
 #include "vanguard/bred/campaigner.h"
 #include "vanguard/chooser/chooser.h"
+#include "vanguard/sim/loan.h"
 #include "vanguard/sim/sightings.h"
 #include "vanguard/sim/start.h"
 
@@ -312,6 +313,21 @@ void VanguardAI::choosePlanner()
 	const double reveal = std::max(0.0, config.real("reveal").value_or(BredReveal));
 	if(reveal > 0.0)
 		worth = std::make_shared<vanguard::sim::RevealWorth>(worth, reveal);
+	if(const auto loanPath = config.text("loan_plan"))
+	{
+		std::ifstream in(*loanPath);
+		if(in)
+		{
+			drill.loan = vanguard::sim::readLoan(in);
+			if(!drill.loan.empty())
+			{
+				worth = std::make_shared<vanguard::sim::LoanWorth>(worth, drill.loan);
+				logAi->info("Vanguard %s: loaded %zu loan milestones from %s", playerID.toString(), drill.loan.milestones.size(), *loanPath);
+			}
+		}
+		else
+			logAi->error("Vanguard %s: loan_plan not readable: %s", playerID.toString(), *loanPath);
+	}
 	std::shared_ptr<const vanguard::sim::Reckoning> reckoning = std::make_shared<vanguard::sim::LastEvening>();
 	if(!drill.judged)
 		reckoning = std::make_shared<vanguard::sim::EveryEvening>();

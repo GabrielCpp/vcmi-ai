@@ -4,6 +4,7 @@
 #include "vanguard/sim/beyond.h"
 #include "vanguard/bred/breeder.h"
 #include "vanguard/bred/objective.h"
+#include "vanguard/sim/loan.h"
 #include "vanguard/sim/worth.h"
 
 #include <chrono>
@@ -73,6 +74,7 @@ struct Drill
 	bool itinerary = false;
 	bool objective = false;
 	double boldness = MeasuredBoldness;
+	Loan loan{};
 };
 
 int horizon(const Drill & drill, int day);
