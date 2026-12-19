@@ -288,6 +288,12 @@ sim::HeroSpec heroSpecOf(const CGHeroInstance & hero)
 	out.guildCap = hero.maxSpellLevel();
 	out.castMight = castMightOf(hero);
 	out.casts = castsOf(hero);
+	for(const auto & [slot, info] : hero.artifactsWorn)
+		if(info.getArt() && !info.locked && slot != ArtifactPosition::SPELLBOOK && slot != ArtifactPosition::MACH1 && slot != ArtifactPosition::MACH2 && slot != ArtifactPosition::MACH3 && slot != ArtifactPosition::MACH4)
+			++out.artifacts;
+	for(const auto & info : hero.artifactsInBackpack)
+		if(info.getArt() && !info.locked)
+			++out.artifacts;
 	for(const ArtifactID & id : warMachines())
 		if(hero.hasArt(id))
 			out.machines.push_back(id.toArtifact()->getJsonKey());

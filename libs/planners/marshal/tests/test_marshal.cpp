@@ -371,7 +371,7 @@ TEST(Marshal, DoesNotHireSuicideScoutAtCampedEmptyTownAndAvoidsThreatZone)
 	rival.tile = Tile{5, 2, 0};
 	rival.kind = "rival";
 	rival.seen = true;
-	rival.guard = 5000;
+	rival.guard = 50000;
 	rival.reach = 1500;
 	start.places.push_back(rival);
 
@@ -480,6 +480,122 @@ TEST(Marshal, DoesNotYoyoBackToMageGuildAfterLearningSpells)
 		return l && l->captain == 0 && l->to == homeNode;
 	});
 	EXPECT_FALSE(wentHome);
+}
+
+TEST(Marshal, RetakesNearestTownImmediatelyWhenZeroTownsRemain)
+{
+	Start start = makeBaseStart(30, 10);
+	start.day = 73;
+	start.heroes.push_back(makeHero(1, Tile{3, 2, 0}, 300000, 1500));
+
+	PlaceSpec pile;
+	pile.id = 810;
+	pile.tile = Tile{5, 2, 0};
+	pile.kind = "pile";
+	pile.seen = true;
+	pile.gift.once[Res::Gold] = 5000;
+	start.places.push_back(pile);
+
+	PlaceSpec lostTown;
+	lostTown.id = 811;
+	lostTown.tile = Tile{26, 2, 0};
+	lostTown.kind = "town";
+	lostTown.owner = Owner::Other;
+	lostTown.seen = true;
+	lostTown.guard = 150000;
+	start.places.push_back(lostTown);
+
+	Atlas atlas(start);
+	const Position pos = first(atlas, 1);
+	const RatioOdds odds;
+	const Rulebook rulebook(atlas, odds);
+	MarshalState state;
+	const std::vector<Order> orders = planMarshalDay(rulebook, pos, state);
+
+	const Node townNode = atlas.placeNode(1);
+	const bool headedTown = std::any_of(orders.begin(), orders.end(), [&](const Order & o)
+	{
+		const auto * l = std::get_if<Leg>(&o);
+		return l && l->captain == 0 && l->to == townNode;
+	});
+	EXPECT_TRUE(headedTown);
+}
+
+TEST(Marshal, RefillsCriticallyLowManaAtMagicWell)
+{
+	Start start = makeBaseStart(20, 10);
+	start.day = 40;
+	TownSpec home = makeTown(100, Tile{1, 1, 0});
+	for(BuildingSpec & b : home.buildings)
+		b.built = true;
+	start.towns.push_back(home);
+
+	HeroSpec gen = makeHero(1, Tile{6, 5, 0}, 100000, 1500);
+	gen.book = true;
+	gen.casts = true;
+	gen.spellTier = 2;
+	gen.mana = 3;
+	gen.manaCap = 80;
+	start.heroes.push_back(gen);
+
+	PlaceSpec well;
+	well.id = 820;
+	well.tile = Tile{10, 5, 0};
+	well.kind = "well";
+	well.seen = true;
+	start.places.push_back(well);
+
+	PlaceSpec mine;
+	mine.id = 821;
+	mine.tile = Tile{8, 5, 0};
+	mine.kind = "mine";
+	mine.seen = true;
+	mine.gift.daily[Res::Wood] = 2;
+	start.places.push_back(mine);
+
+	Atlas atlas(start);
+	const Position pos = first(atlas, 1);
+	const RatioOdds odds;
+	const Rulebook rulebook(atlas, odds);
+	MarshalState state;
+	const std::vector<Order> orders = planMarshalDay(rulebook, pos, state);
+
+	const Node wellNode = atlas.placeNode(0);
+	const bool visitedWell = std::any_of(orders.begin(), orders.end(), [&](const Order & o)
+	{
+		const auto * l = std::get_if<Leg>(&o);
+		return l && l->captain == 0 && l->to == wellNode;
+	});
+	EXPECT_TRUE(visitedWell);
+}
+
+TEST(Marshal, ScoutDeliversArtifactsToGeneral)
+{
+	Start start = makeBaseStart(20, 10);
+	start.day = 30;
+	TownSpec home = makeTown(100, Tile{1, 1, 0});
+	for(BuildingSpec & b : home.buildings)
+		b.built = true;
+	start.towns.push_back(home);
+
+	start.heroes.push_back(makeHero(1, Tile{10, 5, 0}, 80000, 1500));
+	HeroSpec scout = makeHero(2, Tile{6, 5, 0}, 200, 1500);
+	scout.artifacts = 3;
+	start.heroes.push_back(scout);
+
+	Atlas atlas(start);
+	const Position pos = first(atlas, 1);
+	const RatioOdds odds;
+	const Rulebook rulebook(atlas, odds);
+	MarshalState state;
+	const std::vector<Order> orders = planMarshalDay(rulebook, pos, state);
+
+	const bool delivered = std::any_of(orders.begin(), orders.end(), [](const Order & o)
+	{
+		const auto * c = std::get_if<Carry>(&o);
+		return c && c->captain == 1 && c->with == 0;
+	});
+	EXPECT_TRUE(delivered);
 }
 
 }

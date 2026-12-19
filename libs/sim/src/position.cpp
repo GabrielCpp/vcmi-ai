@@ -108,6 +108,7 @@ Position first(const Atlas & atlas, uint64_t seed)
 		captain.castMight = hero.castMight;
 		captain.casts = hero.casts;
 		captain.spellTier = std::max(hero.spellTier, hero.casts ? 1 : 0);
+		captain.artifacts = hero.artifacts;
 		captain.machines = hero.machines;
 		for(const std::string & key : hero.machines)
 			for(const TownSpec & town : start.towns)

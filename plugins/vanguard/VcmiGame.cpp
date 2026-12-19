@@ -69,6 +69,17 @@ SlotID keptSlot(const CGHeroInstance & hero)
 	return keep;
 }
 
+bool hasTransferableArtifacts(const CGHeroInstance & hero)
+{
+	for(const auto & [slot, info] : hero.artifactsWorn)
+		if(info.getArt() && !info.locked && slot != ArtifactPosition::SPELLBOOK && slot != ArtifactPosition::MACH1 && slot != ArtifactPosition::MACH2 && slot != ArtifactPosition::MACH3 && slot != ArtifactPosition::MACH4)
+			return true;
+	for(const auto & info : hero.artifactsInBackpack)
+		if(info.getArt() && !info.locked)
+			return true;
+	return false;
+}
+
 bool laden(const CGHeroInstance & hero)
 {
 	int64_t count = 0;
@@ -1041,7 +1052,7 @@ vanguard::MoveResult VcmiGame::carry(vanguard::ObjectId fromId, vanguard::Object
 		if(!from || !to)
 			return from ? vanguard::MoveResult::Stuck : vanguard::MoveResult::HeroLost;
 	}
-	if(!laden(*from))
+	if(!laden(*from) && !hasTransferableArtifacts(*from))
 		return vanguard::MoveResult::Stuck;
 
 	const ui64 before = from->getArmyStrength();
