@@ -1021,5 +1021,152 @@ TEST(Marshal, ImmediatelyRehiresSurrenderedHeroWithLargeArmyFromTavern)
 	EXPECT_TRUE(rescued);
 }
 
+TEST(Marshal, HarvestsOwnedOutsideDwellingWithAffordableStock)
+{
+	Start start = makeBaseStart(20, 10);
+	start.day = 15;
+	start.purse[Res::Gold] = 10000;
+
+	TownSpec home = makeTown(100, Tile{2, 2, 0});
+	for(BuildingSpec & b : home.buildings)
+		b.built = true;
+	start.towns.push_back(home);
+	start.heroes.push_back(makeHero(1, Tile{4, 2, 0}, 30000, 1500));
+	start.heroes.push_back(makeHero(2, Tile{6, 2, 0}, 400, 1500));
+
+	PlaceSpec ownedDwelling;
+	ownedDwelling.id = 940;
+	ownedDwelling.tile = Tile{9, 2, 0};
+	ownedDwelling.kind = "dwelling";
+	ownedDwelling.owner = Owner::Us;
+	ownedDwelling.renewal = Renewal::Weekly;
+	ownedDwelling.seen = true;
+	Units u;
+	u.available = 4;
+	u.growth = 4;
+	u.unitStrength = 900;
+	u.unitCost[Res::Gold] = 500;
+	ownedDwelling.gift.units.push_back(u);
+	start.places.push_back(ownedDwelling);
+
+	Atlas atlas(start);
+	const Position pos = first(atlas, 1);
+	const RatioOdds odds;
+	const Rulebook rulebook(atlas, odds);
+	MarshalState state;
+	state.general = 1;
+	const std::vector<Order> orders = planMarshalDay(rulebook, pos, state);
+
+	const Node dwNode = atlas.placeNode(0);
+	const bool visited = std::any_of(orders.begin(), orders.end(), [&](const Order & o)
+	{
+		const auto * l = std::get_if<Leg>(&o);
+		return l && l->to == dwNode;
+	});
+	EXPECT_TRUE(visited);
+}
+
+TEST(Marshal, UsesOffensiveTownPortalToStrikeEnemyHeroThisTurn)
+{
+	Start start = makeBaseStart(36, 8);
+	start.day = 45;
+	start.rules.portalExpert.taken = 200;
+
+	TownSpec back = makeTown(100, Tile{2, 4, 0});
+	for(BuildingSpec & b : back.buildings)
+		b.built = true;
+	start.towns.push_back(back);
+
+	TownSpec front = makeTown(101, Tile{30, 4, 0});
+	for(BuildingSpec & b : front.buildings)
+		b.built = true;
+	start.towns.push_back(front);
+
+	HeroSpec gen = makeHero(1, Tile{3, 4, 0}, 120000, 1500);
+	gen.level = 12;
+	gen.casts = true;
+	gen.book = true;
+	gen.mana = 60;
+	gen.manaCap = 80;
+	gen.spells.push_back(KnownSpell{"townPortal", 12, 3});
+	start.heroes.push_back(gen);
+
+	PlaceSpec rival;
+	rival.id = 950;
+	rival.tile = Tile{34, 4, 0};
+	rival.kind = "rival";
+	rival.seen = true;
+	rival.guard = 80000;
+	rival.reach = 1500;
+	start.places.push_back(rival);
+
+	Atlas atlas(start);
+	const Position pos = first(atlas, 1);
+	const RatioOdds odds;
+	const Rulebook rulebook(atlas, odds);
+	MarshalState state;
+	state.general = 1;
+	const std::vector<Order> orders = planMarshalDay(rulebook, pos, state);
+
+	const Node frontNode = atlas.seatNode(1);
+	const Node rivalNode = atlas.placeNode(0);
+	const bool portaledFront = std::any_of(orders.begin(), orders.end(), [&](const Order & o)
+	{
+		const auto * c = std::get_if<Cast>(&o);
+		return c && c->spell == "townPortal" && c->node == frontNode;
+	});
+	const bool struckRival = std::any_of(orders.begin(), orders.end(), [&](const Order & o)
+	{
+		const auto * l = std::get_if<Leg>(&o);
+		return l && l->to == rivalNode;
+	});
+	EXPECT_TRUE(portaledFront);
+	EXPECT_TRUE(struckRival);
+}
+
+TEST(Marshal, GeneralDoesNotParkInEvenEnemyFirstStrikeRange)
+{
+	Start start = makeBaseStart(30, 8);
+	start.day = 40;
+	TownSpec home = makeTown(100, Tile{2, 4, 0});
+	for(BuildingSpec & b : home.buildings)
+		b.built = true;
+	start.towns.push_back(home);
+	start.heroes.push_back(makeHero(1, Tile{6, 4, 0}, 80000, 1500));
+
+	PlaceSpec bait;
+	bait.id = 960;
+	bait.tile = Tile{14, 4, 0};
+	bait.kind = "pile";
+	bait.seen = true;
+	bait.gift.once[Res::Gold] = 2000;
+	start.places.push_back(bait);
+
+	PlaceSpec rival;
+	rival.id = 961;
+	rival.tile = Tile{26, 4, 0};
+	rival.kind = "rival";
+	rival.seen = true;
+	rival.guard = 78000;
+	rival.reach = 1500;
+	start.places.push_back(rival);
+
+	Atlas atlas(start);
+	const Position pos = first(atlas, 1);
+	const RatioOdds odds;
+	const Rulebook rulebook(atlas, odds);
+	MarshalState state;
+	state.general = 1;
+	const std::vector<Order> orders = planMarshalDay(rulebook, pos, state);
+
+	const Node baitNode = atlas.placeNode(0);
+	const bool tookBait = std::any_of(orders.begin(), orders.end(), [&](const Order & o)
+	{
+		const auto * l = std::get_if<Leg>(&o);
+		return l && l->to == baitNode;
+	});
+	EXPECT_FALSE(tookBait);
+}
+
 }
 }

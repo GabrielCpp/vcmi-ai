@@ -8,10 +8,10 @@ namespace
 
 constexpr double HeroFleeRatio = 0.45;
 constexpr double NeutralFleeRatio = 0.25;
-constexpr double SurrenderValueRatio = 0.45;
+constexpr double SurrenderValueRatio = 0.75;
 constexpr int64_t MajorArmyFloor = 15000;
 constexpr int64_t CourierBleedFloor = 6000;
-constexpr int64_t SurrenderMinArmy = 25000;
+constexpr int64_t SurrenderMinArmy = 18000;
 constexpr int64_t HireReserve = 2500;
 
 }
@@ -28,7 +28,7 @@ RetreatVerdict decideRetreat(const BattleSituation & situation)
 	{
 		if(ratio >= HeroFleeRatio)
 			return RetreatVerdict::Fight;
-		const bool valuableHero = situation.heroLevel >= 5 || situation.artifacts >= 3;
+		const bool valuableHero = situation.heroLevel >= 4 || situation.artifacts >= 2;
 		if(valuableHero && situation.canSurrender && situation.surrenderCost >= 0 && situation.gold >= situation.surrenderCost + HireReserve)
 		{
 			const bool worthCost = situation.ourStrength >= SurrenderMinArmy

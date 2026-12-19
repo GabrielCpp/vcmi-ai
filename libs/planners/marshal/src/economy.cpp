@@ -658,11 +658,32 @@ void runEconomy(const Rulebook & rulebook, Position & position, std::vector<Orde
 	};
 
 	const bool tradeForTroops = position.day <= 14 || ((position.day - 1) % 7 == 0) || position.day >= 21;
+	int64_t outsideDwellingGold = 0;
+	if(position.day >= 14)
+	{
+		const Atlas & atlas = rulebook.atlas();
+		for(Node n = 0; n < atlas.size(); ++n)
+		{
+			const PlaceSpec * p = atlas.place(n);
+			if(!p || p->kind != "dwelling" || !(position.marks[n] & Ours))
+				continue;
+			const int base = atlas.unitsBase(n);
+			for(size_t i = 0; i < p->gift.units.size(); ++i)
+			{
+				const int avail = position.stock[base + static_cast<int>(i)];
+				const Units & u = p->gift.units[i];
+				if(avail > 0 && u.unitStrength >= 400)
+					outsideDwellingGold += static_cast<int64_t>(avail) * u.unitCost[Res::Gold];
+			}
+		}
+		outsideDwellingGold = std::min<int64_t>(outsideDwellingGold, 6000);
+	}
+	const int64_t troopKeep = holdForBuild + (position.purse[Res::Gold] > holdForBuild + outsideDwellingGold + 4000 ? outsideDwellingGold : 0);
 	if(cap >= 0 && !doomedTown(cap))
-		recruitSeat(rulebook, position, orders, cap, holdForBuild, nextBuildReserve, tradeForTroops);
+		recruitSeat(rulebook, position, orders, cap, troopKeep, nextBuildReserve, tradeForTroops);
 	for(int seat = 0; seat < seats; ++seat)
 		if(seat != cap && rulebook.holds(position, seat) && !doomedTown(seat))
-			recruitSeat(rulebook, position, orders, seat, holdForBuild, nextBuildReserve, tradeForTroops);
+			recruitSeat(rulebook, position, orders, seat, troopKeep, nextBuildReserve, tradeForTroops);
 }
 
 }
