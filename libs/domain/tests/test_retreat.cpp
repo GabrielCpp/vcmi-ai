@@ -66,11 +66,25 @@ TEST(Retreat, BleedsEnemyInsteadOfDeletingMajorArmyWhenSurrenderTooCostly)
 	EXPECT_EQ(decideRetreat(situation), RetreatVerdict::Fight);
 }
 
-TEST(Retreat, RetreatsMajorArmyOnlyWhenHopelesslyOutmatched)
+TEST(Retreat, BleedsEnemyInsteadOfDeletingLargeArmyEvenWhenOutnumbered)
 {
 	BattleSituation situation;
-	situation.ourStrength = 15000;
+	situation.ourStrength = 45000;
+	situation.enemyStrength = 600000;
+	situation.heroLevel = 1;
+	situation.hasEnemyHero = true;
+	situation.canRetreat = true;
+	situation.canSurrender = false;
+
+	EXPECT_EQ(decideRetreat(situation), RetreatVerdict::Fight);
+}
+
+TEST(Retreat, RetreatsLeveledHeroOnceRemainingArmyIsSmall)
+{
+	BattleSituation situation;
+	situation.ourStrength = 10000;
 	situation.enemyStrength = 200000;
+	situation.heroLevel = 8;
 	situation.hasEnemyHero = true;
 	situation.canRetreat = true;
 	situation.canSurrender = false;

@@ -586,7 +586,20 @@ void runEconomy(const Rulebook & rulebook, Position & position, std::vector<Orde
 	{
 		if(!townThreatened(rulebook, position, seat, 1))
 			continue;
-		if(position.seats[seat].garrison.total() < 3000)
+		const int64_t gar = position.seats[seat].garrison.total();
+		if(gar < 8000)
+			continue;
+		const Node home = rulebook.atlas().seatNode(seat);
+		int64_t biggestFoe = 0;
+		for(Node rival : rulebook.atlas().rivals())
+		{
+			if(!(position.marks[rival] & Known) || (position.marks[rival] & Fallen))
+				continue;
+			const int eta = rulebook.threat(position, rival, home);
+			if(eta >= 0 && eta <= 1)
+				biggestFoe = std::max(biggestFoe, rulebook.guardAt(position, rival));
+		}
+		if(biggestFoe > 0 && rulebook.meeting().chance(gar, biggestFoe) < 0.30)
 			continue;
 		bool defenderPresent = false;
 		for(int c = 0; c < static_cast<int>(position.captains.size()); ++c)
@@ -603,11 +616,32 @@ void runEconomy(const Rulebook & rulebook, Position & position, std::vector<Orde
 
 	equipTownHeroes(rulebook, position, orders, general, holdForBuild);
 
+	auto doomedTown = [&](int seat)
+	{
+		if(general >= 0 && rulebook.seatUnder(position, general) == seat)
+			return false;
+		if(!townThreatened(rulebook, position, seat, 2))
+			return false;
+		const Node home = rulebook.atlas().seatNode(seat);
+		int64_t biggestFoe = 0;
+		for(Node rival : rulebook.atlas().rivals())
+		{
+			if(!(position.marks[rival] & Known) || (position.marks[rival] & Fallen))
+				continue;
+			const int eta = rulebook.threat(position, rival, home);
+			if(eta >= 0 && eta <= 2)
+				biggestFoe = std::max(biggestFoe, rulebook.guardAt(position, rival));
+		}
+		const int64_t gar = position.seats[seat].garrison.total();
+		const int64_t potential = gar + waitingValue(rulebook, position, seat, 0);
+		return biggestFoe > 0 && rulebook.meeting().chance(potential, biggestFoe) < 0.55;
+	};
+
 	const bool tradeForTroops = position.day <= 14 || ((position.day - 1) % 7 == 0) || position.day >= 21;
-	if(cap >= 0)
+	if(cap >= 0 && !doomedTown(cap))
 		recruitSeat(rulebook, position, orders, cap, holdForBuild, nextBuildReserve, tradeForTroops);
 	for(int seat = 0; seat < seats; ++seat)
-		if(seat != cap && rulebook.holds(position, seat))
+		if(seat != cap && rulebook.holds(position, seat) && !doomedTown(seat))
 			recruitSeat(rulebook, position, orders, seat, holdForBuild, nextBuildReserve, tradeForTroops);
 }
 

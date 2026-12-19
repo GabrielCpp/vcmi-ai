@@ -904,5 +904,84 @@ TEST(Marshal, BuildsMageGuildFourBeforeUpgradingHighDwellings)
 	EXPECT_EQ(builtId, 40);
 }
 
+TEST(Marshal, SkipsRecruitingInDoomedFrontlineTown)
+{
+	Start start = makeBaseStart(20, 10);
+	start.day = 40;
+	start.purse[Res::Gold] = 20000;
+
+	TownSpec home = makeTown(100, Tile{2, 2, 0});
+	for(BuildingSpec & b : home.buildings)
+		b.built = true;
+	home.garrison = Army(2000);
+	home.waiting = {20, 10};
+	start.towns.push_back(home);
+	start.heroes.push_back(makeHero(1, Tile{18, 8, 0}, 80000, 1500));
+
+	PlaceSpec rival;
+	rival.id = 920;
+	rival.tile = Tile{6, 2, 0};
+	rival.kind = "rival";
+	rival.seen = true;
+	rival.guard = 250000;
+	rival.reach = 1500;
+	start.places.push_back(rival);
+
+	Atlas atlas(start);
+	const Position pos = first(atlas, 1);
+	const RatioOdds odds;
+	const Rulebook rulebook(atlas, odds);
+	MarshalState state;
+	state.general = 1;
+	const std::vector<Order> orders = planMarshalDay(rulebook, pos, state);
+
+	const bool recruited = std::any_of(orders.begin(), orders.end(), [](const Order & o)
+	{
+		return std::holds_alternative<Levy>(o);
+	});
+	EXPECT_FALSE(recruited);
+}
+
+TEST(Marshal, HuntsRemainingFogLateGameWhenNoEnemyVisible)
+{
+	Start start = makeBaseStart(24, 12);
+	start.day = 90;
+	for(int y = 0; y < 12; ++y)
+		for(int x = 16; x < 24; ++x)
+			start.ground.seen[y * 24 + x] = 0;
+
+	TownSpec home = makeTown(100, Tile{2, 6, 0});
+	for(BuildingSpec & b : home.buildings)
+		b.built = true;
+	start.towns.push_back(home);
+	start.heroes.push_back(makeHero(1, Tile{8, 6, 0}, 500000, 1500));
+
+	PlaceSpec pile;
+	pile.id = 930;
+	pile.tile = Tile{5, 6, 0};
+	pile.kind = "pile";
+	pile.seen = true;
+	pile.gift.once[Res::Gold] = 1000;
+	start.places.push_back(pile);
+
+	Atlas atlas(start);
+	const Position pos = first(atlas, 1);
+	const RatioOdds odds;
+	const Rulebook rulebook(atlas, odds);
+	MarshalState state;
+	state.general = 1;
+	const std::vector<Order> orders = planMarshalDay(rulebook, pos, state);
+
+	const bool huntedFog = std::any_of(orders.begin(), orders.end(), [&](const Order & o)
+	{
+		if(const auto * v = std::get_if<Venture>(&o))
+			return v->captain == 0;
+		if(const auto * l = std::get_if<Leg>(&o))
+			return l->captain == 0 && atlas.node(l->to).kind == NodeKind::Lookout;
+		return false;
+	});
+	EXPECT_TRUE(huntedFog);
+}
+
 }
 }
