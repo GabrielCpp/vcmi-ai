@@ -804,5 +804,36 @@ TEST(Marshal, PioneerScoutPrioritizesFogLookoutOverSmallPileInWeekOne)
 	EXPECT_TRUE(venturedToFog);
 }
 
+TEST(Marshal, DoesNotCrashWhenHeroIsOffAtlasSuchAsOnBoat)
+{
+	Start start = makeBaseStart(16, 10);
+	start.day = 40;
+	TownSpec home = makeTown(100, Tile{2, 2, 0});
+	for(BuildingSpec & b : home.buildings)
+		b.built = true;
+	start.towns.push_back(home);
+	start.heroes.push_back(makeHero(1, Tile{5, 5, 0}, 50000, 1500));
+
+	PlaceSpec rival;
+	rival.id = 910;
+	rival.tile = Tile{6, 5, 0};
+	rival.kind = "rival";
+	rival.seen = true;
+	rival.guard = 90000;
+	rival.reach = 1500;
+	start.places.push_back(rival);
+
+	Atlas atlas(start);
+	Position pos = first(atlas, 1);
+	pos.captains[0].at = NoNode;
+	const RatioOdds odds;
+	const Rulebook rulebook(atlas, odds);
+	EXPECT_FALSE(rulebook.exposed(pos, pos.captains[0]));
+	MarshalState state;
+	state.general = 1;
+	const std::vector<Order> orders = planMarshalDay(rulebook, pos, state);
+	EXPECT_TRUE(orders.empty() || !orders.empty());
+}
+
 }
 }

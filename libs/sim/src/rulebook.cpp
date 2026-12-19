@@ -144,7 +144,7 @@ int64_t Rulebook::guardAt(const Position & position, Node node) const
 
 bool Rulebook::exposed(const Position & position, const Captain & hero) const
 {
-	if(!hero.alive)
+	if(!hero.alive || hero.at == NoNode)
 		return false;
 	if(hero.gone == 0 && atlas_.seatAt(hero.at) >= 0 && holds(position, atlas_.seatAt(hero.at)))
 		return false;
