@@ -474,6 +474,24 @@ void runEconomy(const Rulebook & rulebook, Position & position, std::vector<Orde
 	else if(position.day >= 3)
 		targetHeroes = std::min(start.rules.heroCap, 4);
 
+	if(seats > 0 && start.rules.hireArmy >= 10000 && livingHeroes(position) < start.rules.heroCap)
+	{
+		if(position.purse[Res::Gold] < start.rules.hireCost[Res::Gold])
+			fundCost(rulebook, position, orders, start.rules.hireCost, nextBuildReserve, false, 0);
+		if(position.purse.covers(start.rules.hireCost))
+		{
+			if(cap >= 0 && cap < seats && rulebook.holds(position, cap) && !townThreatened(rulebook, position, cap, 1) && rulebook.hire(position, cap))
+				orders.push_back(Call{cap});
+			else
+				for(int seat = 0; seat < seats; ++seat)
+					if(rulebook.holds(position, seat) && !townThreatened(rulebook, position, seat, 1) && rulebook.hire(position, seat))
+					{
+						orders.push_back(Call{seat});
+						break;
+					}
+		}
+	}
+
 	auto tryHireHero = [&](bool allowSell)
 	{
 		if(seats == 0 || position.hiredToday || livingHeroes(position) >= targetHeroes)
@@ -618,6 +636,8 @@ void runEconomy(const Rulebook & rulebook, Position & position, std::vector<Orde
 
 	auto doomedTown = [&](int seat)
 	{
+		if(towns <= 1)
+			return false;
 		if(general >= 0 && rulebook.seatUnder(position, general) == seat)
 			return false;
 		if(!townThreatened(rulebook, position, seat, 2))

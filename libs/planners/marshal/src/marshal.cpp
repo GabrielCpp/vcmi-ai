@@ -719,8 +719,8 @@ void runRelayLogistics(const Rulebook & rulebook, Position & position, std::vect
 		}
 		if(!isCarryStuck(atlas, state, carrier, general) && directChk.reachable && directChk.maxGuard == 0)
 		{
-			const bool threatArea = rivalNearHero(rulebook, position, c.at, 4) || rivalNearHero(rulebook, position, gAt, 4);
-			const int maxCarryDist = (c.army.total() >= 15000 && threatArea) ? c.daily * 4 : c.daily * 8;
+			const bool bigCourier = c.army.total() >= 15000 && c.level <= 3;
+			const int maxCarryDist = (bigCourier && position.day >= 28) ? c.daily * 2 : c.daily * 8;
 			const bool safeNow = c.army.total() < 12000 || safeCorridor(rulebook, position, carrier, gAt, 2);
 			if(directChk.cost <= maxCarryDist && safeNow && executeCarry(rulebook, position, orders, carrier, general))
 				busy[carrier] = 1;
@@ -807,8 +807,8 @@ void runRelayLogistics(const Rulebook & rulebook, Position & position, std::vect
 				}
 			}
 			bool multiSafe = false;
-			const bool threatArea = rivalNearHero(rulebook, position, townNode, 4) || rivalNearHero(rulebook, position, gAt, 4);
-			const int maxCarryDist = (gar >= 15000 && threatArea) ? fh.daily * 4 : fh.daily * 8;
+			const bool bigGar = gar >= 15000 && fh.level <= 3;
+			const int maxCarryDist = (bigGar && position.day >= 28) ? fh.daily * 2 : fh.daily * 8;
 			if(!oneTurnDirect && !hasRelay && !isCarryStuck(atlas, state, fetcher, general) && toGen.reachable && toGen.maxGuard == 0 && toGen.cost <= maxCarryDist)
 			{
 				if(gar < 12000)
@@ -948,7 +948,7 @@ double strategicValue(const Rulebook & rulebook, const Position & position, int 
 		const int64_t gar = position.seats[seat].garrison.total();
 		const int64_t bigPull = std::max<int64_t>(18000, static_cast<int64_t>(hero.army.total() * 0.20));
 		if(isGeneral && gar >= bigPull)
-			val += static_cast<double>(gar) * 1.15;
+			val += static_cast<double>(gar) * 1.40;
 		return val;
 	}
 	if(info.kind == NodeKind::Lookout)

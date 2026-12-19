@@ -906,7 +906,7 @@ TEST(Marshal, BuildsMageGuildFourBeforeUpgradingHighDwellings)
 
 TEST(Marshal, SkipsRecruitingInDoomedFrontlineTown)
 {
-	Start start = makeBaseStart(20, 10);
+	Start start = makeBaseStart(24, 10);
 	start.day = 40;
 	start.purse[Res::Gold] = 20000;
 
@@ -916,6 +916,12 @@ TEST(Marshal, SkipsRecruitingInDoomedFrontlineTown)
 	home.garrison = Army(2000);
 	home.waiting = {20, 10};
 	start.towns.push_back(home);
+
+	TownSpec safeBack = makeTown(101, Tile{22, 8, 0});
+	for(BuildingSpec & b : safeBack.buildings)
+		b.built = true;
+	safeBack.waiting = {0, 0};
+	start.towns.push_back(safeBack);
 	start.heroes.push_back(makeHero(1, Tile{18, 8, 0}, 80000, 1500));
 
 	PlaceSpec rival;
@@ -935,11 +941,12 @@ TEST(Marshal, SkipsRecruitingInDoomedFrontlineTown)
 	state.general = 1;
 	const std::vector<Order> orders = planMarshalDay(rulebook, pos, state);
 
-	const bool recruited = std::any_of(orders.begin(), orders.end(), [](const Order & o)
+	const bool recruitedFront = std::any_of(orders.begin(), orders.end(), [](const Order & o)
 	{
-		return std::holds_alternative<Levy>(o);
+		const auto * l = std::get_if<Levy>(&o);
+		return l && l->seat == 0;
 	});
-	EXPECT_FALSE(recruited);
+	EXPECT_FALSE(recruitedFront);
 }
 
 TEST(Marshal, HuntsRemainingFogLateGameWhenNoEnemyVisible)
@@ -981,6 +988,37 @@ TEST(Marshal, HuntsRemainingFogLateGameWhenNoEnemyVisible)
 		return false;
 	});
 	EXPECT_TRUE(huntedFog);
+}
+
+TEST(Marshal, ImmediatelyRehiresSurrenderedHeroWithLargeArmyFromTavern)
+{
+	Start start = makeBaseStart(16, 10);
+	start.day = 51;
+	start.purse[Res::Gold] = 3000;
+	start.rules.hireArmy = 120000;
+
+	TownSpec home = makeTown(100, Tile{2, 2, 0});
+	for(BuildingSpec & b : home.buildings)
+		b.built = true;
+	start.towns.push_back(home);
+
+	start.heroes.push_back(makeHero(1, Tile{4, 2, 0}, 1000, 1500));
+	start.heroes.push_back(makeHero(2, Tile{5, 2, 0}, 1000, 1500));
+	start.heroes.push_back(makeHero(3, Tile{6, 2, 0}, 1000, 1500));
+	start.heroes.push_back(makeHero(4, Tile{7, 2, 0}, 1000, 1500));
+
+	Atlas atlas(start);
+	const Position pos = first(atlas, 1);
+	const RatioOdds odds;
+	const Rulebook rulebook(atlas, odds);
+	MarshalState state;
+	const std::vector<Order> orders = planMarshalDay(rulebook, pos, state);
+
+	const bool rescued = std::any_of(orders.begin(), orders.end(), [](const Order & o)
+	{
+		return std::holds_alternative<Call>(o);
+	});
+	EXPECT_TRUE(rescued);
 }
 
 }

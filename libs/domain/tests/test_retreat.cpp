@@ -52,6 +52,22 @@ TEST(Retreat, SurrendersToSaveLargeArmy)
 	EXPECT_EQ(decideRetreat(situation), RetreatVerdict::Surrender);
 }
 
+TEST(Retreat, DoesNotPaySurrenderRansomForLevelOneCourier)
+{
+	BattleSituation situation;
+	situation.ourStrength = 50000;
+	situation.enemyStrength = 250000;
+	situation.heroLevel = 1;
+	situation.artifacts = 1;
+	situation.hasEnemyHero = true;
+	situation.canRetreat = true;
+	situation.canSurrender = true;
+	situation.surrenderCost = 18000;
+	situation.gold = 40000;
+
+	EXPECT_EQ(decideRetreat(situation), RetreatVerdict::Fight);
+}
+
 TEST(Retreat, BleedsEnemyInsteadOfDeletingMajorArmyWhenSurrenderTooCostly)
 {
 	BattleSituation situation;
