@@ -5,7 +5,9 @@
 #include "vanguard/sim/campaign.h"
 #include "vanguard/sim/rulebook.h"
 
+#include <map>
 #include <memory>
+#include <utility>
 #include <vector>
 
 namespace vanguard::sim
@@ -29,6 +31,9 @@ struct MarshalState
 	ObjectId general = NoObject;
 	ObjectId goalObject = NoObject;
 	int goalDay = 0;
+	std::map<std::pair<ObjectId, ObjectId>, int> stuckCarries;
+	std::map<std::pair<ObjectId, ObjectId>, int> stuckObjects;
+	std::map<std::pair<ObjectId, Tile>, int> stuckTiles;
 };
 
 std::vector<Order> planMarshalDay(const Rulebook & rulebook, Position position, MarshalState & state, const MarshalOptions & options = {});

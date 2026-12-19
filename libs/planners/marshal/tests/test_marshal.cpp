@@ -632,5 +632,177 @@ TEST(Marshal, KeepsLeveledGeneralInsteadOfPromotingLevelOneCourier)
 	EXPECT_TRUE(carriedToGen);
 }
 
+TEST(Marshal, SkipsStuckCarryAndStuckObjectOnReplan)
+{
+	Start start = makeBaseStart(20, 10);
+	start.day = 12;
+	TownSpec home = makeTown(100, Tile{2, 2, 0});
+	for(BuildingSpec & b : home.buildings)
+		b.built = true;
+	start.towns.push_back(home);
+
+	start.heroes.push_back(makeHero(1, Tile{12, 2, 0}, 30000, 1500));
+	start.heroes.push_back(makeHero(2, Tile{4, 2, 0}, 4000, 1500));
+
+	PlaceSpec blockedMine;
+	blockedMine.id = 700;
+	blockedMine.tile = Tile{14, 2, 0};
+	blockedMine.kind = "mine";
+	blockedMine.seen = true;
+	blockedMine.gift.daily[Res::Gold] = 1000;
+	start.places.push_back(blockedMine);
+
+	PlaceSpec altMine;
+	altMine.id = 701;
+	altMine.tile = Tile{12, 5, 0};
+	altMine.kind = "mine";
+	altMine.seen = true;
+	altMine.gift.daily[Res::Ore] = 2;
+	start.places.push_back(altMine);
+
+	Atlas atlas(start);
+	const Position pos = first(atlas, 1);
+	const RatioOdds odds;
+	const Rulebook rulebook(atlas, odds);
+	MarshalState state;
+	state.general = 1;
+	state.stuckCarries[{2, 1}] = 12;
+	state.stuckObjects[{1, 700}] = 12;
+	const std::vector<Order> orders = planMarshalDay(rulebook, pos, state);
+
+	const bool retriedCarry = std::any_of(orders.begin(), orders.end(), [](const Order & o)
+	{
+		const auto * c = std::get_if<Carry>(&o);
+		return c && c->captain == 1 && c->with == 0;
+	});
+	const Node blockedNode = atlas.placeNode(0);
+	const Node altNode = atlas.placeNode(1);
+	const bool wentBlocked = std::any_of(orders.begin(), orders.end(), [&](const Order & o)
+	{
+		const auto * l = std::get_if<Leg>(&o);
+		return l && l->captain == 0 && l->to == blockedNode;
+	});
+	const bool wentAlt = std::any_of(orders.begin(), orders.end(), [&](const Order & o)
+	{
+		const auto * l = std::get_if<Leg>(&o);
+		return l && l->captain == 0 && l->to == altNode;
+	});
+	EXPECT_FALSE(retriedCarry);
+	EXPECT_FALSE(wentBlocked);
+	EXPECT_TRUE(wentAlt);
+}
+
+TEST(Marshal, HiresHeroesBeforeSecondaryTownBuildingStarvesRoster)
+{
+	Start start = makeBaseStart(20, 10);
+	start.day = 8;
+	start.purse[Res::Gold] = 5500;
+	start.purse[Res::Wood] = 20;
+	start.purse[Res::Ore] = 20;
+
+	TownSpec cap = makeTown(100, Tile{2, 2, 0});
+	cap.builtToday = true;
+	start.towns.push_back(cap);
+
+	TownSpec second = makeTown(101, Tile{12, 2, 0});
+	start.towns.push_back(second);
+
+	start.heroes.push_back(makeHero(1, Tile{3, 2, 0}, 15000, 1500));
+	start.heroes.push_back(makeHero(2, Tile{4, 2, 0}, 500, 1500));
+
+	Atlas atlas(start);
+	const Position pos = first(atlas, 1);
+	const RatioOdds odds;
+	const Rulebook rulebook(atlas, odds);
+	MarshalState state;
+	const std::vector<Order> orders = planMarshalDay(rulebook, pos, state);
+
+	const bool hired = std::any_of(orders.begin(), orders.end(), [](const Order & o)
+	{
+		return std::holds_alternative<Call>(o);
+	});
+	EXPECT_TRUE(hired);
+}
+
+TEST(Marshal, CourierWithLargeArmyDoesNotEndTurnInsideEnemyAmbushRange)
+{
+	Start start = makeBaseStart(30, 8);
+	start.day = 35;
+	TownSpec home = makeTown(100, Tile{2, 4, 0});
+	for(BuildingSpec & b : home.buildings)
+		b.built = true;
+	start.towns.push_back(home);
+
+	start.heroes.push_back(makeHero(1, Tile{28, 4, 0}, 120000, 1500));
+	start.heroes.push_back(makeHero(2, Tile{2, 4, 0}, 30000, 1000));
+
+	PlaceSpec rival;
+	rival.id = 800;
+	rival.tile = Tile{14, 4, 0};
+	rival.kind = "rival";
+	rival.seen = true;
+	rival.guard = 150000;
+	rival.reach = 1500;
+	start.places.push_back(rival);
+
+	Atlas atlas(start);
+	const Position pos = first(atlas, 1);
+	const RatioOdds odds;
+	const Rulebook rulebook(atlas, odds);
+	MarshalState state;
+	state.general = 1;
+	const std::vector<Order> orders = planMarshalDay(rulebook, pos, state);
+
+	const bool walkedIntoAmbush = std::any_of(orders.begin(), orders.end(), [](const Order & o)
+	{
+		const auto * c = std::get_if<Carry>(&o);
+		return c && c->captain == 1 && c->with == 0;
+	});
+	EXPECT_FALSE(walkedIntoAmbush);
+}
+
+TEST(Marshal, PioneerScoutPrioritizesFogLookoutOverSmallPileInWeekOne)
+{
+	Start start = makeBaseStart(24, 12);
+	start.day = 3;
+	for(int y = 0; y < 12; ++y)
+		for(int x = 14; x < 24; ++x)
+			start.ground.seen[y * 24 + x] = 0;
+
+	TownSpec home = makeTown(100, Tile{2, 6, 0});
+	for(BuildingSpec & b : home.buildings)
+		b.built = true;
+	start.towns.push_back(home);
+
+	start.heroes.push_back(makeHero(1, Tile{4, 6, 0}, 15000, 1500));
+	start.heroes.push_back(makeHero(2, Tile{8, 6, 0}, 300, 1500));
+
+	PlaceSpec pile;
+	pile.id = 900;
+	pile.tile = Tile{6, 6, 0};
+	pile.kind = "pile";
+	pile.seen = true;
+	pile.gift.once[Res::Gold] = 500;
+	start.places.push_back(pile);
+
+	Atlas atlas(start);
+	const Position pos = first(atlas, 1);
+	const RatioOdds odds;
+	const Rulebook rulebook(atlas, odds);
+	MarshalState state;
+	state.general = 1;
+	const std::vector<Order> orders = planMarshalDay(rulebook, pos, state);
+
+	const bool venturedToFog = std::any_of(orders.begin(), orders.end(), [&](const Order & o)
+	{
+		if(const auto * v = std::get_if<Venture>(&o))
+			return v->captain == 1;
+		if(const auto * l = std::get_if<Leg>(&o))
+			return l->captain == 1 && atlas.node(l->to).kind == NodeKind::Lookout;
+		return false;
+	});
+	EXPECT_TRUE(venturedToFog);
+}
+
 }
 }

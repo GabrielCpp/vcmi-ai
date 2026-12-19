@@ -218,10 +218,10 @@ std::vector<int> buildRoadmap(const Rulebook & rulebook, const Position & positi
 			add(findGuildAt(town, state, 5));
 			add(findDwelling(town, state, 4, true));
 			add(findDwelling(town, state, 3, false));
-			add(findHorde(town, state));
-			const int64_t highTroops = waitingValue(rulebook, position, seat, 3);
-			if(position.purse[Res::Gold] >= highTroops + 12000)
+			const int64_t allTroops = waitingValue(rulebook, position, seat, 0);
+			if(position.purse[Res::Gold] >= allTroops + 15000)
 			{
+				add(findHorde(town, state));
 				for(int tier = 3; tier >= 0; --tier)
 				{
 					add(findDwelling(town, state, tier, false));
@@ -233,19 +233,19 @@ std::vector<int> buildRoadmap(const Rulebook & rulebook, const Position & positi
 	else
 	{
 		add(findHallAt(town, state, 1000));
-		add(findMarket(town, state));
-		add(findGuildAt(town, state, 1));
 		add(findHallAt(town, state, 2000));
+		add(findGuildAt(town, state, 1));
+		add(findMarket(town, state));
 		if(!threatened)
 		{
-			add(findGuildAt(town, state, 2));
-			add(findGuildAt(town, state, 3));
-			add(findGuildAt(town, state, 4));
-			add(findGuildAt(town, state, 5));
 			const int cap = capitolSeat(rulebook, position);
-			const int64_t mainWaiting = cap >= 0 ? waitingValue(rulebook, position, cap, 3) : 0;
-			if(position.purse[Res::Gold] >= mainWaiting + 6000 || day >= 21)
+			const int64_t mainWaiting = cap >= 0 ? waitingValue(rulebook, position, cap, 2) : 0;
+			if(position.purse[Res::Gold] >= mainWaiting + 6000 && day >= 15)
 			{
+				add(findGuildAt(town, state, 2));
+				add(findGuildAt(town, state, 3));
+				add(findGuildAt(town, state, 4));
+				add(findGuildAt(town, state, 5));
 				add(findFortAt(town, state, 1));
 				add(findFortAt(town, state, 2));
 				add(findFortAt(town, state, 3));
@@ -448,8 +448,48 @@ void runEconomy(const Rulebook & rulebook, Position & position, std::vector<Orde
 	Resources nextBuildReserve;
 	int64_t holdForBuild = 0;
 
+	const int towns = ownedTowns(rulebook, position);
+	int targetHeroes = 3;
+	if(position.day >= 15)
+		targetHeroes = std::min(start.rules.heroCap, std::min(8, 4 + std::max(0, towns - 1) * 2));
+	else if(position.day >= 8)
+		targetHeroes = std::min(start.rules.heroCap, std::min(6, 4 + std::max(0, towns - 1)));
+	else if(position.day >= 3)
+		targetHeroes = std::min(start.rules.heroCap, 4);
+
+	auto tryHireHero = [&](bool allowSell)
+	{
+		if(position.hiredToday || livingHeroes(position) >= targetHeroes)
+			return;
+		const int64_t hireGold = start.rules.hireCost[Res::Gold];
+		const int64_t extra = livingHeroes(position) >= 4 ? 1000 : 0;
+		const int64_t minPurse = hireGold + extra;
+		if(position.purse[Res::Gold] < minPurse && allowSell && livingHeroes(position) < 4)
+		{
+			Resources need = start.rules.hireCost;
+			need[Res::Gold] = minPurse;
+			fundCost(rulebook, position, orders, need, nextBuildReserve, false, 0);
+		}
+		if(position.purse[Res::Gold] < minPurse)
+			return;
+		const int prefer = cap >= 0 ? cap : 0;
+		if(rulebook.holds(position, prefer) && !townThreatened(rulebook, position, prefer, 1) && rulebook.hire(position, prefer))
+		{
+			orders.push_back(Call{prefer});
+			return;
+		}
+		for(int seat = 0; seat < seats; ++seat)
+			if(rulebook.holds(position, seat) && !townThreatened(rulebook, position, seat, 1) && rulebook.hire(position, seat))
+			{
+				orders.push_back(Call{seat});
+				return;
+			}
+	};
+
 	for(int pass = 0; pass < 2; ++pass)
 	{
+		if(pass == 1)
+			tryHireHero(position.day <= 14);
 		for(int seat = 0; seat < seats; ++seat)
 		{
 			if(!rulebook.holds(position, seat))
@@ -458,6 +498,8 @@ void runEconomy(const Rulebook & rulebook, Position & position, std::vector<Orde
 			if((pass == 0) != isCap)
 				continue;
 			if(position.seats[seat].builtToday)
+				continue;
+			if(!isCap && livingHeroes(position) < std::min(targetHeroes, 4) && position.purse[Res::Gold] < start.rules.hireCost[Res::Gold] + 2000)
 				continue;
 
 			const std::vector<int> goals = buildRoadmap(rulebook, position, seat, isCap);
@@ -521,15 +563,6 @@ void runEconomy(const Rulebook & rulebook, Position & position, std::vector<Orde
 		}
 	}
 
-	const int towns = ownedTowns(rulebook, position);
-	int targetHeroes = 3;
-	if(position.day >= 22)
-		targetHeroes = std::min(start.rules.heroCap, std::min(6, 4 + (towns >= 2 ? 1 : 0) + (towns >= 3 ? 1 : 0)));
-	else if(position.day >= 11)
-		targetHeroes = std::min(start.rules.heroCap, 4);
-	else if(position.day >= 4)
-		targetHeroes = std::min(start.rules.heroCap, 4);
-
 	for(int seat = 0; seat < seats; ++seat)
 	{
 		if(!townThreatened(rulebook, position, seat, 1))
@@ -547,24 +580,7 @@ void runEconomy(const Rulebook & rulebook, Position & position, std::vector<Orde
 		}
 	}
 
-	if(!position.hiredToday && livingHeroes(position) < targetHeroes)
-	{
-		const int64_t hireGold = start.rules.hireCost[Res::Gold];
-		const int64_t minPurse = holdForBuild + hireGold + (position.day == 1 ? 1500 : (livingHeroes(position) >= 2 ? 2500 : 0));
-		if(position.purse[Res::Gold] >= minPurse)
-		{
-			const int prefer = cap >= 0 ? cap : 0;
-			if(rulebook.holds(position, prefer) && !townThreatened(rulebook, position, prefer, 1) && rulebook.hire(position, prefer))
-				orders.push_back(Call{prefer});
-			else
-				for(int seat = 0; seat < seats; ++seat)
-					if(rulebook.holds(position, seat) && !townThreatened(rulebook, position, seat, 1) && rulebook.hire(position, seat))
-					{
-						orders.push_back(Call{seat});
-						break;
-					}
-		}
-	}
+	tryHireHero(position.day <= 14);
 
 	equipTownHeroes(rulebook, position, orders, general, holdForBuild);
 

@@ -323,6 +323,93 @@ bool safeDestination(const Rulebook & rulebook, const Position & position, int c
 	return !rulebook.exposed(position, there);
 }
 
+bool safeTurnEnd(const Rulebook & rulebook, const Position & position, int captain, Node target)
+{
+	const Atlas & atlas = rulebook.atlas();
+	const Captain & hero = position.captains[captain];
+	if(!hero.alive || hero.at == NoNode || target == NoNode)
+		return false;
+	Node cur = hero.at;
+	int rem = hero.points;
+	for(int hop = 0; hop < MaxHops && cur != target; ++hop)
+	{
+		const Node step = atlas.next(cur, target);
+		if(step == NoNode || step == cur)
+			break;
+		const Way * way = atlas.way(cur, step);
+		if(!way)
+			break;
+		const int stepCost = rulebook.cost(hero, *way);
+		if(stepCost <= rem)
+		{
+			cur = step;
+			rem -= stepCost;
+		}
+		else
+		{
+			if(rem >= 300 && stepCost <= std::max(1, hero.daily) * 2 && !safeDestination(rulebook, position, captain, step))
+				return false;
+			break;
+		}
+	}
+	return safeDestination(rulebook, position, captain, cur);
+}
+
+ObjectId heroObjectId(const Atlas & atlas, int captain)
+{
+	if(captain < 0 || captain >= static_cast<int>(atlas.start().heroes.size()))
+		return NoObject;
+	return atlas.start().heroes[captain].id;
+}
+
+void pruneStuck(MarshalState & state, int day)
+{
+	for(auto it = state.stuckCarries.begin(); it != state.stuckCarries.end();)
+	{
+		if(day - it->second >= 1)
+			it = state.stuckCarries.erase(it);
+		else
+			++it;
+	}
+	for(auto it = state.stuckObjects.begin(); it != state.stuckObjects.end();)
+	{
+		if(day - it->second >= 2)
+			it = state.stuckObjects.erase(it);
+		else
+			++it;
+	}
+	for(auto it = state.stuckTiles.begin(); it != state.stuckTiles.end();)
+	{
+		if(day - it->second >= 2)
+			it = state.stuckTiles.erase(it);
+		else
+			++it;
+	}
+}
+
+bool isCarryStuck(const Atlas & atlas, const MarshalState & state, int giver, int receiver)
+{
+	const ObjectId gId = heroObjectId(atlas, giver);
+	const ObjectId rId = heroObjectId(atlas, receiver);
+	if(gId == NoObject || rId == NoObject)
+		return false;
+	return state.stuckCarries.count({gId, rId}) > 0;
+}
+
+bool isNodeStuck(const Atlas & atlas, const MarshalState & state, int captain, Node node)
+{
+	const ObjectId hId = heroObjectId(atlas, captain);
+	if(hId == NoObject || node == NoNode)
+		return false;
+	if(const PlaceSpec * place = atlas.place(node))
+		if(state.stuckObjects.count({hId, place->id}) > 0)
+			return true;
+	if(const int seat = atlas.seatAt(node); seat >= 0)
+		if(state.stuckObjects.count({hId, atlas.start().towns[seat].id}) > 0)
+			return true;
+	return state.stuckTiles.count({hId, atlas.node(node).tile}) > 0;
+}
+
 void runMagicRefillAndDefense(const Rulebook & rulebook, Position & position, std::vector<Order> & orders, int general, const MarshalOptions & options, std::vector<uint8_t> & busy)
 {
 	if(general < 0 || !position.captains[general].alive)
@@ -397,6 +484,37 @@ void runMagicRefillAndDefense(const Rulebook & rulebook, Position & position, st
 		}
 	}
 
+	if(rulebook.exposed(position, gen) && rulebook.seatUnder(position, general) < 0)
+	{
+		for(int seat = 0; seat < seats; ++seat)
+		{
+			if(tryPortal(rulebook, position, orders, general, seat))
+			{
+				equipAtArrival(rulebook, position, orders, general, general);
+				rulebook.muster(position, general);
+				busy[general] = 1;
+				return;
+			}
+		}
+		const Node refuge = atlas.nearest(gen.at, [&](Node node)
+		{
+			if(node == gen.at || !(position.marks[node] & Known))
+				return false;
+			if(nodeGuard(rulebook, position, node) > 0)
+				return false;
+			const int dist = atlas.far(gen.at, node);
+			if(dist < 0 || dist > gen.points)
+				return false;
+			return safeDestination(rulebook, position, general, node);
+		});
+		if(refuge != NoNode)
+		{
+			marchTo(rulebook, position, orders, general, refuge, false, general);
+			busy[general] = 1;
+			return;
+		}
+	}
+
 	if(findSpell(gen, "townPortal") && gen.points >= 300)
 	{
 		int bestSeat = -1;
@@ -426,7 +544,7 @@ void runMagicRefillAndDefense(const Rulebook & rulebook, Position & position, st
 	}
 }
 
-void runRelayLogistics(const Rulebook & rulebook, Position & position, std::vector<Order> & orders, int general, const std::vector<uint8_t> & collectors, std::vector<uint8_t> & busy)
+void runRelayLogistics(const Rulebook & rulebook, Position & position, std::vector<Order> & orders, int general, const MarshalState & state, const std::vector<uint8_t> & collectors, std::vector<uint8_t> & busy)
 {
 	if(general < 0 || !position.captains[general].alive)
 		return;
@@ -449,19 +567,23 @@ void runRelayLogistics(const Rulebook & rulebook, Position & position, std::vect
 			return;
 		const Node gAt = position.captains[general].at;
 		const PathCheck directChk = inspectPath(rulebook, position, carrier, gAt);
-		if(directChk.reachable && directChk.maxGuard == 0 && directChk.cost <= c.points)
+		if(!isCarryStuck(atlas, state, carrier, general) && directChk.reachable && directChk.maxGuard == 0 && directChk.cost <= c.points)
 		{
 			if(executeCarry(rulebook, position, orders, carrier, general))
 				busy[carrier] = 1;
 			return;
 		}
 		int bestRelay = -1;
-		int bestRemain = (directChk.reachable && directChk.maxGuard == 0) ? directChk.cost - 400 : std::numeric_limits<int>::max();
+		int bestRemain = (directChk.reachable && directChk.maxGuard == 0 && !isCarryStuck(atlas, state, carrier, general))
+			? directChk.cost - 400
+			: std::numeric_limits<int>::max();
 		for(int mid = 0; mid < count; ++mid)
 		{
 			if(mid == carrier || mid == general || busy[mid] || collectors[mid])
 				continue;
 			if(mid >= static_cast<int>(atlas.start().heroes.size()))
+				continue;
+			if(isCarryStuck(atlas, state, carrier, mid) || isCarryStuck(atlas, state, mid, general))
 				continue;
 			const Captain & m = position.captains[mid];
 			if(!m.alive || m.points <= 200)
@@ -472,6 +594,8 @@ void runRelayLogistics(const Rulebook & rulebook, Position & position, std::vect
 			const PathCheck midToGen = inspectPath(rulebook, position, mid, gAt);
 			if(midToGen.reachable && midToGen.maxGuard == 0 && midToGen.cost < bestRemain)
 			{
+				if(c.army.total() >= 8000 && midToGen.cost > m.points && !safeTurnEnd(rulebook, position, mid, gAt))
+					continue;
 				bestRemain = midToGen.cost;
 				bestRelay = mid;
 			}
@@ -486,11 +610,9 @@ void runRelayLogistics(const Rulebook & rulebook, Position & position, std::vect
 				return;
 			}
 		}
-		if(directChk.reachable && directChk.maxGuard == 0 && directChk.cost <= c.daily * 4)
+		if(!isCarryStuck(atlas, state, carrier, general) && directChk.reachable && directChk.maxGuard == 0 && directChk.cost <= c.daily * 4)
 		{
-			const Node firstStep = atlas.next(c.at, gAt);
-			const bool safeStep = firstStep == NoNode || safeDestination(rulebook, position, carrier, firstStep);
-			const bool safeNow = c.army.total() < 15000 || safeStep;
+			const bool safeNow = c.army.total() < 8000 || safeTurnEnd(rulebook, position, carrier, gAt);
 			if(safeNow && executeCarry(rulebook, position, orders, carrier, general))
 				busy[carrier] = 1;
 		}
@@ -507,7 +629,7 @@ void runRelayLogistics(const Rulebook & rulebook, Position & position, std::vect
 		const int genDist = atlas.far(position.captains[general].at, townNode);
 		if(genDist >= 0 && genDist <= 400)
 		{
-			if(genDist > 0 && position.captains[general].points >= genDist)
+			if(genDist > 0 && position.captains[general].points >= genDist && !isNodeStuck(atlas, state, general, townNode))
 				marchTo(rulebook, position, orders, general, townNode, true, general);
 			else
 				rulebook.muster(position, general);
@@ -522,6 +644,8 @@ void runRelayLogistics(const Rulebook & rulebook, Position & position, std::vect
 			if(c == general || busy[c] || collectors[c])
 				continue;
 			if(c >= static_cast<int>(atlas.start().heroes.size()))
+				continue;
+			if(isNodeStuck(atlas, state, c, townNode))
 				continue;
 			const Captain & h = position.captains[c];
 			if(!h.alive || h.points <= 0)
@@ -542,17 +666,22 @@ void runRelayLogistics(const Rulebook & rulebook, Position & position, std::vect
 		}
 		if(fetcher >= 0)
 		{
-			if(position.captains[fetcher].at != townNode)
-				marchTo(rulebook, position, orders, fetcher, townNode, false, general);
-			if(position.captains[fetcher].alive && position.captains[fetcher].at == townNode)
+			const bool canSafeCarry = !isCarryStuck(atlas, state, fetcher, general)
+				&& (gar < 8000 || safeTurnEnd(rulebook, position, fetcher, position.captains[general].at));
+			if(canSafeCarry)
 			{
-				rulebook.muster(position, fetcher);
-				relayToGeneral(fetcher);
+				if(position.captains[fetcher].at != townNode)
+					marchTo(rulebook, position, orders, fetcher, townNode, false, general);
+				if(position.captains[fetcher].alive && position.captains[fetcher].at == townNode)
+				{
+					rulebook.muster(position, fetcher);
+					relayToGeneral(fetcher);
+				}
 			}
 		}
 		else if(farFetcher >= 0 && gar >= std::max<int64_t>(25000, static_cast<int64_t>(genArmy * 0.25)) && bestFarCost <= position.captains[farFetcher].daily * 2)
 		{
-			if(marchTo(rulebook, position, orders, farFetcher, townNode, false, general))
+			if(safeTurnEnd(rulebook, position, farFetcher, townNode) && marchTo(rulebook, position, orders, farFetcher, townNode, false, general))
 				busy[farFetcher] = 1;
 		}
 	}
@@ -570,8 +699,35 @@ void runRelayLogistics(const Rulebook & rulebook, Position & position, std::vect
 		const int distGen = atlas.far(h.at, position.captains[general].at);
 		const bool hasArts = h.artifacts >= 2 && distGen >= 0 && distGen <= h.points;
 		if(hasTroops)
+		{
 			relayToGeneral(c);
-		else if(hasArts)
+			if(!busy[c] && position.captains[c].alive && position.captains[c].army.total() >= 10000 && rulebook.seatUnder(position, c) < 0)
+			{
+				int bestSeat = -1;
+				int bestDist = std::numeric_limits<int>::max();
+				for(int s = 0; s < seats; ++s)
+				{
+					if(!rulebook.holds(position, s))
+						continue;
+					const Node sn = atlas.seatNode(s);
+					if(isNodeStuck(atlas, state, c, sn))
+						continue;
+					const PathCheck chk = inspectPath(rulebook, position, c, sn);
+					if(chk.reachable && chk.maxGuard == 0 && chk.cost < bestDist && safeTurnEnd(rulebook, position, c, sn))
+					{
+						bestDist = chk.cost;
+						bestSeat = s;
+					}
+				}
+				if(bestSeat >= 0 && marchTo(rulebook, position, orders, c, atlas.seatNode(bestSeat), false, general))
+				{
+					if(rulebook.seatUnder(position, c) == bestSeat)
+						rulebook.leave(position, c);
+					busy[c] = 1;
+				}
+			}
+		}
+		else if(hasArts && !isCarryStuck(atlas, state, c, general))
 		{
 			const PathCheck chk = inspectPath(rulebook, position, c, position.captains[general].at);
 			if(chk.reachable && chk.maxGuard == 0 && executeCarry(rulebook, position, orders, c, general))
@@ -674,7 +830,9 @@ double strategicValue(const Rulebook & rulebook, const Position & position, int 
 	{
 		if(m & Ours)
 			return 0.0;
-		return place->owner == Owner::Other ? 85000.0 : 68000.0;
+		if(!isGeneral)
+			return 88000.0;
+		return place->owner == Owner::Other ? 85000.0 : 76000.0;
 	}
 	if(place->kind == "mine")
 	{
@@ -754,14 +912,19 @@ double strategicValue(const Rulebook & rulebook, const Position & position, int 
 				unlock += 2000.0;
 		}
 		double breakout = 0.0;
-		if(place->zone && atlas.start().ground.unseenWithin(place->tile, 10) >= 18)
-			breakout = 16000.0;
+		if(place->zone && atlas.start().ground.unseenWithin(place->tile, 10) >= 14)
+		{
+			int held = 0;
+			for(int s = 0; s < static_cast<int>(position.seats.size()); ++s)
+				held += rulebook.holds(position, s) ? 1 : 0;
+			breakout = held <= 1 ? 24000.0 : 16000.0;
+		}
 		return 3500.0 + static_cast<double>(place->guardExperience) * 2.2 + unlock + breakout;
 	}
 	return 0.0;
 }
 
-Node findEnRouteBonus(const Rulebook & rulebook, const Position & position, int captain, Node goal, bool isGeneral, const std::set<Node> & claimed)
+Node findEnRouteBonus(const Rulebook & rulebook, const Position & position, int captain, Node goal, bool isGeneral, const MarshalState & state, const std::set<Node> & claimed)
 {
 	const Atlas & atlas = rulebook.atlas();
 	const Captain & hero = position.captains[captain];
@@ -772,7 +935,7 @@ Node findEnRouteBonus(const Rulebook & rulebook, const Position & position, int 
 	double bestScore = 0.0;
 	for(Node node = 0; node < atlas.size(); ++node)
 	{
-		if(node == goal || node == hero.at || claimed.count(node))
+		if(node == goal || node == hero.at || claimed.count(node) || isNodeStuck(atlas, state, captain, node))
 			continue;
 		const PlaceSpec * place = atlas.place(node);
 		if(!place)
@@ -823,7 +986,7 @@ void runGeneralTurn(const Rulebook & rulebook, Position & position, std::vector<
 			for(Node node = 0; node < atlas.size(); ++node)
 			{
 				const PlaceSpec * place = atlas.place(node);
-				if(!place || place->kind != "town" || (position.marks[node] & Ours))
+				if(!place || place->kind != "town" || (position.marks[node] & Ours) || isNodeStuck(atlas, state, general, node))
 					continue;
 				const PathCheck chk = inspectPath(rulebook, position, general, node);
 				if(!chk.reachable || chk.minOdds < 0.35)
@@ -845,7 +1008,7 @@ void runGeneralTurn(const Rulebook & rulebook, Position & position, std::vector<
 				const PlaceSpec * place = atlas.place(node);
 				if(!place || place->id != state.goalObject)
 					continue;
-				if((position.marks[node] & (Taken | Ours | Fallen)))
+				if((position.marks[node] & (Taken | Ours | Fallen)) || isNodeStuck(atlas, state, general, node))
 				{
 					state.goalObject = NoObject;
 					break;
@@ -853,7 +1016,8 @@ void runGeneralTurn(const Rulebook & rulebook, Position & position, std::vector<
 				const PathCheck chk = inspectPath(rulebook, position, general, node);
 				const double reqOdds = place->kind == "town" ? options.townCaptureOdds : (place->kind == "rival" ? options.heroAttackOdds : options.neutralOdds);
 				const double reqLoss = place->kind == "town" ? 0.30 : (place->kind == "rival" ? 0.40 : lossCap);
-				if(safeFor(chk, reqOdds, reqLoss) && chk.cost <= hero.daily * 5)
+				const bool offensive = place->kind == "rival" || (place->kind == "town" && place->owner == Owner::Other);
+				if(safeFor(chk, reqOdds, reqLoss) && chk.cost <= hero.daily * 5 && (offensive || safeTurnEnd(rulebook, position, general, node)))
 				{
 					chosen = node;
 					bestScore = 1e9;
@@ -866,7 +1030,7 @@ void runGeneralTurn(const Rulebook & rulebook, Position & position, std::vector<
 		{
 			for(Node node = 0; node < atlas.size(); ++node)
 			{
-				if(node == hero.at || claimed.count(node))
+				if(node == hero.at || claimed.count(node) || isNodeStuck(atlas, state, general, node))
 					continue;
 				const double val = strategicValue(rulebook, position, general, node, true);
 				if(val <= 0.0)
@@ -895,15 +1059,15 @@ void runGeneralTurn(const Rulebook & rulebook, Position & position, std::vector<
 					reqOdds = 0.86;
 					reqLoss = 0.28;
 				}
-				else if(place && place->kind == "monster" && place->zone && position.day >= 14)
-					reqLoss = 0.30;
+				else if(place && place->kind == "monster" && place->zone && position.day >= 8)
+					reqLoss = position.day >= 14 ? 0.30 : 0.24;
 				else if(atlas.node(node).kind == NodeKind::Seat)
 					maxDays = 7.0;
 				const double days = static_cast<double>(chk.cost) / static_cast<double>(std::max(1, hero.daily));
 				if(days > maxDays || !safeFor(chk, reqOdds, reqLoss))
 					continue;
 				const bool offensive = place && (place->kind == "rival" || (place->kind == "town" && place->owner == Owner::Other));
-				if(!offensive && !safeDestination(rulebook, position, general, node))
+				if(!offensive && !safeTurnEnd(rulebook, position, general, node))
 					continue;
 				const double lossPenalty = 1.0 - chk.totalLoss * 1.4;
 				const double score = (val * std::max(0.25, lossPenalty)) / (days + 0.30);
@@ -927,7 +1091,7 @@ void runGeneralTurn(const Rulebook & rulebook, Position & position, std::vector<
 		if(chosen == NoNode)
 			break;
 
-		const Node bonus = findEnRouteBonus(rulebook, position, general, chosen, true, claimed);
+		const Node bonus = findEnRouteBonus(rulebook, position, general, chosen, true, state, claimed);
 		const Node nextTarget = bonus != NoNode ? bonus : chosen;
 		claimed.insert(nextTarget);
 
@@ -942,7 +1106,7 @@ void runGeneralTurn(const Rulebook & rulebook, Position & position, std::vector<
 	}
 }
 
-void runHelperTurn(const Rulebook & rulebook, Position & position, std::vector<Order> & orders, int captain, bool collector, int scoutSlot, int scoutCount, int general, const MarshalOptions & options, std::set<Node> & claimed)
+void runHelperTurn(const Rulebook & rulebook, Position & position, std::vector<Order> & orders, int captain, bool collector, int scoutSlot, int scoutCount, int general, const MarshalState & state, const MarshalOptions & options, std::set<Node> & claimed)
 {
 	const Atlas & atlas = rulebook.atlas();
 	Tile homeTile{};
@@ -953,6 +1117,7 @@ void runHelperTurn(const Rulebook & rulebook, Position & position, std::vector<O
 			break;
 		}
 	const double sectorAngle = scoutCount > 0 ? (6.283185307 * scoutSlot / scoutCount) - 3.141592653 : 0.0;
+	const bool pioneer = !collector && position.day <= 24 && (scoutCount == 1 || scoutSlot % 2 == 0);
 
 	for(int stop = 0; stop < MaxStopsPerHero; ++stop)
 	{
@@ -964,7 +1129,7 @@ void runHelperTurn(const Rulebook & rulebook, Position & position, std::vector<O
 		double bestScore = 0.0;
 		for(Node node = 0; node < atlas.size(); ++node)
 		{
-			if(node == hero.at || claimed.count(node))
+			if(node == hero.at || claimed.count(node) || isNodeStuck(atlas, state, captain, node))
 				continue;
 			double val = strategicValue(rulebook, position, captain, node, collector);
 			if(val <= 0.0)
@@ -985,16 +1150,21 @@ void runHelperTurn(const Rulebook & rulebook, Position & position, std::vector<O
 			const double days = static_cast<double>(chk.cost) / static_cast<double>(std::max(1, hero.daily));
 			if(days > 4.0)
 				continue;
-			if(!safeDestination(rulebook, position, captain, node))
+			if(!safeTurnEnd(rulebook, position, captain, node))
 				continue;
-			if(!collector && atlas.node(node).kind == NodeKind::Lookout && scoutCount > 1)
+			if(!collector && atlas.node(node).kind == NodeKind::Lookout)
 			{
-				const Tile t = atlas.node(node).tile;
-				const double ang = std::atan2(static_cast<double>(t.y - homeTile.y), static_cast<double>(t.x - homeTile.x));
-				double diff = std::abs(ang - sectorAngle);
-				if(diff > 3.141592653)
-					diff = 6.283185307 - diff;
-				val *= (1.45 - 0.35 * (diff / 3.141592653));
+				if(pioneer)
+					val = 4800.0 + 110.0 * std::min(atlas.node(node).unseen, 60);
+				if(scoutCount > 1)
+				{
+					const Tile t = atlas.node(node).tile;
+					const double ang = std::atan2(static_cast<double>(t.y - homeTile.y), static_cast<double>(t.x - homeTile.x));
+					double diff = std::abs(ang - sectorAngle);
+					if(diff > 3.141592653)
+						diff = 6.283185307 - diff;
+					val *= (1.45 - 0.35 * (diff / 3.141592653));
+				}
 			}
 			const double score = val / (days + 0.25);
 			if(score > bestScore)
@@ -1051,6 +1221,7 @@ void shelterExposed(const Rulebook & rulebook, Position & position, std::vector<
 
 std::vector<Order> planMarshalDay(const Rulebook & rulebook, Position position, MarshalState & state, const MarshalOptions & options)
 {
+	pruneStuck(state, position.day);
 	std::vector<Order> orders;
 	const Start & start = rulebook.atlas().start();
 	const int general = pickGeneral(position, start, state.general);
@@ -1062,26 +1233,6 @@ std::vector<Order> planMarshalDay(const Rulebook & rulebook, Position position, 
 	const int count = static_cast<int>(position.captains.size());
 	std::vector<uint8_t> collectors(count, 0);
 	std::vector<uint8_t> busy(count, 0);
-	int heldTowns = 0;
-	for(int s = 0; s < static_cast<int>(position.seats.size()); ++s)
-		heldTowns += rulebook.holds(position, s) ? 1 : 0;
-	if(position.day >= 28 && heldTowns >= 2 && general >= 0)
-	{
-		const int64_t genArmy = position.captains[general].army.total();
-		int assigned = 0;
-		for(int c = 0; c < count && assigned < 1; ++c)
-		{
-			if(c == general || !position.captains[c].alive)
-				continue;
-			const int64_t army = position.captains[c].army.total();
-			const int dist = rulebook.atlas().far(position.captains[c].at, position.captains[general].at);
-			if(army >= 10000 && army * 100 <= genArmy * 22 && (dist < 0 || dist > position.captains[c].daily * 2))
-			{
-				collectors[c] = 1;
-				++assigned;
-			}
-		}
-	}
 
 	runMagicRefillAndDefense(rulebook, position, orders, general, options, busy);
 	for(int c = 0; c < count; ++c)
@@ -1106,7 +1257,7 @@ std::vector<Order> planMarshalDay(const Rulebook & rulebook, Position position, 
 				}
 		}
 	}
-	runRelayLogistics(rulebook, position, orders, general, collectors, busy);
+	runRelayLogistics(rulebook, position, orders, general, state, collectors, busy);
 
 	std::set<Node> claimed;
 	if(general >= 0 && !busy[general])
@@ -1123,7 +1274,7 @@ std::vector<Order> planMarshalDay(const Rulebook & rulebook, Position position, 
 		if(c == general || busy[c] || !position.captains[c].alive)
 			continue;
 		const bool isCol = collectors[c] != 0;
-		runHelperTurn(rulebook, position, orders, c, isCol, isCol ? 0 : scoutIdx++, scoutCount, general, options, claimed);
+		runHelperTurn(rulebook, position, orders, c, isCol, isCol ? 0 : scoutIdx++, scoutCount, general, state, options, claimed);
 	}
 
 	shelterExposed(rulebook, position, orders, general);
@@ -1150,6 +1301,7 @@ TurnReport Marshal::takeTurn(Game & game)
 bool Marshal::playRound(Game & game, int round, TurnReport & report)
 {
 	Start start = scout();
+	const int today = start.day;
 	Atlas atlas(std::move(start));
 	const Position pos = first(atlas, 1);
 	const Rulebook rulebook(atlas, *meeting);
@@ -1163,9 +1315,36 @@ bool Marshal::playRound(Game & game, int round, TurnReport & report)
 	const bool looksAgain = round + 1 < std::max(1, options.rounds);
 	Herald herald(atlas, game, *meeting, 0.60, 2.0, leadIdx, looksAgain, leadIdx);
 	TurnReport step = herald.carryOut(orders);
+	bool anyStuck = false;
+	for(const auto & ev : step.events)
+	{
+		const auto * moved = std::get_if<Step>(&ev);
+		if(!moved || moved->result != MoveResult::Stuck)
+			continue;
+		anyStuck = true;
+		if(moved->aim.kind == AimKind::Carry)
+			state.stuckCarries[{moved->aim.hero, moved->aim.target}] = today;
+		else
+		{
+			if(moved->aim.target != NoObject)
+				state.stuckObjects[{moved->aim.hero, moved->aim.target}] = today;
+			state.stuckTiles[{moved->aim.hero, moved->aim.tile}] = today;
+			if(moved->aim.hero == state.general && moved->aim.target == state.goalObject)
+				state.goalObject = NoObject;
+		}
+	}
 	report.events.insert(report.events.end(), step.events.begin(), step.events.end());
 	report.rounds = round + 1;
-	return looksAgain && herald.sawMore();
+	if(!looksAgain)
+		return false;
+	if(herald.sawMore())
+		return true;
+	if(!anyStuck)
+		return false;
+	for(const Hero & h : game.heroes())
+		if(h.movePoints > MinMoveLeft)
+			return true;
+	return false;
 }
 
 }

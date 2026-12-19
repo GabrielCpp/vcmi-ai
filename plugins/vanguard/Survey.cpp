@@ -482,6 +482,18 @@ struct Reader
 			return out;
 		}
 
+		if((object.ID == Obj::GARRISON || object.ID == Obj::GARRISON2) && owner != player)
+		{
+			if(const auto * armed = dynamic_cast<const CArmedInstance *>(&object); armed && armed->getArmyStrength() > 0)
+			{
+				out.kind = "monster";
+				out.zone = true;
+				out.guard = static_cast<int64_t>(armed->getArmyStrength());
+				out.guardExperience = experienceOf(*armed);
+				return out;
+			}
+		}
+
 		if(object.ID == Obj::HERO)
 		{
 			const auto & rival = dynamic_cast<const CGHeroInstance &>(object);
