@@ -598,5 +598,39 @@ TEST(Marshal, ScoutDeliversArtifactsToGeneral)
 	EXPECT_TRUE(delivered);
 }
 
+TEST(Marshal, KeepsLeveledGeneralInsteadOfPromotingLevelOneCourier)
+{
+	Start start = makeBaseStart(20, 10);
+	start.day = 60;
+	TownSpec home = makeTown(100, Tile{2, 2, 0});
+	for(BuildingSpec & b : home.buildings)
+		b.built = true;
+	start.towns.push_back(home);
+
+	HeroSpec gen = makeHero(1, Tile{14, 5, 0}, 65000, 1500);
+	gen.level = 13;
+	start.heroes.push_back(gen);
+
+	HeroSpec courier = makeHero(2, Tile{3, 2, 0}, 120000, 1500);
+	courier.level = 1;
+	start.heroes.push_back(courier);
+
+	Atlas atlas(start);
+	const Position pos = first(atlas, 1);
+	const RatioOdds odds;
+	const Rulebook rulebook(atlas, odds);
+	MarshalState state;
+	state.general = 1;
+	const std::vector<Order> orders = planMarshalDay(rulebook, pos, state);
+
+	EXPECT_EQ(state.general, 1);
+	const bool carriedToGen = std::any_of(orders.begin(), orders.end(), [](const Order & o)
+	{
+		const auto * c = std::get_if<Carry>(&o);
+		return c && c->captain == 1 && c->with == 0;
+	});
+	EXPECT_TRUE(carriedToGen);
+}
+
 }
 }

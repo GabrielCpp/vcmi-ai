@@ -17,9 +17,9 @@ struct MarshalOptions
 	double neutralOdds = 0.84;
 	double earlyLossCap = 0.16;
 	double midLossCap = 0.26;
-	double heroAttackOdds = 0.78;
-	double townCaptureOdds = 0.80;
-	double townDefendOdds = 0.62;
+	double heroAttackOdds = 0.64;
+	double townCaptureOdds = 0.78;
+	double townDefendOdds = 0.60;
 	double collectorOdds = 0.88;
 	double collectorLossCap = 0.14;
 };

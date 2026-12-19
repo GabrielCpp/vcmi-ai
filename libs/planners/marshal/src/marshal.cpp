@@ -98,14 +98,17 @@ int pickGeneral(const Position & position, const Start & start, ObjectId kept)
 	int best = -1;
 	double bestScore = -1.0;
 	int keptIdx = -1;
+	int highestLevel = -1;
 	for(int i = 0; i < static_cast<int>(position.captains.size()); ++i)
 	{
 		const Captain & h = position.captains[i];
 		if(!h.alive)
 			continue;
-		const double s = h.battleForce() * (1.0 + 0.06 * std::max(0, h.level - 1)) + 500.0 * h.level;
+		const double s = h.battleForce() * (1.0 + 0.15 * std::max(0, h.level - 1)) + 18000.0 * h.level;
 		if(i < static_cast<int>(start.heroes.size()) && start.heroes[i].id == kept)
 			keptIdx = i;
+		if(h.level > highestLevel)
+			highestLevel = h.level;
 		if(best < 0 || s > bestScore)
 		{
 			best = i;
@@ -115,8 +118,8 @@ int pickGeneral(const Position & position, const Start & start, ObjectId kept)
 	if(keptIdx >= 0 && best >= 0 && keptIdx != best)
 	{
 		const Captain & kh = position.captains[keptIdx];
-		const double ks = kh.battleForce() * (1.0 + 0.06 * std::max(0, kh.level - 1)) + 500.0 * kh.level;
-		if(ks >= 0.65 * bestScore)
+		const Captain & bh = position.captains[best];
+		if(bh.level < kh.level + 3)
 			return keptIdx;
 	}
 	return best;
@@ -330,7 +333,8 @@ void runMagicRefillAndDefense(const Rulebook & rulebook, Position & position, st
 	int heldCount = 0;
 	for(int seat = 0; seat < seats; ++seat)
 		heldCount += rulebook.holds(position, seat) ? 1 : 0;
-	const int watchHorizon = heldCount <= 1 ? 4 : 2;
+	const int watchHorizon = heldCount <= 1 ? 3 : 2;
+	const int64_t realThreatFloor = std::max<int64_t>(8000, static_cast<int64_t>(gen.army.total() * 0.22));
 
 	int defendSeat = -1;
 	Node interceptRival = NoNode;
@@ -347,7 +351,7 @@ void runMagicRefillAndDefense(const Rulebook & rulebook, Position & position, st
 				continue;
 			const int eta = rulebook.threat(position, rival, home);
 			const int64_t foe = rulebook.guardAt(position, rival);
-			if(eta < 0 || eta > watchHorizon || rulebook.meeting().chance(foe, garrison) < 0.35)
+			if(eta < 0 || eta > watchHorizon || foe < realThreatFloor || rulebook.meeting().chance(foe, garrison) < 0.40)
 				continue;
 			if(rulebook.meeting().chance(static_cast<int64_t>(gen.battleForce()) + garrison, foe) < options.townDefendOdds)
 				continue;
@@ -397,7 +401,7 @@ void runMagicRefillAndDefense(const Rulebook & rulebook, Position & position, st
 	{
 		int bestSeat = -1;
 		int64_t bestGar = 0;
-		const bool lowMana = gen.casts && gen.manaCap >= 20 && (gen.mana * 100 < gen.manaCap * 35 || gen.mana < 16);
+		const bool lowMana = gen.casts && gen.manaCap >= 40 && gen.mana * 100 < gen.manaCap * 25;
 		for(int seat = 0; seat < seats; ++seat)
 		{
 			if(!rulebook.holds(position, seat) || rulebook.seatUnder(position, general) == seat)
@@ -484,7 +488,10 @@ void runRelayLogistics(const Rulebook & rulebook, Position & position, std::vect
 		}
 		if(directChk.reachable && directChk.maxGuard == 0 && directChk.cost <= c.daily * 4)
 		{
-			if(executeCarry(rulebook, position, orders, carrier, general))
+			const Node firstStep = atlas.next(c.at, gAt);
+			const bool safeStep = firstStep == NoNode || safeDestination(rulebook, position, carrier, firstStep);
+			const bool safeNow = c.army.total() < 15000 || safeStep;
+			if(safeNow && executeCarry(rulebook, position, orders, carrier, general))
 				busy[carrier] = 1;
 		}
 	};
@@ -543,7 +550,7 @@ void runRelayLogistics(const Rulebook & rulebook, Position & position, std::vect
 				relayToGeneral(fetcher);
 			}
 		}
-		else if(farFetcher >= 0)
+		else if(farFetcher >= 0 && gar >= std::max<int64_t>(25000, static_cast<int64_t>(genArmy * 0.25)) && bestFarCost <= position.captains[farFetcher].daily * 2)
 		{
 			if(marchTo(rulebook, position, orders, farFetcher, townNode, false, general))
 				busy[farFetcher] = 1;
@@ -561,10 +568,10 @@ void runRelayLogistics(const Rulebook & rulebook, Position & position, std::vect
 			continue;
 		const bool hasTroops = h.army.total() >= minDeliver;
 		const int distGen = atlas.far(h.at, position.captains[general].at);
-		const bool hasArts = h.artifacts >= 2 || (h.artifacts >= 1 && distGen >= 0 && distGen <= h.daily);
+		const bool hasArts = h.artifacts >= 2 && distGen >= 0 && distGen <= h.points;
 		if(hasTroops)
 			relayToGeneral(c);
-		else if(hasArts && distGen >= 0 && distGen <= h.daily * 2)
+		else if(hasArts)
 		{
 			const PathCheck chk = inspectPath(rulebook, position, c, position.captains[general].at);
 			if(chk.reachable && chk.maxGuard == 0 && executeCarry(rulebook, position, orders, c, general))
@@ -621,12 +628,12 @@ double strategicValue(const Rulebook & rulebook, const Position & position, int 
 			const int guild = rulebook.guildOf(position, seat);
 			val += guild >= 4 ? 36000.0 : (guild >= 3 ? 22000.0 : 14000.0);
 		}
-		if(isGeneral && hero.casts && hero.manaCap >= 20 && rulebook.guildOf(position, seat) >= 1)
+		if(isGeneral && hero.casts && hero.manaCap >= 40 && rulebook.guildOf(position, seat) >= 1)
 		{
-			if(hero.mana * 100 < hero.manaCap * 30 || hero.mana < 15)
+			if(hero.mana * 100 < hero.manaCap * 25)
 				val += 42000.0;
-			else if(hero.mana * 100 < hero.manaCap * 55)
-				val += 14000.0;
+			else if(hero.mana * 100 < hero.manaCap * 45)
+				val += 12000.0;
 		}
 		const int64_t gar = position.seats[seat].garrison.total();
 		const int64_t bigPull = std::max<int64_t>(15000, static_cast<int64_t>(hero.army.total() * 0.25));
@@ -661,7 +668,7 @@ double strategicValue(const Rulebook & rulebook, const Position & position, int 
 	{
 		if(m & Fallen)
 			return 0.0;
-		return isGeneral ? 48000.0 + static_cast<double>(rulebook.guardAt(position, node)) * 0.35 : 0.0;
+		return isGeneral ? 65000.0 + static_cast<double>(rulebook.guardAt(position, node)) * 0.50 : 0.0;
 	}
 	if(place->kind == "town")
 	{
@@ -689,21 +696,21 @@ double strategicValue(const Rulebook & rulebook, const Position & position, int 
 	}
 	if(place->kind == "well")
 	{
-		if(!isGeneral || !hero.casts || hero.manaCap < 20)
+		if(!isGeneral || !hero.casts || hero.manaCap < 40)
 			return 0.0;
-		if(hero.mana * 100 < hero.manaCap * 30 || hero.mana < 15)
+		if(hero.mana * 100 < hero.manaCap * 25)
 			return 55000.0;
-		if(hero.mana * 100 < hero.manaCap * 60)
-			return 24000.0 * (1.0 - static_cast<double>(hero.mana) / std::max(1, hero.manaCap));
+		if(hero.mana * 100 < hero.manaCap * 55)
+			return 22000.0 * (1.0 - static_cast<double>(hero.mana) / std::max(1, hero.manaCap));
 		return 0.0;
 	}
 	if(place->kind == "artifact")
-		return isGeneral ? 13000.0 : 10000.0;
+		return isGeneral ? 18000.0 : 11000.0;
 	if(place->kind == "boost")
 	{
 		if(!isGeneral)
 			return 0.0;
-		return 11500.0 + (place->gift.might - 1.0) * 40000.0 + static_cast<double>(place->gift.experience) * 2.5;
+		return 16000.0 + (place->gift.might - 1.0) * 60000.0 + static_cast<double>(place->gift.experience) * 3.0;
 	}
 	if(place->kind == "bank")
 		return isGeneral ? 18000.0 + static_cast<double>(goldValue(place->gift.once)) * 1.5 : 0.0;
@@ -873,8 +880,8 @@ void runGeneralTurn(const Rulebook & rulebook, Position & position, std::vector<
 				double maxDays = 4.5;
 				if(place && place->kind == "rival")
 				{
-					reqOdds = chk.cost <= hero.points ? 0.72 : options.heroAttackOdds;
-					reqLoss = 0.42;
+					reqOdds = chk.cost <= hero.points ? 0.58 : options.heroAttackOdds;
+					reqLoss = 0.55;
 					maxDays = 8.0;
 				}
 				else if(place && place->kind == "town")
