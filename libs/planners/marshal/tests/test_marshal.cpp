@@ -835,5 +835,74 @@ TEST(Marshal, DoesNotCrashWhenHeroIsOffAtlasSuchAsOnBoat)
 	EXPECT_TRUE(orders.empty() || !orders.empty());
 }
 
+TEST(Marshal, DoesNotCrashWhenZeroTownsExistInStart)
+{
+	Start start = makeBaseStart(16, 10);
+	start.day = 60;
+	start.purse[Res::Gold] = 10000;
+	start.heroes.push_back(makeHero(1, Tile{5, 5, 0}, 50000, 1500));
+
+	Atlas atlas(start);
+	const Position pos = first(atlas, 1);
+	const RatioOdds odds;
+	const Rulebook rulebook(atlas, odds);
+	MarshalState state;
+	state.general = 1;
+	const std::vector<Order> orders = planMarshalDay(rulebook, pos, state);
+	const bool hired = std::any_of(orders.begin(), orders.end(), [](const Order & o)
+	{
+		return std::holds_alternative<Call>(o);
+	});
+	EXPECT_FALSE(hired);
+}
+
+TEST(Marshal, BuildsMageGuildFourBeforeUpgradingHighDwellings)
+{
+	Start start = makeBaseStart(16, 10);
+	start.day = 22;
+	start.purse[Res::Gold] = 12000;
+	start.purse[Res::Wood] = 20;
+	start.purse[Res::Ore] = 20;
+	start.purse[Res::Mercury] = 20;
+	start.purse[Res::Sulfur] = 20;
+	start.purse[Res::Crystal] = 20;
+	start.purse[Res::Gems] = 20;
+
+	TownSpec home = makeTown(100, Tile{2, 2, 0});
+	for(BuildingSpec & b : home.buildings)
+		b.built = true;
+
+	BuildingSpec mg4;
+	mg4.id = 40;
+	mg4.guild = 4;
+	mg4.cost[Res::Gold] = 4000;
+	mg4.cost[Res::Wood] = 5;
+	mg4.cost[Res::Ore] = 5;
+	home.buildings.push_back(mg4);
+
+	BuildingSpec t7Up;
+	t7Up.id = 41;
+	t7Up.level = 6;
+	t7Up.replaces = 36;
+	t7Up.cost[Res::Gold] = 10000;
+	home.buildings.push_back(t7Up);
+	start.towns.push_back(home);
+	start.heroes.push_back(makeHero(1, Tile{4, 2, 0}, 30000, 1500));
+
+	Atlas atlas(start);
+	const Position pos = first(atlas, 1);
+	const RatioOdds odds;
+	const Rulebook rulebook(atlas, odds);
+	MarshalState state;
+	state.general = 1;
+	const std::vector<Order> orders = planMarshalDay(rulebook, pos, state);
+
+	int builtId = -1;
+	for(const Order & o : orders)
+		if(const auto * r = std::get_if<Raise>(&o))
+			builtId = start.towns[r->seat].buildings[r->building].id;
+	EXPECT_EQ(builtId, 40);
+}
+
 }
 }

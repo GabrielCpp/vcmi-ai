@@ -159,7 +159,17 @@ int64_t waitingValue(const Rulebook & rulebook, const Position & position, int s
 	return cost;
 }
 
-std::vector<int> buildRoadmap(const Rulebook & rulebook, const Position & position, int seat, bool isCapitol)
+bool generalHasSpell(const Position & position, int general, const std::string & name)
+{
+	if(general < 0 || general >= static_cast<int>(position.captains.size()) || !position.captains[general].alive)
+		return false;
+	for(const KnownSpell & sp : position.captains[general].spells)
+		if(sp.key == name || sp.key == "core:" + name)
+			return true;
+	return false;
+}
+
+std::vector<int> buildRoadmap(const Rulebook & rulebook, const Position & position, int seat, bool isCapitol, bool needMagic)
 {
 	const TownSpec & town = rulebook.atlas().start().towns[seat];
 	const Seat & state = position.seats[seat];
@@ -212,10 +222,10 @@ std::vector<int> buildRoadmap(const Rulebook & rulebook, const Position & positi
 			add(findDwelling(town, state, 4, false));
 			add(findGuildAt(town, state, 2));
 			add(findGuildAt(town, state, 3));
-			add(findDwelling(town, state, 6, true));
-			add(findDwelling(town, state, 5, true));
 			add(findGuildAt(town, state, 4));
 			add(findGuildAt(town, state, 5));
+			add(findDwelling(town, state, 6, true));
+			add(findDwelling(town, state, 5, true));
 			add(findDwelling(town, state, 4, true));
 			add(findDwelling(town, state, 3, false));
 			const int64_t allTroops = waitingValue(rulebook, position, seat, 0);
@@ -238,6 +248,13 @@ std::vector<int> buildRoadmap(const Rulebook & rulebook, const Position & positi
 		add(findMarket(town, state));
 		if(!threatened)
 		{
+			if(needMagic && day >= 14)
+			{
+				add(findGuildAt(town, state, 2));
+				add(findGuildAt(town, state, 3));
+				add(findGuildAt(town, state, 4));
+				add(findGuildAt(town, state, 5));
+			}
 			const int cap = capitolSeat(rulebook, position);
 			const int64_t mainWaiting = cap >= 0 ? waitingValue(rulebook, position, cap, 2) : 0;
 			if(position.purse[Res::Gold] >= mainWaiting + 6000 && day >= 15)
@@ -459,7 +476,7 @@ void runEconomy(const Rulebook & rulebook, Position & position, std::vector<Orde
 
 	auto tryHireHero = [&](bool allowSell)
 	{
-		if(position.hiredToday || livingHeroes(position) >= targetHeroes)
+		if(seats == 0 || position.hiredToday || livingHeroes(position) >= targetHeroes)
 			return;
 		const int64_t hireGold = start.rules.hireCost[Res::Gold];
 		const int64_t extra = livingHeroes(position) >= 4 ? 1000 : 0;
@@ -472,10 +489,9 @@ void runEconomy(const Rulebook & rulebook, Position & position, std::vector<Orde
 		}
 		if(position.purse[Res::Gold] < minPurse)
 			return;
-		const int prefer = cap >= 0 ? cap : 0;
-		if(rulebook.holds(position, prefer) && !townThreatened(rulebook, position, prefer, 1) && rulebook.hire(position, prefer))
+		if(cap >= 0 && cap < seats && rulebook.holds(position, cap) && !townThreatened(rulebook, position, cap, 1) && rulebook.hire(position, cap))
 		{
-			orders.push_back(Call{prefer});
+			orders.push_back(Call{cap});
 			return;
 		}
 		for(int seat = 0; seat < seats; ++seat)
@@ -485,6 +501,9 @@ void runEconomy(const Rulebook & rulebook, Position & position, std::vector<Orde
 				return;
 			}
 	};
+
+	const bool needMagic = !generalHasSpell(position, general, "townPortal")
+		|| (!generalHasSpell(position, general, "dimensionDoor") && !generalHasSpell(position, general, "fly"));
 
 	for(int pass = 0; pass < 2; ++pass)
 	{
@@ -502,7 +521,7 @@ void runEconomy(const Rulebook & rulebook, Position & position, std::vector<Orde
 			if(!isCap && livingHeroes(position) < std::min(targetHeroes, 4) && position.purse[Res::Gold] < start.rules.hireCost[Res::Gold] + 2000)
 				continue;
 
-			const std::vector<int> goals = buildRoadmap(rulebook, position, seat, isCap);
+			const std::vector<int> goals = buildRoadmap(rulebook, position, seat, isCap, needMagic);
 			const TownSpec & town = start.towns[seat];
 			bool built = false;
 			int firstWanted = -1;
