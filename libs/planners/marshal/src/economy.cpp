@@ -684,6 +684,12 @@ void runEconomy(const Rulebook & rulebook, Position & position, std::vector<Orde
 	for(int seat = 0; seat < seats; ++seat)
 		if(seat != cap && rulebook.holds(position, seat) && !doomedTown(seat))
 			recruitSeat(rulebook, position, orders, seat, troopKeep, nextBuildReserve, tradeForTroops);
+
+	if(position.purse[Res::Gold] >= holdForBuild + 2 * start.rules.hireCost[Res::Gold])
+	{
+		targetHeroes = start.rules.heroCap;
+		tryHireHero(false);
+	}
 }
 
 }
