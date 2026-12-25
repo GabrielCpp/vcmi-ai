@@ -15,5 +15,6 @@ target_link_libraries(vanguard_sim_cli PRIVATE
 	vanguard_bridge
 	vanguard_planner_bred
 	vanguard_planner_chooser
+	vanguard_planner_marshal
 )
 target_compile_options(vanguard_sim_cli PRIVATE -Wall -Wextra -Werror)

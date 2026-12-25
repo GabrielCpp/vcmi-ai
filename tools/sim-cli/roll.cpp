@@ -4,6 +4,7 @@
 #include "vanguard/bred/campaigner.h"
 #include "vanguard/bridge/stage.h"
 #include "vanguard/chooser/chooser.h"
+#include "vanguard/marshal/marshal.h"
 #include "vanguard/sim/atlas.h"
 #include "vanguard/sim/beyond.h"
 #include "vanguard/sim/campaign.h"
@@ -133,6 +134,8 @@ int rollCommand(const Args & args)
 	if(args.text("beyond", "bare") == "likeness")
 		beyond = std::make_shared<Likeness>(static_cast<int>(args.number("reach", Likeness::WholeFog)), args.real("winding", 1.0));
 	Campaigner planner([&] { return morning(rules, position, true); }, breeder, std::make_shared<RatioOdds>(), drill, beyond, chosen, reckoning);
+	Marshal marshal([&] { return morning(rules, position, true); }, std::make_shared<RatioOdds>());
+	const bool playsMarshal = args.text("planner", "bred") == "marshal";
 	if(args.text("beyond", "bare") == "truth")
 		for(size_t place = 0; place < setup.start.places.size(); ++place)
 			position.marks[atlas.placeNode(static_cast<int>(place))] |= Known;
@@ -152,11 +155,22 @@ int rollCommand(const Args & args)
 			built.push_back(std::vector<bool>(seat.built.begin(), seat.built.end()));
 		if(fogged)
 		{
-			const vanguard::TurnReport turn = planner.takeTurn(stage);
+			const std::vector<Captain> dawn = position.captains;
+			const vanguard::TurnReport turn = playsMarshal ? marshal.takeTurn(stage) : planner.takeTurn(stage);
+			for(size_t hero = 0; hero < position.captains.size(); ++hero)
+			{
+				const bool lived = hero >= dawn.size() || dawn[hero].alive;
+				if(!lived || position.captains[hero].alive)
+					continue;
+				std::printf("Vanguard roll day %d: lost hero %d, army %lld this morning\n", day, heroIds(setup.start, position)[hero], static_cast<long long>(hero < dawn.size() ? dawn[hero].army.total() : 0));
+				for(const auto & event : turn.events)
+					if(const auto * step = std::get_if<vanguard::Step>(&event); step && step->aim.hero == heroIds(setup.start, position)[hero])
+						std::printf("Vanguard roll day %d: hero %d ordered to %d,%d,%d: %s\n", day, step->aim.hero, step->aim.tile.x, step->aim.tile.y, step->aim.tile.z, step->result == vanguard::MoveResult::HeroLost ? "died" : "ok");
+			}
 			stage.endDay();
 			for(const Ruling & ruling : planner.outlook().rulings)
 				std::printf("Vanguard roll day %d: objective %s %s %d at %d,%d,%d by hero %d opened day %d due day %d\n", day, name(ruling.verdict), name(ruling.objective.kind), ruling.objective.id, ruling.objective.tile.x, ruling.objective.tile.y, ruling.objective.tile.z, ruling.objective.hero, ruling.objective.opened, ruling.objective.due);
-			forecasts.push_back(planner.bred().worth);
+			forecasts.push_back(playsMarshal ? 0.0 : planner.bred().worth);
 			if(args.has("plans"))
 			{
 				for(Node node = 0; node < atlas.size(); ++node)

@@ -1,0 +1,8 @@
+owned = ["tools/rungs/solo.py"]
+
+[[rung]]
+holds = "Marshal grows a kingdom alone in the simulator, with nobody attacking it"
+check = "python3 tools/rungs/solo.py"
+before = ["arena.run", "arena.series", "arena.ladder"]
+code = ["libs", "tools", "CMakeLists.txt"]
+seconds = 540
