@@ -118,8 +118,8 @@ std::vector<Dwelling> Stage::dwellings() const
 std::optional<double> Stage::daysTo(ObjectId hero, Tile to) const
 {
 	const int captain = captainOf(hero);
-	const Node node = nodeFor(to);
-	if(captain < 0 || node == NoNode)
+	const Node node = captain < 0 ? NoNode : nodeFor(captain, to);
+	if(node == NoNode)
 		return std::nullopt;
 	const int cost = pathCost(captain, node);
 	if(cost < 0)
@@ -133,12 +133,13 @@ std::optional<double> Stage::daysTo(ObjectId hero, Tile to) const
 MoveResult Stage::moveToward(ObjectId hero, Tile to)
 {
 	const int captain = captainOf(hero);
-	const Node node = nodeFor(to);
 	if(captain < 0)
 		return MoveResult::HeroLost;
+	const Node node = nodeFor(captain, to);
 	if(node == NoNode)
 		return MoveResult::Stuck;
-	return walk(captain, node);
+	const MoveResult moved = walk(captain, node);
+	return moved == MoveResult::Arrived && atlas.node(node).tile != to ? look(captain, to) : moved;
 }
 
 bool Stage::build(ObjectId town, int building)
@@ -212,9 +213,8 @@ MoveResult Stage::carry(ObjectId hero, ObjectId to)
 		return MoveResult::Arrived;
 	if(!rulebook.carry(position, captain, chief))
 		return MoveResult::Stuck;
-	while(rulebook.march(position, captain))
-		if(!position.captains[captain].alive || position.captains[captain].to == NoNode)
-			break;
+	if(march(captain, NoNode))
+		return MoveResult::Halted;
 	const Captain & walker = position.captains[captain];
 	if(!walker.alive)
 		return MoveResult::HeroLost;
@@ -306,7 +306,7 @@ int Stage::seatOf(ObjectId town) const
 	return -1;
 }
 
-Node Stage::nodeFor(Tile at) const
+Node Stage::nodeFor(int captain, Tile at) const
 {
 	const auto open = [&](Node node)
 	{
@@ -323,13 +323,86 @@ Node Stage::nodeFor(Tile at) const
 		if(tile.z != at.z || !open(node))
 			continue;
 		const int distance = std::max(std::abs(tile.x - at.x), std::abs(tile.y - at.y));
-		if(distance < bestDistance)
+		if(distance < bestDistance && peaceful(captain, node))
 		{
 			bestDistance = distance;
 			best = node;
 		}
 	}
 	return best;
+}
+
+bool Stage::march(int captain, Node named)
+{
+	do
+		if(halts(captain, named))
+			return true;
+	while(rulebook.march(position, captain) && position.captains[captain].alive && position.captains[captain].to != NoNode);
+	return false;
+}
+
+bool Stage::halts(int captain, Node named)
+{
+	Captain & walker = position.captains[captain];
+	const Way * way = walker.to == NoNode ? nullptr : atlas.way(walker.at, walker.to);
+	if(!way)
+		return false;
+	for(const Stop & stop : atlas.stops(*way))
+	{
+		if(stop.guard == named || stop.at <= walker.gone || stop.at > walker.gone + walker.points || (position.marks[stop.guard] & Fallen))
+			continue;
+		position.marks[stop.guard] |= Known;
+		walker.points -= stop.at - walker.gone;
+		walker.to = NoNode;
+		walker.aim = NoNode;
+		walker.gone = 0;
+		walker.carries = false;
+		return true;
+	}
+	return false;
+}
+
+MoveResult Stage::look(int captain, Tile from)
+{
+	const auto squared = [](Tile a, Tile b) { return (a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y); };
+	Captain & walker = position.captains[captain];
+	const int walk = static_cast<int>(std::lround(std::sqrt(squared(atlas.node(walker.at).tile, from)) * FlightStep));
+	if(walk > walker.points)
+	{
+		walker.points = 0;
+		return MoveResult::OnTheWay;
+	}
+	walker.points -= walk;
+	const int sight = atlas.start().rules.sight;
+	for(Node node = 0; node < atlas.size(); ++node)
+	{
+		const NodeInfo & info = atlas.node(node);
+		if(info.tile.z == from.z && squared(info.tile, from) <= sight * sight)
+			position.marks[node] |= info.kind == NodeKind::Lookout ? Known | Taken : Known;
+	}
+	return MoveResult::Arrived;
+}
+
+bool Stage::peaceful(int captain, Node to) const
+{
+	const auto barred = [&](Node node)
+	{
+		const PlaceSpec * place = atlas.place(node);
+		return place && place->guard > 0 && (position.marks[node] & Known) && !(position.marks[node] & Fallen);
+	};
+	Node at = position.captains[captain].at;
+	for(int hops = 0; at != to && hops < atlas.size(); ++hops)
+	{
+		const Node hop = atlas.next(at, to);
+		const Way * way = hop == NoNode ? nullptr : atlas.way(at, hop);
+		if(!way || barred(hop))
+			return false;
+		for(const Stop & stop : atlas.stops(*way))
+			if(barred(stop.guard))
+				return false;
+		at = hop;
+	}
+	return at == to;
 }
 
 int Stage::pathCost(int captain, Node to) const
@@ -363,15 +436,15 @@ MoveResult Stage::walk(int captain, Node to)
 			return MoveResult::Stuck;
 	}
 	const std::vector<uint8_t> before = position.marks;
-	while(rulebook.march(position, captain))
-		if(!position.captains[captain].alive || position.captains[captain].to == NoNode)
-			break;
+	const bool halted = march(captain, to);
 	for(size_t node = 0; node < before.size(); ++node)
 		if((position.marks[node] & Fallen) && !(before[node] & Fallen) && !(before[node] & Known))
 			++unseen;
 	const Captain & after = position.captains[captain];
 	if(!after.alive)
 		return MoveResult::HeroLost;
+	if(halted)
+		return MoveResult::Halted;
 	if(after.at == to && after.to == NoNode)
 		return MoveResult::Arrived;
 	return after.points <= 0 ? MoveResult::OnTheWay : MoveResult::Stuck;

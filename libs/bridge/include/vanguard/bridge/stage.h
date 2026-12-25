@@ -54,9 +54,13 @@ private:
 
 	int captainOf(ObjectId hero) const;
 	int seatOf(ObjectId town) const;
-	Node nodeFor(Tile at) const;
+	Node nodeFor(int captain, Tile at) const;
+	bool peaceful(int captain, Node to) const;
 	int pathCost(int captain, Node to) const;
 	MoveResult walk(int captain, Node to);
+	bool march(int captain, Node named);
+	bool halts(int captain, Node named);
+	MoveResult look(int captain, Tile from);
 };
 
 }

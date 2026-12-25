@@ -59,7 +59,7 @@ private:
 
 }
 
-TEST(Stage, AWinOverAGuardTheSeatHadNotSeenIsCounted)
+TEST(Stage, AWalkHaltsBeforeAGuardItsOrderDoesNotName)
 {
 	Start start = corridor();
 	const int monster = addPlace(start, 5, 0);
@@ -75,9 +75,13 @@ TEST(Stage, AWinOverAGuardTheSeatHadNotSeenIsCounted)
 	position.captains[0].points = 100000;
 	Stage stage(rules, position);
 
-	EXPECT_EQ(stage.moveToward(0, {10, 1, 0}), MoveResult::Arrived);
+	EXPECT_EQ(stage.moveToward(0, {10, 1, 0}), MoveResult::Halted);
+	EXPECT_FALSE(position.marks[atlas.placeNode(monster)] & Fallen);
+	EXPECT_TRUE(position.marks[atlas.placeNode(monster)] & Known);
+
+	EXPECT_EQ(stage.moveToward(0, {5, 0, 0}), MoveResult::Arrived);
 	EXPECT_TRUE(position.marks[atlas.placeNode(monster)] & Fallen);
-	EXPECT_EQ(stage.unseenFights(), 1);
+	EXPECT_EQ(stage.moveToward(0, {10, 1, 0}), MoveResult::Arrived);
 }
 
 TEST(Stage, AMoveTakesThePlaceAtTheTile)
@@ -106,6 +110,48 @@ TEST(Stage, AMoveTowardAnUnseenPlaceEndsAtTheNearestKnownStop)
 	stage.moveToward(0, {9, 0, 0});
 	EXPECT_EQ(position.captains[0].at, atlas.placeNode(2));
 	EXPECT_FALSE(position.marks[atlas.placeNode(1)] & Taken);
+}
+
+TEST(Stage, AMoveToBareGroundNeverPicksAFightWithAKnownGuardBeside)
+{
+	Start start = grass(12, 12);
+	addHero(start, 0, 0);
+	const int bank = addPlace(start, 8, 0);
+	start.places[bank].id = 40;
+	start.places[bank].guard = 100000;
+	const int pile = addPlace(start, 5, 0);
+	start.places[pile].id = 41;
+	Atlas atlas(start, quiet());
+	RatioOdds odds;
+	Rulebook rules(atlas, odds);
+	Position position = first(atlas, 1);
+	Stage stage(rules, position);
+
+	EXPECT_EQ(stage.moveToward(0, {9, 0, 0}), MoveResult::Arrived);
+	EXPECT_TRUE(position.captains[0].alive);
+	EXPECT_EQ(position.captains[0].at, atlas.placeNode(pile));
+}
+
+TEST(Stage, AMoveToBareGroundSeesWhatStandsWithinSightOfIt)
+{
+	Start start = grass(20, 5);
+	addHero(start, 0, 0);
+	const int stop = addPlace(start, 5, 0);
+	start.places[stop].id = 43;
+	const int hidden = addPlace(start, 11, 0);
+	start.places[hidden].id = 42;
+	start.places[hidden].seen = false;
+	Atlas atlas(start, quiet());
+	RatioOdds odds;
+	Rulebook rules(atlas, odds);
+	Position position = first(atlas, 1);
+	const int points = position.captains[0].points;
+	ASSERT_GE(points, 700);
+	Stage stage(rules, position);
+
+	EXPECT_EQ(stage.moveToward(0, {7, 0, 0}), MoveResult::Arrived);
+	EXPECT_TRUE(position.marks[atlas.placeNode(hidden)] & Known);
+	EXPECT_EQ(position.captains[0].points, points - 700);
 }
 
 TEST(Stage, TheGuardsAreTheStandingOnesTheSeatKnows)
