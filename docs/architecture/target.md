@@ -58,7 +58,7 @@ vanguard_domain (stdlib only)
 
 Host targets:
 
-- `vanguard_sim_cli` links `vanguard_domain`, `vanguard_sim`, `vanguard_bridge`, `vanguard_planner_bred`, `vanguard_planner_chooser`. It never links `vanguard_planner_kingdom` or `vcmi`.
+- `vanguard_sim_cli` links `vanguard_domain`, `vanguard_sim`, `vanguard_bridge`, `vanguard_planner_bred`, `vanguard_planner_chooser`, `vanguard_planner_wave`. It never links `vanguard_planner_kingdom` or `vcmi`.
 - `Vanguard` links `vcmi`, `vcmi_telemetry`, `vanguard_domain`, `vanguard_sim`, `vanguard_bridge`, `vanguard_planner_kingdom`, `vanguard_planner_bred`, `vanguard_planner_chooser`, `vanguard_planner_marshal`, `vanguard_planner_wave`. It never links Nullkiller2 or BattleAI.
 - `NullkillerBench` links `vcmi`, `vcmi_telemetry`, and Nullkiller2 sources. It never links `vanguard_*`.
 - `VanguardBattle` links `vcmi` and BattleAI sources.

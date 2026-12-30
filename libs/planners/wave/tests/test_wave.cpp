@@ -1,3 +1,4 @@
+#include "vanguard/bridge/stage.h"
 #include "vanguard/wave/wave.h"
 
 #include <gtest/gtest.h>
@@ -1125,6 +1126,109 @@ TEST(WavePlannerTest, MageGuild2To5RanksPositiveOnceCityHallIncomeIsOnlineAndSta
 			}
 		}
 		EXPECT_TRUE(leviedTargetSeatFirst);
+	}
+}
+
+TEST(WavePlannerTest, AtomicEscrowRespectsGoldReserve)
+{
+	Start s = makeBaseStart(12, 1);
+	Resources purse;
+	purse[Res::Gold] = 2000;
+	purse[Res::Wood] = 20;
+	Resources reserved;
+	reserved[Res::Gold] = 1500;
+	Resources target;
+	target[Res::Gold] = 1000;
+	target[Res::Ore] = 2;
+
+	const EscrowTradePlan blocked = WavePlanner::tryAtomicEscrow(purse, reserved, target, s.rules.sale, s.rules.price);
+	EXPECT_FALSE(blocked.solvable);
+
+	Resources lowReserve;
+	lowReserve[Res::Gold] = 500;
+	const EscrowTradePlan allowed = WavePlanner::tryAtomicEscrow(purse, lowReserve, target, s.rules.sale, s.rules.price);
+	EXPECT_TRUE(allowed.solvable);
+	EXPECT_GE(allowed.postPurse[Res::Gold], lowReserve[Res::Gold]);
+}
+
+TEST(WavePlannerTest, CondenseChokeZonesDeterministicAndCanonical)
+{
+	Start s = makeBaseStart(40, 10);
+	PlaceSpec p1;
+	p1.id = 901;
+	p1.tile = Tile{30, 5, 0};
+	p1.kind = "mine";
+	p1.seen = true;
+	p1.gift.daily[Res::Gold] = 1000;
+	s.places.push_back(p1);
+	PlaceSpec p2 = p1;
+	p2.id = 902;
+	p2.tile = Tile{6, 5, 0};
+	s.places.push_back(p2);
+
+	Atlas atlas(s);
+	RatioOdds odds;
+	Rulebook rules(atlas, odds);
+	const Position pos = first(atlas, 1);
+
+	std::vector<int> n2zA, n2zB;
+	std::vector<std::vector<ZoneEdge>> adjA, adjB;
+	const auto zA = WavePlanner::condenseChokeZones(atlas, pos, rules, n2zA, adjA);
+	const auto zB = WavePlanner::condenseChokeZones(atlas, pos, rules, n2zB, adjB);
+	ASSERT_EQ(zA.size(), zB.size());
+	EXPECT_EQ(n2zA, n2zB);
+	for(size_t i = 0; i < zA.size(); ++i)
+		EXPECT_EQ(zA[i].nodes, zB[i].nodes);
+}
+
+TEST(WavePlannerTest, TakeTurnStopsAfterFailedStationWithoutSpinningRounds)
+{
+	class FailingStationStage : public Stage
+	{
+	public:
+		using Stage::Stage;
+		int stationCalls = 0;
+		bool setGarrisoned(ObjectId, ObjectId, bool) override
+		{
+			++stationCalls;
+			return false;
+		}
+	};
+
+	Start s = makeBaseStart(18, 6);
+	s.purse = Resources{};
+	s.towns[0].garrison = Army(12000);
+	s.heroes[0].tile = Tile{14, 2, 0};
+	s.heroes[0].points = 0;
+	s.heroes[0].army = Army(15000);
+	HeroSpec g;
+	g.id = 55;
+	g.tile = s.towns[0].tile;
+	g.garrisoned = true;
+	g.points = 1500;
+	g.daily = 1500;
+	g.army = Army(500);
+	s.heroes.push_back(g);
+
+	Atlas atlas(s);
+	RatioOdds odds;
+	Rulebook rules(atlas, odds);
+	Position pos = first(atlas, 1);
+	FailingStationStage stage(rules, pos);
+
+	WavePlanner planner([s]() { return s; }, std::make_shared<RatioOdds>());
+	const TurnReport rep = planner.takeTurn(stage);
+	EXPECT_LE(rep.rounds, 3);
+	EXPECT_LE(stage.stationCalls, 1);
+	for(const Event & ev : rep.events)
+	{
+		if(const auto * stp = std::get_if<Step>(&ev))
+		{
+			if(stp->aim.kind == AimKind::Enlist && stp->aim.worth == 0.0)
+			{
+				EXPECT_EQ(stp->result, MoveResult::Stuck);
+			}
+		}
 	}
 }
 

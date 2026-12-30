@@ -47,6 +47,7 @@ private:
 	std::vector<Summons> summoned;
 	std::set<int> halted;
 	std::set<int> levied;
+	std::set<int> failedStations;
 	std::set<ObjectId> looked;
 	std::set<Tile> clearedTiles;
 	std::set<int> carriers;

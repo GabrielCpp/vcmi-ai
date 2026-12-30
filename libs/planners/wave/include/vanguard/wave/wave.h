@@ -15,6 +15,7 @@
 #include <memory>
 #include <set>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -178,9 +179,6 @@ public:
 		const Atlas & atlas,
 		const Position & position,
 		const Rulebook & rulebook,
-		double horizonDays,
-		double lambdaFfa,
-		double maxKnownEnemyForce,
 		std::vector<int> & nodeToZoneOut,
 		std::vector<std::vector<ZoneEdge>> & zoneAdjOut,
 		const std::map<Tile, int> & visitedRenewables = {},
@@ -227,6 +225,9 @@ private:
 	std::set<std::string> castToday_;
 	std::set<int> slainRivalIds_;
 	std::map<std::pair<int, int>, int> visitedGuilds_;
+	std::set<std::pair<int, int>> failedStationToday_;
+	std::set<std::pair<int, int>> failedKitToday_;
+	std::set<std::tuple<int, int, int, bool>> completedStationKitToday_;
 };
 
 }

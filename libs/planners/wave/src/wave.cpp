@@ -1345,6 +1345,8 @@ EscrowTradePlan WavePlanner::tryAtomicEscrow(
 			return EscrowTradePlan{};
 		plan.postPurse[r] -= targetCost[r];
 	}
+	if(plan.postPurse[Res::Gold] < reserved[Res::Gold])
+		return EscrowTradePlan{};
 
 	plan.solvable = true;
 	return plan;
@@ -1754,18 +1756,11 @@ std::vector<ChokeZone> WavePlanner::condenseChokeZones(
 	const Atlas & atlas,
 	const Position & position,
 	const Rulebook & rulebook,
-	double horizonDays,
-	double lambdaFfa,
-	double maxKnownEnemyForce,
 	std::vector<int> & nodeToZoneOut,
 	std::vector<std::vector<ZoneEdge>> & zoneAdjOut,
 	const std::map<Tile, int> & visitedRenewables,
 	const std::map<Tile, int> & stuckTiles)
 {
-	(void)horizonDays;
-	(void)lambdaFfa;
-	(void)maxKnownEnemyForce;
-
 	const int n = atlas.size();
 	nodeToZoneOut.assign(n, -1);
 	zoneAdjOut.clear();
@@ -1882,6 +1877,15 @@ std::vector<ChokeZone> WavePlanner::condenseChokeZones(
 		if(block.empty())
 			return;
 		std::vector<int> unassignedInBlock = block;
+		std::sort(unassignedInBlock.begin(), unassignedInBlock.end(), [&](int a, int b)
+		{
+			const Tile ta = atlas.node(a).tile;
+			const Tile tb = atlas.node(b).tile;
+			if(ta.z != tb.z) return ta.z < tb.z;
+			if(ta.y != tb.y) return ta.y < tb.y;
+			if(ta.x != tb.x) return ta.x < tb.x;
+			return a < b;
+		});
 		while(!unassignedInBlock.empty())
 		{
 			const int seedNode = unassignedInBlock.front();
@@ -2254,15 +2258,7 @@ TurnReport WavePlanner::takeTurn(Game & game)
 		int hiredCount = 0;
 		int castCount = 0;
 		int blockedStateChanges = 0;
-		bool orderedKitOrStation = false;
-		if(r == 0)
-		{
-			for(const Order & ord : orders)
-			{
-				if(std::holds_alternative<Kit>(ord) || std::holds_alternative<Station>(ord))
-					orderedKitOrStation = true;
-			}
-		}
+		bool kitOrStationChanged = false;
 
 		for(const Event & ev : rep.events)
 		{
@@ -2292,7 +2288,32 @@ TurnReport WavePlanner::takeTurn(Game & game)
 			}
 			else if(const auto * stp = std::get_if<Step>(&ev))
 			{
-				if(stp->result == MoveResult::Stuck)
+				if(stp->aim.kind == AimKind::Enlist)
+				{
+					const int isKit = stp->aim.worth > 0.0 ? 1 : 0;
+					if(stp->result == MoveResult::Arrived)
+					{
+						if(completedStationKitToday_.insert({stp->aim.hero, stp->aim.target, isKit, stp->garrisonTaken}).second)
+						{
+							++actionsTaken;
+							kitOrStationChanged = true;
+						}
+					}
+					else if(stp->result == MoveResult::Stuck)
+					{
+						if(isKit == 0)
+						{
+							if(failedStationToday_.insert({stp->aim.hero, stp->aim.target}).second)
+								++blockedStateChanges;
+						}
+						else
+						{
+							if(failedKitToday_.insert({stp->aim.hero, stp->aim.target}).second)
+								++blockedStateChanges;
+						}
+					}
+				}
+				else if(stp->result == MoveResult::Stuck)
 				{
 					stuckTiles_[stp->aim.tile] = start.day;
 					++blockedStateChanges;
@@ -2341,9 +2362,9 @@ TurnReport WavePlanner::takeTurn(Game & game)
 			}
 		}
 
-		if(actionsTaken == 0 && !orderedKitOrStation && !herald.sawMore() && blockedStateChanges == 0)
+		if(actionsTaken == 0 && !kitOrStationChanged && !herald.sawMore() && blockedStateChanges == 0)
 			break;
-		if(!herald.sawMore() && arrivedCount == 0 && hiredCount == 0 && castCount == 0 && !orderedKitOrStation && blockedStateChanges == 0)
+		if(!herald.sawMore() && arrivedCount == 0 && hiredCount == 0 && castCount == 0 && !kitOrStationChanged && blockedStateChanges == 0)
 			break;
 	}
 	return total;
@@ -2365,6 +2386,9 @@ std::vector<Order> WavePlanner::planDayWithAtlas(const Start & start, const Atla
 		haltedToday_.clear();
 		haltedHeroTilesToday_.clear();
 		castToday_.clear();
+		failedStationToday_.clear();
+		failedKitToday_.clear();
+		completedStationKitToday_.clear();
 	}
 
 	WaveDiagnostics diag;
@@ -2767,9 +2791,6 @@ std::vector<Order> WavePlanner::planDayWithAtlas(const Start & start, const Atla
 		atlas,
 		pos,
 		rulebook,
-		diag.horizonDays,
-		diag.lambdaFfa,
-		maxKnownEnemyForce,
 		nodeToZone,
 		zoneAdj,
 		visitedRenewables_,
@@ -4360,9 +4381,16 @@ std::vector<Order> WavePlanner::planDayWithAtlas(const Start & start, const Atla
 				const bool bastionHere = std::find(diag.bastionTownIds.begin(), diag.bastionTownIds.end(), start.towns[standingSeat].id) != diag.bastionTownIds.end();
 				if(!bastionHere && threat.danger(cap.at, 1) == 0 && visitingCaptainAtSeat(atlas, pos, standingSeat) < 0)
 				{
+					int onMapHeroes = 0;
+					for(const Captain & oc : pos.captains)
+						if(oc.alive && !oc.garrisoned)
+							++onMapHeroes;
+					const bool canUngarrison = onMapHeroes < 8
+						&& failedStationToday_.count({heroId, start.towns[standingSeat].id}) == 0;
+					const bool canKit = failedKitToday_.count({heroId, start.towns[standingSeat].id}) == 0;
 					const int64_t stored = availableSeatCohort(standingSeat);
 					const int64_t minRelease = (standingSeat == frontierHubSeat) ? frontierDrainFloor : std::max<int64_t>(3500, leadMassNow * 8 / 100);
-					if(stored >= minRelease)
+					if(canUngarrison && stored >= minRelease)
 					{
 						if(standingSeat == frontierHubSeat && leadIdx >= 0 && pos.captains[leadIdx].at != NoNode)
 						{
@@ -4379,8 +4407,11 @@ std::vector<Order> WavePlanner::planDayWithAtlas(const Start & start, const Atla
 							if(!cooled && dToLead <= 6.5 && combinedSafe && transitSafe)
 							{
 								orders.push_back(Station{i, standingSeat, false});
-								orders.push_back(Kit{i, standingSeat, 0, -1, true});
-								seatQueuedLevyMass[standingSeat] = 0;
+								if(canKit)
+								{
+									orders.push_back(Kit{i, standingSeat, 0, -1, true});
+									seatQueuedLevyMass[standingSeat] = 0;
+								}
 								orders.push_back(Carry{i, leadIdx});
 								diag.cohortRelays.push_back(CohortWaveRelay{i, standingSeat, -1, true, stored});
 							}
@@ -4388,8 +4419,11 @@ std::vector<Order> WavePlanner::planDayWithAtlas(const Start & start, const Atla
 						else
 						{
 							orders.push_back(Station{i, standingSeat, false});
-							orders.push_back(Kit{i, standingSeat, 0, -1, true});
-							seatQueuedLevyMass[standingSeat] = 0;
+							if(canKit)
+							{
+								orders.push_back(Kit{i, standingSeat, 0, -1, true});
+								seatQueuedLevyMass[standingSeat] = 0;
+							}
 							auto pIt = diag.townSpanningParent.find(standingSeat);
 							const int parentSeat = (pIt != diag.townSpanningParent.end() && pIt->second >= 0) ? pIt->second : frontierHubSeat;
 							const Node parentNode = (parentSeat >= 0) ? atlas.seatNode(parentSeat) : NoNode;

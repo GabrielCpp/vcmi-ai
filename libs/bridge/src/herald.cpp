@@ -57,6 +57,7 @@ Herald::Herald(const Atlas & atlas, Game & game, const Meeting & meeting, double
 TurnReport Herald::carryOut(const std::vector<Order> & orders)
 {
 	carriers.clear();
+	failedStations.clear();
 	for(const Order & order : orders)
 		if(const auto * carry = std::get_if<Carry>(&order))
 			carriers.insert(carry->captain);
@@ -234,7 +235,22 @@ void Herald::give(const Station & station)
 		return;
 	if(station.seat < 0 || station.seat >= static_cast<int>(start.towns.size()))
 		return;
-	game.setGarrisoned(heroes[station.captain], start.towns[station.seat].id, station.inside);
+	const ObjectId hero = heroes[station.captain];
+	const ObjectId town = start.towns[station.seat].id;
+	const bool ok = game.setGarrisoned(hero, town, station.inside);
+	if(ok)
+		failedStations.erase(station.captain);
+	else
+		failedStations.insert(station.captain);
+	Step step;
+	step.aim.kind = AimKind::Enlist;
+	step.aim.hero = hero;
+	step.aim.target = town;
+	step.aim.tile = start.towns[station.seat].tile;
+	step.aim.worth = 0.0;
+	step.result = ok ? MoveResult::Arrived : MoveResult::Stuck;
+	step.garrisonTaken = station.inside;
+	report.events.push_back(step);
 }
 
 void Herald::give(const Kit & kit)
@@ -244,7 +260,19 @@ void Herald::give(const Kit & kit)
 		return;
 	if(kit.seat < 0 || kit.seat >= static_cast<int>(start.towns.size()))
 		return;
-	game.fitExpedition(heroes[kit.captain], start.towns[kit.seat].id, kit.minSpeed, kit.primaryFaction, kit.fullMobilize);
+	const ObjectId hero = heroes[kit.captain];
+	const ObjectId town = start.towns[kit.seat].id;
+	const bool blocked = kit.fullMobilize && failedStations.count(kit.captain) != 0;
+	const bool ok = !blocked && game.fitExpedition(hero, town, kit.minSpeed, kit.primaryFaction, kit.fullMobilize);
+	Step step;
+	step.aim.kind = AimKind::Enlist;
+	step.aim.hero = hero;
+	step.aim.target = town;
+	step.aim.tile = start.towns[kit.seat].tile;
+	step.aim.worth = 1.0;
+	step.result = ok ? MoveResult::Arrived : MoveResult::Stuck;
+	step.garrisonTaken = false;
+	report.events.push_back(step);
 }
 
 bool Herald::marches(int captain)
@@ -410,6 +438,8 @@ void Herald::give(const Leg & leg)
 
 void Herald::give(const Carry & order)
 {
+	if(failedStations.count(order.captain) != 0)
+		return;
 	const ObjectId target = order.with >= 0 && order.with < static_cast<int>(heroes.size()) && heroes[order.with] != NoObject
 		? heroes[order.with]
 		: general();

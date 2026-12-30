@@ -206,3 +206,123 @@ TEST(Stage, AutoRallyOffPreservesVaultAndFitsExpeditionKit)
 	EXPECT_EQ(position.captains[0].army.total(), 20000);
 	EXPECT_EQ(position.captains[1].army.total(), 7100);
 }
+
+TEST(Stage, SetGarrisonedSwapsAndRejectsWrongSeatOrHero)
+{
+	Start start = grass(8, 1);
+	addTown(start, 0, 0);
+	addTown(start, 5, 0);
+	addHero(start, 0, 0);
+	addHero(start, 0, 0);
+	start.heroes[0].army = Army(5000);
+	start.heroes[1].army = Army(3000);
+
+	Atlas atlas(start, quiet());
+	RatioOdds odds;
+	Rulebook rules(atlas, odds);
+	Position position = first(atlas, 1);
+	Stage stage(rules, position);
+
+	const ObjectId h0 = start.heroes[0].id;
+	const ObjectId h1 = start.heroes[1].id;
+	const ObjectId t0 = start.towns[0].id;
+	const ObjectId t1 = start.towns[1].id;
+
+	EXPECT_FALSE(stage.setGarrisoned(h0, t1, true));
+	EXPECT_FALSE(stage.setGarrisoned(9999, t0, true));
+	EXPECT_TRUE(stage.setGarrisoned(h0, t0, true));
+	EXPECT_TRUE(position.captains[0].garrisoned);
+	EXPECT_TRUE(stage.setGarrisoned(h1, t0, true));
+	EXPECT_FALSE(position.captains[0].garrisoned);
+	EXPECT_TRUE(position.captains[1].garrisoned);
+	EXPECT_TRUE(stage.setGarrisoned(h1, t0, false));
+	EXPECT_FALSE(position.captains[1].garrisoned);
+}
+
+TEST(Stage, FitExpeditionMobilizesAndPeelsSlowAndRejectsWrongSeat)
+{
+	Start start = grass(8, 1);
+	start.rules.heads = {0, 5000, 80, 100};
+	start.rules.speeds = {0, 12, 4, 4};
+	start.rules.alignments = {0, 4, 4, 13};
+	addTown(start, 0, 0);
+	addTown(start, 5, 0);
+	addHero(start, 0, 0);
+	start.heroes[0].army = Army{};
+	join(start.heroes[0].army, Troop{1, 10000});
+	join(start.heroes[0].army, Troop{2, 800});
+	start.towns[0].garrison = Army{};
+	join(start.towns[0].garrison, Troop{3, 1500});
+
+	Atlas atlas(start, quiet());
+	RatioOdds odds;
+	Rulebook rules(atlas, odds);
+	Position position = first(atlas, 1);
+	Stage stage(rules, position);
+
+	const ObjectId h0 = start.heroes[0].id;
+	const ObjectId t0 = start.towns[0].id;
+	const ObjectId t1 = start.towns[1].id;
+
+	EXPECT_FALSE(stage.fitExpedition(h0, t1, 0, -1, true));
+	EXPECT_TRUE(stage.fitExpedition(h0, t0, 6, 0, false));
+	EXPECT_EQ(position.captains[0].army.total(), 10000);
+	EXPECT_EQ(position.seats[0].garrison.total(), 2300);
+
+	EXPECT_TRUE(stage.fitExpedition(h0, t0, 0, -1, true));
+	EXPECT_EQ(position.captains[0].army.total(), 12300);
+	EXPECT_EQ(position.seats[0].garrison.total(), 0);
+}
+
+TEST(Stage, HeraldRecordsStationAndKitEventsAndBlocksAfterFailedStation)
+{
+	class FailingStationStage : public Stage
+	{
+	public:
+		using Stage::Stage;
+		int kitCalls = 0;
+		int carryCalls = 0;
+		bool setGarrisoned(ObjectId, ObjectId, bool) override { return false; }
+		bool fitExpedition(ObjectId, ObjectId, int, int, bool) override
+		{
+			++kitCalls;
+			return true;
+		}
+		MoveResult carry(ObjectId, ObjectId) override
+		{
+			++carryCalls;
+			return MoveResult::Arrived;
+		}
+	};
+
+	Start start = grass(8, 1);
+	addTown(start, 0, 0);
+	addHero(start, 0, 0);
+	addHero(start, 2, 0);
+	Atlas atlas(start, quiet());
+	RatioOdds odds;
+	Rulebook rules(atlas, odds);
+	Position position = first(atlas, 1);
+	FailingStationStage game(rules, position);
+
+	Herald herald(atlas, game, odds, 0.72, 0.99, 1, false, -1, false);
+	const TurnReport rep = herald.carryOut({
+		Station{0, 0, false},
+		Kit{0, 0, 0, -1, true},
+		Carry{0, 1},
+	});
+
+	EXPECT_EQ(game.kitCalls, 0);
+	EXPECT_EQ(game.carryCalls, 0);
+	ASSERT_EQ(rep.events.size(), 2u);
+	const Step * s0 = std::get_if<Step>(&rep.events[0]);
+	const Step * s1 = std::get_if<Step>(&rep.events[1]);
+	ASSERT_NE(s0, nullptr);
+	ASSERT_NE(s1, nullptr);
+	EXPECT_EQ(s0->aim.kind, AimKind::Enlist);
+	EXPECT_DOUBLE_EQ(s0->aim.worth, 0.0);
+	EXPECT_EQ(s0->result, MoveResult::Stuck);
+	EXPECT_EQ(s1->aim.kind, AimKind::Enlist);
+	EXPECT_DOUBLE_EQ(s1->aim.worth, 1.0);
+	EXPECT_EQ(s1->result, MoveResult::Stuck);
+}
