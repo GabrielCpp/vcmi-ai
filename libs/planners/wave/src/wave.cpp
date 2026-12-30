@@ -3910,7 +3910,9 @@ std::vector<Order> WavePlanner::planDayWithAtlas(const Start & start, const Atla
 		if(pos.hiredToday || activeFieldCount >= maxCountTarget)
 			return false;
 		const int64_t hireGold = start.rules.hireCost[Res::Gold];
-		if(livePurse[Res::Gold] - goldFloor < hireGold + extraKeepGold)
+		const int64_t lowIncomeHallReserve = (pos.income[Res::Gold] < 1000 && activeFieldCount >= 2) ? 2500 : 0;
+		const int64_t effectiveFloor = std::max(goldFloor, lowIncomeHallReserve);
+		if(livePurse[Res::Gold] - effectiveFloor < hireGold + extraKeepGold)
 			return false;
 		int hireSeat = -1;
 		double bestHireScore = -1.0;
@@ -4198,7 +4200,10 @@ std::vector<Order> WavePlanner::planDayWithAtlas(const Start & start, const Atla
 						}
 					}
 				}
-				const int64_t maxSaveDays = hasCheaperBuildOnSeat ? 3 : (isIncomeOrBootstrap ? 5 : 4);
+				const bool isPureGoldIncome = isIncomeOrBootstrap && stepSpec.daily[Res::Gold] >= 1000;
+				const int64_t maxSaveDays = isPureGoldIncome
+					? 5
+					: (hasCheaperBuildOnSeat ? 3 : (isIncomeOrBootstrap ? 5 : 4));
 				if(shortfall > 0 && shortfall <= maxSaveDays * dailyInc)
 				{
 					escrowedBuildSeats.insert(bOpt.seat);

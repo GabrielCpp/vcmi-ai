@@ -1569,15 +1569,17 @@ TEST(WavePlannerTest, CityHallSaveLockShortensWhenCheaperBuildExists)
 	s.purse[Res::Wood] = 10;
 	s.purse[Res::Ore] = 10;
 
-	BuildingSpec cityHall;
-	cityHall.id = 12;
-	cityHall.name = "City Hall";
-	cityHall.built = false;
-	cityHall.replaces = 10;
-	cityHall.daily[Res::Gold] = 2000;
-	cityHall.cost[Res::Gold] = 5000;
-	cityHall.needs = {10};
-	s.towns[0].buildings.push_back(cityHall);
+	BuildingSpec expensiveDwelling;
+	expensiveDwelling.id = 35;
+	expensiveDwelling.name = "Expensive Dwelling";
+	expensiveDwelling.built = false;
+	expensiveDwelling.level = 5;
+	expensiveDwelling.growth = 6;
+	expensiveDwelling.unitStrength = 900;
+	expensiveDwelling.unitCost[Res::Gold] = 400;
+	expensiveDwelling.cost[Res::Gold] = 5000;
+	expensiveDwelling.cost[Res::Wood] = 5;
+	s.towns[0].buildings.push_back(expensiveDwelling);
 
 	BuildingSpec cheapDwelling;
 	cheapDwelling.id = 33;
@@ -1790,6 +1792,86 @@ TEST(WavePlannerTest, LeadWithoutBookBuysSpellbookEvenWithBuildReserve)
 			boughtBook = true;
 	}
 	EXPECT_TRUE(boughtBook);
+}
+
+TEST(WavePlannerTest, CapitolSaveLockPreservedForFiveDaysWhenIncomeIsLow)
+{
+	Start s = makeBaseStart(48, 24);
+	s.day = 13;
+	s.purse = Resources{};
+	s.purse[Res::Gold] = 2000;
+	s.purse[Res::Wood] = 14;
+	s.purse[Res::Ore] = 14;
+
+	s.towns[0].buildings[0].id = 12;
+	s.towns[0].buildings[0].name = "City Hall";
+	s.towns[0].buildings[0].built = true;
+	s.towns[0].buildings[0].daily[Res::Gold] = 2000;
+
+	BuildingSpec capitol;
+	capitol.id = 13;
+	capitol.name = "Capitol";
+	capitol.built = false;
+	capitol.replaces = 12;
+	capitol.daily[Res::Gold] = 4000;
+	capitol.cost[Res::Gold] = 10000;
+	capitol.needs = {12};
+	s.towns[0].buildings.push_back(capitol);
+
+	BuildingSpec cheapDwelling;
+	cheapDwelling.id = 33;
+	cheapDwelling.name = "Cheap Dwelling";
+	cheapDwelling.built = false;
+	cheapDwelling.level = 1;
+	cheapDwelling.growth = 14;
+	cheapDwelling.unitStrength = 220;
+	cheapDwelling.unitCost[Res::Gold] = 80;
+	cheapDwelling.cost[Res::Gold] = 1000;
+	cheapDwelling.cost[Res::Wood] = 2;
+	s.towns[0].buildings.push_back(cheapDwelling);
+
+	s.heroes[0].tile = Tile{18, 6, 0};
+
+	WavePlanner planner([s]() { return s; }, std::make_shared<RatioOdds>());
+	const std::vector<Order> orders = planner.planDay(s);
+
+	for(const Order & ord : orders)
+		EXPECT_FALSE(std::holds_alternative<Raise>(ord));
+}
+
+TEST(WavePlannerTest, LowIncomeReservesTownHallGoldBeforeThirdHeroHire)
+{
+	Start s = makeBaseStart(36, 24);
+	s.day = 1;
+	s.purse = Resources{};
+	s.purse[Res::Gold] = 4000;
+	s.purse[Res::Wood] = 10;
+	s.purse[Res::Ore] = 10;
+	s.rules.hireCost[Res::Gold] = 2500;
+
+	s.towns[0].buildings[0].name = "Village Hall";
+	s.towns[0].buildings[0].daily[Res::Gold] = 500;
+
+	BuildingSpec tavern;
+	tavern.id = 16;
+	tavern.name = "core:tavern";
+	tavern.built = true;
+	s.towns[0].buildings.push_back(tavern);
+
+	s.heroes[0].tile = Tile{10, 4, 0};
+	HeroSpec h2;
+	h2.id = 2;
+	h2.tile = Tile{12, 4, 0};
+	h2.daily = 1500;
+	h2.points = 1500;
+	h2.army = Army(500);
+	s.heroes.push_back(h2);
+
+	WavePlanner planner([s]() { return s; }, std::make_shared<RatioOdds>());
+	const std::vector<Order> orders = planner.planDay(s);
+
+	for(const Order & ord : orders)
+		EXPECT_FALSE(std::holds_alternative<Call>(ord));
 }
 
 }
