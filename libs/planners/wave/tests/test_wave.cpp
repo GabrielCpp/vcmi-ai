@@ -1232,4 +1232,131 @@ TEST(WavePlannerTest, TakeTurnStopsAfterFailedStationWithoutSpinningRounds)
 	}
 }
 
+TEST(WavePlannerTest, ScoutingCastDoesNotTrapWholePlanningTurn)
+{
+	Start s = makeBaseStart(20, 8);
+	s.heroes[0].book = true;
+	s.heroes[0].mana = 20;
+	s.heroes[0].manaCap = 20;
+	s.heroes[0].spells.push_back(KnownSpell{"viewEarth", 2, 1});
+	PlaceSpec mine;
+	mine.id = 881;
+	mine.tile = Tile{6, 2, 0};
+	mine.kind = "mine";
+	mine.seen = true;
+	mine.gift.daily[Res::Gold] = 1000;
+	s.places.push_back(mine);
+
+	Atlas atlas(s);
+	WavePlanner planner([s]() { return s; }, std::make_shared<RatioOdds>());
+	const std::vector<Order> orders = planner.planDayWithAtlas(s, atlas, true);
+
+	bool sawCast = false;
+	bool sawOtherOrder = false;
+	for(const Order & ord : orders)
+	{
+		if(const auto * c = std::get_if<Cast>(&ord))
+		{
+			if(c->spell == "viewEarth")
+				sawCast = true;
+		}
+		else
+		{
+			sawOtherOrder = true;
+		}
+	}
+	EXPECT_TRUE(sawCast);
+	EXPECT_TRUE(sawOtherOrder);
+}
+
+TEST(WavePlannerTest, IdleGarrisonedSecondaryHeroReleasedWhenSafe)
+{
+	Start s = makeBaseStart(20, 8);
+	s.purse = Resources{};
+	s.towns[0].garrison = Army(500);
+	s.heroes[0].tile = Tile{12, 2, 0};
+	s.heroes[0].army = Army(15000);
+	HeroSpec g;
+	g.id = 77;
+	g.tile = s.towns[0].tile;
+	g.garrisoned = true;
+	g.points = 1500;
+	g.daily = 1500;
+	g.army = Army(500);
+	s.heroes.push_back(g);
+
+	WavePlanner planner([s]() { return s; }, std::make_shared<RatioOdds>());
+	const std::vector<Order> orders = planner.planDay(s);
+	bool releasedHero = false;
+	for(const Order & ord : orders)
+	{
+		if(const auto * st = std::get_if<Station>(&ord))
+		{
+			if(st->captain == 1 && !st->inside)
+				releasedHero = true;
+		}
+	}
+	EXPECT_TRUE(releasedHero);
+}
+
+TEST(WavePlannerTest, EscrowGuardBlocksMultiResourceDumpForMageGuild1)
+{
+	Start s = makeBaseStart(20, 8);
+	s.day = 4;
+	s.purse = Resources{};
+	s.purse[Res::Gold] = 1000;
+	s.purse[Res::Wood] = 5;
+	s.purse[Res::Ore] = 7;
+	s.purse[Res::Mercury] = 3;
+	s.purse[Res::Sulfur] = 10;
+	s.purse[Res::Crystal] = 2;
+	s.purse[Res::Gems] = 6;
+
+	BuildingSpec market;
+	market.id = 14;
+	market.name = "Marketplace";
+	market.built = true;
+	market.market = true;
+	s.towns[0].buildings.push_back(market);
+
+	BuildingSpec mg1;
+	mg1.id = 0;
+	mg1.name = "Mage Guild Level 1";
+	mg1.guild = 1;
+	mg1.cost[Res::Gold] = 2000;
+	mg1.cost[Res::Wood] = 5;
+	mg1.cost[Res::Ore] = 5;
+	s.towns[0].buildings.push_back(mg1);
+
+	WavePlanner planner([s]() { return s; }, std::make_shared<RatioOdds>());
+	const std::vector<Order> orders = planner.planDay(s);
+	int sellTypes = 0;
+	for(const Order & ord : orders)
+		if(std::holds_alternative<Sell>(ord))
+			++sellTypes;
+	EXPECT_LE(sellTypes, 2);
+}
+
+TEST(WavePlannerTest, SoleTownExtendsBastionHorizonToEta2)
+{
+	Start s = makeBaseStart(26, 8);
+	s.towns[0].garrison = Army(12000);
+	s.heroes[0].tile = Tile{18, 2, 0};
+	s.heroes[0].army = Army(8000);
+
+	PlaceSpec rp;
+	rp.id = 500;
+	rp.tile = Tile{22, 2, 0};
+	rp.kind = "rival";
+	rp.owner = Owner::Other;
+	rp.seen = true;
+	rp.guard = 10000;
+	rp.reach = 1200;
+	s.places.push_back(rp);
+
+	WavePlanner planner([s]() { return s; }, std::make_shared<RatioOdds>());
+	planner.planDay(s);
+	EXPECT_FALSE(planner.lastDiagnostics().bastionTownIds.empty());
+}
+
 }

@@ -1087,7 +1087,8 @@ bool emitRouteStepOrders(
 	Node from,
 	Node stepNode,
 	bool shouldLearn,
-	std::vector<Order> & orders)
+	std::vector<Order> & orders,
+	const std::map<Tile, int> * stuckTiles = nullptr)
 {
 	if(from == NoNode || stepNode == NoNode || from == stepNode)
 		return false;
@@ -1121,8 +1122,22 @@ bool emitRouteStepOrders(
 		orders.push_back(Leg{captain, stepNode, shouldLearn});
 		return true;
 	}
-	if(way->edgeAt > 0)
+	if(way->edgeAt > 0 && !way->wet && way->cost > 0 && way->cost < MaxGraphMp)
 	{
+		const Ground & g = atlas.start().ground;
+		const bool inBounds = edge->x >= 0 && edge->y >= 0 && edge->z >= 0
+			&& edge->x < g.size.x && edge->y < g.size.y && edge->z < g.size.z;
+		if(!inBounds)
+			return false;
+		const size_t idx = static_cast<size_t>((edge->z * g.size.y + edge->y) * g.size.x + edge->x);
+		if(idx >= g.step.size() || g.step[idx] <= 0 || (idx < g.water.size() && g.water[idx] != 0))
+			return false;
+		if(stuckTiles != nullptr)
+		{
+			const auto it = stuckTiles->find(*edge);
+			if(it != stuckTiles->end() && pos.day - it->second < 2)
+				return false;
+		}
 		orders.push_back(Venture{captain, *edge});
 		return true;
 	}
@@ -2418,8 +2433,9 @@ std::vector<Order> WavePlanner::planDayWithAtlas(const Start & start, const Atla
 				if(cap.mana >= reserveMana + manaCost)
 				{
 					orders.push_back(Cast{i, spName, NoNode});
-					lastDiag_ = diag;
-					return orders;
+					castToday_.insert(spName);
+					i = static_cast<int>(pos.captains.size());
+					break;
 				}
 			}
 		}
@@ -2722,7 +2738,7 @@ std::vector<Order> WavePlanner::planDayWithAtlas(const Start & start, const Atla
 		const int64_t projectedMass = existingMass + waitSum.affordableStrength + (hiringBastionHero ? start.rules.hireArmy : 0);
 		const double projectedWalled = static_cast<double>(projectedMass) * projectedDefMight * wMult + wFlat;
 
-		if(projectedWalled >= 1.20 * static_cast<double>(threatForce) || (heldTownCount == 1 && danger1 > 0))
+		if(projectedWalled >= 1.20 * static_cast<double>(threatForce) || (heldTownCount == 1 && (danger1 > 0 || danger2 > 0)))
 		{
 			diag.bastionTownIds.push_back(start.towns[s].id);
 			for(const Levy & lv : waitSum.affordableLevies)
@@ -2768,7 +2784,7 @@ std::vector<Order> WavePlanner::planDayWithAtlas(const Start & start, const Atla
 			if(arrDays <= static_cast<double>(eta) + 0.15 && combinedWalled >= 1.05 * static_cast<double>(threatForce))
 			{
 				leadCanSave = true;
-				const bool needsImmediateMarch = (eta == 1) || (!viaTp && arrDays > 0.85);
+				const bool needsImmediateMarch = (eta == 1) || (heldTownCount == 1 && eta <= 2) || (!viaTp && arrDays > 0.85);
 				if(needsImmediateMarch)
 				{
 					const double prio = (start.towns[s].buildings.size() * 100.0) + (heldTownCount == 1 ? 50000.0 : 9000.0) / std::max(0.2, arrDays);
@@ -4056,18 +4072,35 @@ std::vector<Order> WavePlanner::planDayWithAtlas(const Start & start, const Atla
 			Resources escrowReserve = rareReserved;
 			escrowReserve[Res::Gold] = std::max(escrowReserve[Res::Gold], hallReserveGold);
 			for(Res rr : {Res::Mercury, Res::Sulfur, Res::Crystal, Res::Gems})
+			{
 				if(stepSpec.cost[rr] > 0)
-					escrowReserve[rr] = 0;
+					escrowReserve[rr] = std::max<int64_t>(escrowReserve[rr], 0);
+				else
+					escrowReserve[rr] = std::max<int64_t>(escrowReserve[rr], 2);
+			}
+			for(Res br : {Res::Wood, Res::Ore})
+			{
+				if(stepSpec.cost[br] == 0)
+					escrowReserve[br] = std::max<int64_t>(escrowReserve[br], 5);
+			}
 			const EscrowTradePlan esc = tryAtomicEscrow(livePurse, escrowReserve, stepSpec.cost, start.rules.sale, start.rules.price);
 			int64_t buyMarkupGold = 0;
+			int sellTypes = 0;
 			for(size_t i = 0; i < static_cast<size_t>(ResCount); ++i)
 			{
 				const Res r = static_cast<Res>(i);
 				if(r != Res::Gold)
+				{
 					buyMarkupGold += esc.buyAmounts[r] * start.rules.price[r];
+					if(esc.sellAmounts[r] > 0)
+						++sellTypes;
+				}
 			}
-			const bool markupWorthwhile = (buyMarkupGold == 0 || isIncomeOrBootstrap || bOpt.npv >= 2.2 * static_cast<double>(buyMarkupGold));
-			if(esc.solvable && markupWorthwhile && esc.postPurse[Res::Gold] >= hallReserveGold)
+			const bool sellCountSafe = (sellTypes <= 2);
+			const bool isLowPriorityGuild = (stepSpec.guild == 1);
+			const bool markupWorthwhile = (!isLowPriorityGuild && isIncomeOrBootstrap && buyMarkupGold == 0)
+				|| (bOpt.npv >= 2.2 * static_cast<double>(buyMarkupGold) && (!isLowPriorityGuild || sellTypes <= 1));
+			if(esc.solvable && sellCountSafe && markupWorthwhile && esc.postPurse[Res::Gold] >= hallReserveGold)
 			{
 				for(size_t i = 0; i < static_cast<size_t>(ResCount); ++i)
 				{
@@ -4248,7 +4281,7 @@ std::vector<Order> WavePlanner::planDayWithAtlas(const Start & start, const Atla
 							orders.push_back(Cast{leadIdx, "waterWalk", NoNode});
 					}
 					const bool shouldLearn = (atlas.seatAt(stepNode) >= 0 && townTeachesUsefulSpell(start, pos, rulebook, leadIdx, atlas.seatAt(stepNode)));
-					emitRouteStepOrders(atlas, pos, rulebook, leadIdx, lead.at, stepNode, shouldLearn, orders);
+					emitRouteStepOrders(atlas, pos, rulebook, leadIdx, lead.at, stepNode, shouldLearn, orders, &stuckTiles_);
 				}
 			}
 			else if(firstStep.node == lead.at
@@ -4311,7 +4344,7 @@ std::vector<Order> WavePlanner::planDayWithAtlas(const Start & start, const Atla
 
 			const Node hop = chooseCleanRouteStep(atlas, pos, rulebook, secIdx, sec.at, bestSecNode, secTree);
 			if(hop != NoNode && hop != sec.at)
-				emitRouteStepOrders(atlas, pos, rulebook, secIdx, sec.at, hop, false, orders);
+				emitRouteStepOrders(atlas, pos, rulebook, secIdx, sec.at, hop, false, orders, &stuckTiles_);
 		}
 	}
 
@@ -4376,18 +4409,22 @@ std::vector<Order> WavePlanner::planDayWithAtlas(const Start & start, const Atla
 
 		if(cap.garrisoned)
 		{
+			const bool bastionHere = standingSeat >= 0
+				&& std::find(diag.bastionTownIds.begin(), diag.bastionTownIds.end(), start.towns[standingSeat].id) != diag.bastionTownIds.end();
+			int onMapHeroes = 0;
+			for(const Captain & oc : pos.captains)
+				if(oc.alive && !oc.garrisoned)
+					++onMapHeroes;
+			const bool canUngarrison = standingSeat >= 0
+				&& onMapHeroes < 8
+				&& failedStationToday_.count({heroId, start.towns[standingSeat].id}) == 0;
+			const bool canKit = standingSeat >= 0
+				&& failedKitToday_.count({heroId, start.towns[standingSeat].id}) == 0;
+			bool released = false;
 			if(standingSeat >= 0 && ((standingSeat != frontierHubSeat && pulseAllRear) || (standingSeat == frontierHubSeat && courierMayDrainFrontierHub)))
 			{
-				const bool bastionHere = std::find(diag.bastionTownIds.begin(), diag.bastionTownIds.end(), start.towns[standingSeat].id) != diag.bastionTownIds.end();
-				if(!bastionHere && threat.danger(cap.at, 1) == 0 && visitingCaptainAtSeat(atlas, pos, standingSeat) < 0)
+				if(!bastionHere && threat.danger(cap.at, 2) == 0 && visitingCaptainAtSeat(atlas, pos, standingSeat) < 0)
 				{
-					int onMapHeroes = 0;
-					for(const Captain & oc : pos.captains)
-						if(oc.alive && !oc.garrisoned)
-							++onMapHeroes;
-					const bool canUngarrison = onMapHeroes < 8
-						&& failedStationToday_.count({heroId, start.towns[standingSeat].id}) == 0;
-					const bool canKit = failedKitToday_.count({heroId, start.towns[standingSeat].id}) == 0;
 					const int64_t stored = availableSeatCohort(standingSeat);
 					const int64_t minRelease = (standingSeat == frontierHubSeat) ? frontierDrainFloor : std::max<int64_t>(3500, leadMassNow * 8 / 100);
 					if(canUngarrison && stored >= minRelease)
@@ -4414,6 +4451,7 @@ std::vector<Order> WavePlanner::planDayWithAtlas(const Start & start, const Atla
 								}
 								orders.push_back(Carry{i, leadIdx});
 								diag.cohortRelays.push_back(CohortWaveRelay{i, standingSeat, -1, true, stored});
+								released = true;
 							}
 						}
 						else
@@ -4431,12 +4469,20 @@ std::vector<Order> WavePlanner::planDayWithAtlas(const Start & start, const Atla
 							{
 								const DijkstraTree rTree = computeCaptainDijkstra(atlas, pos, rulebook, i, cap.at, static_cast<int64_t>(static_cast<double>(stored) * cap.might * 0.70), &nodeGuards);
 								const Node hop = chooseCleanRouteStep(atlas, pos, rulebook, i, cap.at, parentNode, rTree);
-								if(hop != NoNode && hop != cap.at && emitRouteStepOrders(atlas, pos, rulebook, i, cap.at, hop, false, orders))
+								if(hop != NoNode && hop != cap.at && emitRouteStepOrders(atlas, pos, rulebook, i, cap.at, hop, false, orders, &stuckTiles_))
 									diag.cohortRelays.push_back(CohortWaveRelay{i, standingSeat, parentSeat, false, stored});
 							}
+							released = true;
 						}
 					}
 				}
+			}
+			if(!released && canUngarrison && !bastionHere && threat.danger(cap.at, 2) == 0
+				&& overnightHoldTownTiles_.count(atlas.node(cap.at).tile) == 0
+				&& visitingCaptainAtSeat(atlas, pos, standingSeat) < 0
+				&& cap.points >= 200)
+			{
+				orders.push_back(Station{i, standingSeat, false});
 			}
 			continue;
 		}
@@ -4681,7 +4727,7 @@ std::vector<Order> WavePlanner::planDayWithAtlas(const Start & start, const Atla
 			claimedScoutTargets.insert(bestScoutNode);
 			const Node hop = chooseCleanRouteStep(atlas, pos, rulebook, i, cap.at, bestScoutNode, scoutTree);
 			if(hop != NoNode && hop != cap.at)
-				emitRouteStepOrders(atlas, pos, rulebook, i, cap.at, hop, false, orders);
+				emitRouteStepOrders(atlas, pos, rulebook, i, cap.at, hop, false, orders, &stuckTiles_);
 		}
 	}
 
