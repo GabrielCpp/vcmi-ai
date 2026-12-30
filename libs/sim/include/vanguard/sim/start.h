@@ -130,6 +130,8 @@ struct HeroSpec
 	bool casts = false;
 	int spellTier = 0;
 	int artifacts = 0;
+	int faction = -1;
+	bool garrisoned = false;
 	std::vector<int> strides;
 
 	friend bool operator==(const HeroSpec &, const HeroSpec &) = default;
@@ -167,6 +169,8 @@ struct TownSpec
 	bool builtToday = false;
 	bool held = true;
 	int guild = 0;
+	int faction = -1;
+	bool tavernEmpty = false;
 	std::vector<GuildSpell> spells;
 	std::vector<Machine> machines;
 	std::vector<BuildingSpec> buildings;
@@ -195,6 +199,7 @@ struct Rules
 	int64_t hireToken = 0;
 	std::vector<int64_t> heads;
 	std::vector<int64_t> speeds;
+	std::vector<int64_t> alignments;
 	std::vector<int> hireStrides;
 	std::vector<Army> tavern;
 	int heroCap = 8;
@@ -205,6 +210,7 @@ struct Rules
 	SpellCost doorExpert{0, 200};
 	int boats = 0;
 	int guardGrowth = 0;
+	int aliveRivals = 1;
 	Resources sale;
 	Resources price;
 	Rivalry rivalry;
@@ -220,6 +226,25 @@ inline uint8_t sideBit(int dx, int dy)
 	return static_cast<uint8_t>(1u << (slot > 4 ? slot - 1 : slot));
 }
 
+struct PortalLink
+{
+	Tile from;
+	Tile to;
+	bool oneWay = false;
+	int cost = 100;
+
+	friend bool operator==(const PortalLink &, const PortalLink &) = default;
+};
+
+struct FogPin
+{
+	Tile tile;
+	std::string kind;
+	int age = 0;
+
+	friend bool operator==(const FogPin &, const FogPin &) = default;
+};
+
 struct Ground
 {
 	Tile size;
@@ -228,6 +253,7 @@ struct Ground
 	std::vector<uint8_t> seen;
 	std::vector<uint8_t> sides;
 	std::vector<uint8_t> water;
+	std::vector<PortalLink> portals;
 
 	bool wet(size_t index) const
 	{
@@ -277,6 +303,7 @@ struct Start
 	std::vector<PlaceSpec> places;
 	std::vector<HeroSpec> heroes;
 	std::vector<TownSpec> towns;
+	std::vector<FogPin> fogPins;
 
 	friend bool operator==(const Start &, const Start &) = default;
 };

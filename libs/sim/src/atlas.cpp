@@ -28,6 +28,8 @@ struct Atlas::Scratch
 	int levels = 0;
 	int tiles = 0;
 	std::vector<Node> nodeAt;
+	std::unordered_map<int, std::vector<Node>> extraAt;
+	std::unordered_map<int, std::vector<std::pair<int, int>>> portalOut;
 	std::vector<int> zoneStart;
 	std::vector<Node> zoneGuards;
 	std::vector<int> key;
@@ -85,6 +87,31 @@ Atlas::Atlas(Start start, AtlasOptions options)
 	scratch.levels = ground.size.z;
 	scratch.tiles = scratch.width * scratch.height * scratch.levels;
 	scratch.nodeAt.assign(scratch.tiles, NoNode);
+	auto addPortalEdge = [&](int fromIdx, int toIdx, int cost)
+	{
+		if(fromIdx == toIdx || ground.step[fromIdx] == 0 || ground.step[toIdx] == 0)
+			return;
+		auto & edges = scratch.portalOut[fromIdx];
+		for(auto & [dst, existing] : edges)
+		{
+			if(dst == toIdx)
+			{
+				existing = std::min(existing, cost);
+				return;
+			}
+		}
+		edges.emplace_back(toIdx, std::max(1, cost));
+	};
+	for(const PortalLink & link : ground.portals)
+	{
+		if(!ground.holds(link.from) || !ground.holds(link.to))
+			continue;
+		const int fromIdx = static_cast<int>(ground.index(link.from));
+		const int toIdx = static_cast<int>(ground.index(link.to));
+		addPortalEdge(fromIdx, toIdx, link.cost);
+		if(!link.oneWay)
+			addPortalEdge(toIdx, fromIdx, link.cost);
+	}
 
 	for(const TownSpec & town : start_.towns)
 	{
@@ -100,6 +127,23 @@ Atlas::Atlas(Start start, AtlasOptions options)
 
 	makeNodes(scratch);
 	makeLookouts(scratch);
+	colocatedStart_.assign(nodes_.size() + 1, 0);
+	colocated_.clear();
+	for(Node n = 0; n < static_cast<Node>(nodes_.size()); ++n)
+	{
+		colocatedStart_[n] = static_cast<int>(colocated_.size());
+		const int index = static_cast<int>(ground.index(nodes_[n].tile));
+		auto extra = scratch.extraAt.find(index);
+		if(extra == scratch.extraAt.end())
+			continue;
+		const Node primary = scratch.nodeAt[index];
+		if(primary != NoNode && primary != n)
+			colocated_.push_back(primary);
+		for(Node other : extra->second)
+			if(other != n)
+				colocated_.push_back(other);
+	}
+	colocatedStart_[nodes_.size()] = static_cast<int>(colocated_.size());
 	makeSight(scratch);
 
 	scratch.key.assign(scratch.tiles, INT_MAX);
@@ -141,6 +185,8 @@ Atlas::Atlas(Start start, AtlasOptions options)
 		std::vector<int> walk(nodes_.size(), -1);
 		std::priority_queue<Entry, std::vector<Entry>, std::greater<Entry>> heap;
 		walk[rival] = 0;
+		for(Node other : colocated(rival))
+			walk[other] = 0;
 		heap.push({0, rival});
 		while(!heap.empty())
 		{
@@ -217,6 +263,13 @@ Node Atlas::campNode(int hero) const
 std::span<const Node> Atlas::rivals() const
 {
 	return rivals_;
+}
+
+std::span<const Node> Atlas::colocated(Node node) const
+{
+	if(node < 0 || node + 1 >= static_cast<Node>(colocatedStart_.size()))
+		return {};
+	return {colocated_.data() + colocatedStart_[node], colocated_.data() + colocatedStart_[node + 1]};
 }
 
 std::span<const int> Atlas::merchants() const
@@ -344,9 +397,12 @@ void Atlas::makeNodes(Scratch & scratch)
 		info.spec = spec;
 		nodes_.push_back(info);
 		int index = static_cast<int>(ground.index(tile));
+		const Node added = static_cast<Node>(nodes_.size()) - 1;
 		if(scratch.nodeAt[index] == NoNode)
-			scratch.nodeAt[index] = static_cast<Node>(nodes_.size()) - 1;
-		return static_cast<Node>(nodes_.size()) - 1;
+			scratch.nodeAt[index] = added;
+		else
+			scratch.extraAt[index].push_back(added);
+		return added;
 	};
 
 	unitsBase_.clear();
@@ -562,6 +618,26 @@ void Atlas::search(Node from, Scratch & scratch, bool wet)
 		const int x = scratch.x(here);
 		const int y = scratch.y(here);
 		const int z = scratch.z(here);
+		auto relax = [&](int next, int cost)
+		{
+			int real = scratch.real[here] + cost;
+			if(real > options_.reach)
+				return;
+			int entered = 0;
+			for(Node guard : scratch.zonesAt(next))
+				if(!zoned(here, guard))
+					++entered;
+			int candidate = key + cost + entered * options_.zonePenalty;
+			if(candidate < scratch.key[next])
+			{
+				if(scratch.key[next] == INT_MAX)
+					scratch.touched.push_back(next);
+				scratch.key[next] = candidate;
+				scratch.real[next] = real;
+				scratch.parent[next] = here;
+				heap.push({candidate, next});
+			}
+		};
 		for(int dy = -1; dy <= 1; ++dy)
 			for(int dx = -1; dx <= 1; ++dx)
 			{
@@ -577,60 +653,41 @@ void Atlas::search(Node from, Scratch & scratch, bool wet)
 				int cost = ground.road[here] > 0 && ground.road[next] > 0 ? ground.road[here] : ground.step[here];
 				if(dx != 0 && dy != 0)
 					cost = static_cast<int>(static_cast<int64_t>(cost) * DiagonalNumerator / DiagonalDenominator);
-				int real = scratch.real[here] + cost;
-				if(real > options_.reach)
-					continue;
-				int entered = 0;
-				for(Node guard : scratch.zonesAt(next))
-					if(!zoned(here, guard))
-						++entered;
-				int candidate = key + cost + entered * options_.zonePenalty;
-				if(candidate < scratch.key[next])
-				{
-					if(scratch.key[next] == INT_MAX)
-						scratch.touched.push_back(next);
-					scratch.key[next] = candidate;
-					scratch.real[next] = real;
-					scratch.parent[next] = here;
-					heap.push({candidate, next});
-				}
+				relax(next, cost);
 			}
+		if(auto pIt = scratch.portalOut.find(here); pIt != scratch.portalOut.end())
+		{
+			for(const auto & [next, cost] : pIt->second)
+			{
+				if(ground.step[next] == 0 || (!wet && ground.wet(static_cast<size_t>(next))))
+					continue;
+				relax(next, cost);
+			}
+		}
 	}
 
 	std::vector<int> path;
-	std::vector<Node> found;
+	std::vector<Node> targets;
 	for(int index : scratch.touched)
 	{
-		Node to = scratch.nodeAt[index];
-		if(index == source || to == NoNode || to == from || (wet && dry[to]))
+		Node primary = scratch.nodeAt[index];
+		if(index == source || primary == NoNode)
+			continue;
+		targets.clear();
+		if(primary != from && (!wet || !dry[primary]))
+			targets.push_back(primary);
+		if(auto extra = scratch.extraAt.find(index); extra != scratch.extraAt.end())
+			for(Node other : extra->second)
+				if(other != from && (!wet || !dry[other]))
+					targets.push_back(other);
+		if(targets.empty())
 			continue;
 		path.clear();
 		for(int at = index; at != -1; at = scratch.parent[at])
 			path.push_back(at);
 		std::reverse(path.begin(), path.end());
 
-		Way way;
-		way.to = to;
-		way.cost = scratch.real[index];
-		way.wet = wet;
-		const Tile here = nodes_[from].tile;
-		const Tile there = nodes_[to].tile;
-		way.flight = here.z == there.z ? std::min(way.cost, std::max(std::abs(here.x - there.x), std::abs(here.y - there.y)) * FlightStep) : way.cost;
-		way.firstStop = static_cast<int>(stops_.size());
-		for(size_t i = 1; i < path.size(); ++i)
-			for(Node guard : scratch.zonesAt(path[i]))
-			{
-				if(guard == to || zoned(path[i - 1], guard))
-					continue;
-				bool listed = false;
-				for(int s = way.firstStop; s < static_cast<int>(stops_.size()); ++s)
-					listed = listed || stops_[s].guard == guard;
-				if(!listed)
-					stops_.push_back({guard, scratch.real[path[i]]});
-			}
-		way.stopCount = static_cast<int>(stops_.size()) - way.firstStop;
-
-		way.firstSight = static_cast<int>(sights_.size());
+		const int firstSight = static_cast<int>(sights_.size());
 		++scratch.stampNow;
 		for(size_t i = 0; i < path.size(); i += 3)
 			scratch.collect(nodes_, sight, {scratch.x(path[i]), scratch.y(path[i]), scratch.z(path[i])}, sights_);
@@ -639,17 +696,47 @@ void Atlas::search(Node from, Scratch & scratch, bool wet)
 			int last = path.back();
 			scratch.collect(nodes_, sight, {scratch.x(last), scratch.y(last), scratch.z(last)}, sights_);
 		}
-		way.sightCount = static_cast<int>(sights_.size()) - way.firstSight;
+		const int sightCount = static_cast<int>(sights_.size()) - firstSight;
 
+		int edge = -1;
+		int edgeAt = 0;
 		size_t lit = 0;
 		while(lit < path.size() && ground.seen[path[lit]] != 0)
 			++lit;
 		if(lit < path.size())
 		{
-			way.edge = path[lit == 0 ? 0 : lit - 1];
-			way.edgeAt = scratch.real[way.edge];
+			edge = path[lit == 0 ? 0 : lit - 1];
+			edgeAt = scratch.real[edge];
 		}
-		ways_.push_back(way);
+
+		for(Node to : targets)
+		{
+			Way way;
+			way.to = to;
+			way.cost = scratch.real[index];
+			way.wet = wet;
+			const Tile here = nodes_[from].tile;
+			const Tile there = nodes_[to].tile;
+			way.flight = here.z == there.z ? std::min(way.cost, std::max(std::abs(here.x - there.x), std::abs(here.y - there.y)) * FlightStep) : way.cost;
+			way.firstStop = static_cast<int>(stops_.size());
+			for(size_t i = 1; i < path.size(); ++i)
+				for(Node guard : scratch.zonesAt(path[i]))
+				{
+					if(guard == to || zoned(path[i - 1], guard))
+						continue;
+					bool listed = false;
+					for(int s = way.firstStop; s < static_cast<int>(stops_.size()); ++s)
+						listed = listed || stops_[s].guard == guard;
+					if(!listed)
+						stops_.push_back({guard, scratch.real[path[i]]});
+				}
+			way.stopCount = static_cast<int>(stops_.size()) - way.firstStop;
+			way.firstSight = firstSight;
+			way.sightCount = sightCount;
+			way.edge = edge;
+			way.edgeAt = edgeAt;
+			ways_.push_back(way);
+		}
 	}
 
 	for(int index : scratch.touched)

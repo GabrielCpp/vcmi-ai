@@ -101,6 +101,8 @@ Start morning(const Rulebook & rulebook, const Position & position, bool fogged)
 		hero.machines = captain.machines;
 		hero.castMight = captain.castMight;
 		hero.casts = captain.casts;
+		hero.faction = captain.faction;
+		hero.garrisoned = captain.garrisoned;
 		start.heroes.push_back(std::move(hero));
 	}
 

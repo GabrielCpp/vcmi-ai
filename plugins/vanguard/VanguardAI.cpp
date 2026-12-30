@@ -26,7 +26,9 @@
 #include "lib/mapObjects/CGDwelling.h"
 #include "lib/mapObjects/CGHeroInstance.h"
 #include "lib/mapObjects/CGTownInstance.h"
+#include "lib/mapObjects/CRewardableObject.h"
 #include "lib/mapping/TerrainTile.h"
+#include "lib/spells/ViewSpellInt.h"
 #include "lib/networkPacks/Component.h"
 #include "lib/networkPacks/PacksForClient.h"
 #include "lib/networkPacks/PacksForClientBattle.h"
@@ -41,6 +43,7 @@
 #include "vanguard/bred/campaigner.h"
 #include "vanguard/chooser/chooser.h"
 #include "vanguard/marshal/marshal.h"
+#include "vanguard/wave/wave.h"
 #include "vanguard/sim/loan.h"
 #include "vanguard/sim/sightings.h"
 #include "vanguard/sim/start.h"
@@ -171,7 +174,12 @@ vanguard::sim::Campaigner::Scout VanguardAI::makeScout()
 {
 	return [this, saved = 0, sightings = vanguard::sim::Sightings(), owned = std::set<int>(), first = std::optional<size_t>()]() mutable
 	{
-		vanguard::sim::Start start = survey(*cb, playerID, foes, false);
+		std::vector<WorldViewPing> pings;
+		{
+			std::lock_guard lock(worldViewMx);
+			pings = worldViewPings;
+		}
+		vanguard::sim::Start start = survey(*cb, playerID, foes, false, pings);
 		start.rules.rivalry = rivalry;
 		for(const vanguard::sim::HeroSpec & hero : start.heroes)
 			owned.insert(hero.id);
@@ -202,6 +210,19 @@ void VanguardAI::choosePlanner()
 		}
 	}
 	const std::string choice = config.text("planner", "kingdom");
+	if(choice == "wave")
+	{
+		vanguard::sim::WaveOptions opts;
+		if(const auto rounds = config.integer("rounds"))
+			opts.rounds = std::max(1, *rounds);
+		if(const auto caution = config.real("caution"))
+			opts.caution = std::clamp(*caution, 0.35, 0.99);
+		if(const auto strike = config.real("strike"))
+			opts.strikeBar = std::clamp(*strike, 0.50, 1.0);
+		planner = std::make_unique<vanguard::sim::WavePlanner>(makeScout(), std::make_shared<vanguard::sim::RatioOdds>(), opts);
+		logAi->info("Vanguard %s: wave planner, %d rounds a turn, caution %.3f", playerID.toString(), opts.rounds, opts.caution);
+		return;
+	}
 	if(choice == "marshal")
 	{
 		vanguard::sim::MarshalOptions opts;
@@ -702,13 +723,87 @@ void VanguardAI::commanderGotLevel(const CCommanderInstance * commander, std::ve
 void VanguardAI::showBlockingDialog(const std::string & text, const std::vector<Component> & components, QueryID askID, const int soundID, bool selection, bool cancel, bool safeToAutoaccept)
 {
 	busy.queryOpened(askID);
+	const bool goldOrExperience = selection && components.size() == 2 && components.front().type == ComponentType::RESOURCE;
+	if(goldOrExperience)
+	{
+		ObjectInstanceID visitorId;
+		{
+			std::lock_guard lock(visitedMx);
+			visitorId = activeVisitor;
+		}
+		later("showBlockingDialog", [this, visitorId, askID]()
+		{
+			int choice = 1;
+			try
+			{
+				const CGHeroInstance * hero = visitorId.hasValue() ? cb->getHero(visitorId) : nullptr;
+				if(hero && hero->getOwner() == playerID)
+				{
+					const int day = cb->getDate(Date::DAY);
+					const int64_t gold = cb->getResourceAmount(EGameResID::GOLD);
+					const std::vector<const CGHeroInstance *> allHeroes = cb->getHeroesInfo();
+					const auto scoreHero = [](const CGHeroInstance & h)
+					{
+						return static_cast<double>(strengthOf(h)) * (1.0 + 0.15 * std::max<int>(0, static_cast<int>(h.level) - 1))
+							+ 18000.0 * static_cast<double>(h.level);
+					};
+					const CGHeroInstance * strongest = hero;
+					for(const CGHeroInstance * other : allHeroes)
+						if(other && scoreHero(*other) > scoreHero(*strongest))
+							strongest = other;
+					const bool isGeneral = allHeroes.size() <= 1 || strongest == hero;
+					if(isGeneral && (day >= 15 || (day >= 8 && gold >= 5000)))
+						choice = 2;
+					logAi->info("Vanguard %s: hero %d picks %s from chest", playerID.toString(), hero->id.getNum(), choice == 2 ? "experience" : "gold");
+				}
+			}
+			catch(const std::exception & e)
+			{
+				logAi->error("Vanguard: choosing chest reward failed: %s", e.what());
+			}
+			answer(askID, choice);
+		});
+		return;
+	}
+
+	const bool primaryChoice = selection && components.size() == 2
+		&& components[0].type == ComponentType::PRIM_SKILL
+		&& components[1].type == ComponentType::PRIM_SKILL;
+	if(primaryChoice)
+	{
+		ObjectInstanceID visitorId;
+		{
+			std::lock_guard lock(visitedMx);
+			visitorId = activeVisitor;
+		}
+		const PrimarySkill skill0 = components[0].subType.as<PrimarySkill>();
+		const PrimarySkill skill1 = components[1].subType.as<PrimarySkill>();
+		later("showBlockingDialog", [this, visitorId, askID, skill0, skill1]()
+		{
+			int choice = 1;
+			try
+			{
+				const CGHeroInstance * hero = visitorId.hasValue() ? cb->getHero(visitorId) : nullptr;
+				if(hero && hero->getOwner() == playerID && skill0 != PrimarySkill::NONE && skill1 != PrimarySkill::NONE)
+				{
+					const int val0 = hero->getPrimSkillLevel(skill0);
+					const int val1 = hero->getPrimSkillLevel(skill1);
+					const int bias = skill0 == PrimarySkill::ATTACK ? 2 : 0;
+					choice = val0 <= val1 + bias ? 1 : 2;
+				}
+			}
+			catch(const std::exception & e)
+			{
+				logAi->error("Vanguard: choosing primary skill failed: %s", e.what());
+			}
+			answer(askID, choice);
+		});
+		return;
+	}
 
 	int choice = 0;
 	if(selection)
-	{
-		const bool goldOrExperience = components.size() == 2 && components.front().type == ComponentType::RESOURCE;
-		choice = goldOrExperience ? 1 : static_cast<int>(components.size());
-	}
+		choice = static_cast<int>(components.size());
 	else if(cancel)
 		choice = 1;
 
@@ -718,13 +813,78 @@ void VanguardAI::showBlockingDialog(const std::string & text, const std::vector<
 void VanguardAI::showGarrisonDialog(const CArmedInstance * up, const CGHeroInstance * down, bool removableUnits, QueryID queryID, const MetaString & customTitle)
 {
 	busy.queryOpened(queryID);
-	answerLater("showGarrisonDialog", queryID, 0);
+	const ObjectInstanceID upId = up ? up->id : ObjectInstanceID();
+	const ObjectInstanceID downId = down ? down->id : ObjectInstanceID();
+	later("showGarrisonDialog", [this, upId, downId, removableUnits, queryID]()
+	{
+		try
+		{
+			const auto * src = upId.hasValue() ? dynamic_cast<const CArmedInstance *>(cb->getObj(upId)) : nullptr;
+			const CGHeroInstance * dst = downId.hasValue() ? cb->getHero(downId) : nullptr;
+			if(removableUnits && src && dst && dst->getOwner() == playerID && (src->getOwner() == playerID || dynamic_cast<const CRewardableObject *>(src) != nullptr))
+				regroup(*cb, *src, *dst, SlotID(), []() {});
+		}
+		catch(const std::exception & e)
+		{
+			logAi->error("Vanguard: garrison dialog failed: %s", e.what());
+		}
+		answer(queryID, 0);
+	});
 }
 
 void VanguardAI::showTeleportDialog(const CGHeroInstance * hero, TeleportChannelID channel, TTeleportExitsList exits, bool impassable, QueryID askID)
 {
 	busy.queryOpened(askID);
-	answerLater("showTeleportDialog", askID, -1);
+	int choice = -1;
+	if(!impassable && !exits.empty())
+	{
+		if(const std::optional<int> planned = handover.claimTeleport(exits))
+			choice = *planned;
+		else
+			choice = 0;
+	}
+	answerLater("showTeleportDialog", askID, choice);
+}
+
+void VanguardAI::showWorldViewEx(const std::vector<ObjectPosInfo> & objectPositions, bool showTerrain)
+{
+	const int day = cb ? cb->getDate(Date::DAY) : 0;
+	bool hasHero = false;
+	bool hasTown = false;
+	bool hasArtifact = false;
+	bool hasMine = false;
+	for(const ObjectPosInfo & info : objectPositions)
+	{
+		if(info.id == Obj::HERO)
+			hasHero = true;
+		else if(info.id == Obj::TOWN)
+			hasTown = true;
+		else if(info.id == Obj::ARTIFACT)
+			hasArtifact = true;
+		else if(info.id == Obj::MINE || info.id == Obj::ABANDONED_MINE)
+			hasMine = true;
+	}
+	std::lock_guard lock(worldViewMx);
+	std::erase_if(worldViewPings, [&](const WorldViewPing & ping)
+	{
+		if(day - ping.day > 7)
+			return true;
+		if(hasHero && ping.id == Obj::HERO)
+			return true;
+		if(hasTown && ping.id == Obj::TOWN)
+			return true;
+		if(hasArtifact && ping.id == Obj::ARTIFACT)
+			return true;
+		if((hasMine || showTerrain) && (ping.id == Obj::MINE || ping.id == Obj::ABANDONED_MINE))
+			return true;
+		return false;
+	});
+	for(const ObjectPosInfo & info : objectPositions)
+	{
+		if(info.id != Obj::HERO && info.id != Obj::TOWN && info.id != Obj::MINE && info.id != Obj::ABANDONED_MINE && info.id != Obj::ARTIFACT)
+			continue;
+		worldViewPings.push_back(WorldViewPing{day, info.pos, info.id, info.subId, info.owner});
+	}
 }
 
 void VanguardAI::showMapObjectSelectDialog(QueryID askID, const Component & icon, const MetaString & title, const MetaString & description, const std::vector<ObjectInstanceID> & objects)
@@ -902,10 +1062,17 @@ void VanguardAI::heroVisit(const CGHeroInstance * visitor, const CGObjectInstanc
 	busy.visit(start);
 	if(start)
 		logVisit(playerID, visitor, visitedObj);
-	if(start && visitedObj && visitor && visitor->getOwner() == playerID)
+	if(visitor && visitor->getOwner() == playerID)
 	{
 		std::lock_guard lock(visitedMx);
-		visited.insert(visitedObj->id);
+		if(start)
+		{
+			activeVisitor = visitor->id;
+			if(visitedObj)
+				visited.insert(visitedObj->id);
+		}
+		else if(activeVisitor == visitor->id)
+			activeVisitor = ObjectInstanceID();
 	}
 }
 

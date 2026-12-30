@@ -1,5 +1,6 @@
 #include "vanguard/bridge/stage.h"
 
+#include "vanguard/bridge/herald.h"
 #include "vanguard/bred/campaigner.h"
 #include "vanguard/sim/morning.h"
 
@@ -142,4 +143,66 @@ TEST(Stage, ATurnPlannedOnTheMorningIsPlayedOnTheWholeMap)
 	planner.takeTurn(stage);
 	EXPECT_TRUE(position.marks[atlas.placeNode(0)] & Taken);
 	EXPECT_FALSE(position.marks[atlas.placeNode(1)] & Taken);
+}
+
+TEST(Stage, HeraldBlocksNonGeneralWalkInAndTriggersRescoutOnScoutingSpellAndPortal)
+{
+	Start start = grass(12, 1);
+	addHero(start, 0, 0);
+	start.heroes[0].army = Army(5000);
+	start.heroes[0].book = true;
+	start.heroes[0].mana = 10;
+	start.heroes[0].manaCap = 10;
+	start.heroes[0].spells.push_back(KnownSpell{"viewAir", 2, 2});
+	const int rival = addRival(start, 4, 0, 50000, 1500);
+	const int portal = addPlace(start, 2, 0);
+	start.places[portal].id = 77;
+	start.places[portal].kind = "portal";
+	Atlas atlas(start, quiet());
+	RatioOdds odds;
+	Rulebook rules(atlas, odds);
+	Position position = first(atlas, 1);
+	Stage stage(rules, position);
+
+	Herald scoutHerald(atlas, stage, odds, 0.80, 0.99, -1, true);
+	scoutHerald.carryOut({sim::Cast{0, "viewAir", NoNode}});
+	EXPECT_TRUE(scoutHerald.sawMore());
+
+	Herald blocked(atlas, stage, odds, 0.80, 0.99, 1, true);
+	blocked.carryOut({Leg{0, atlas.placeNode(rival)}});
+	EXPECT_EQ(position.captains[0].at, atlas.campNode(0));
+
+	Herald portalHerald(atlas, stage, odds, 0.80, 0.99, 0, true);
+	portalHerald.carryOut({Leg{0, atlas.placeNode(portal)}});
+	EXPECT_TRUE(portalHerald.sawMore());
+}
+
+TEST(Stage, AutoRallyOffPreservesVaultAndFitsExpeditionKit)
+{
+	Start start = grass(8, 1);
+	start.rules.heads = {0, 5000, 80, 100};
+	start.rules.speeds = {0, 12, 4, 4};
+	start.rules.alignments = {0, 4, 4, 13};
+	addTown(start, 0, 0);
+	addHero(start, 0, 0);
+	addHero(start, 0, 0);
+	start.heroes[0].army = Army{};
+	join(start.heroes[0].army, Troop{1, 20000});
+	join(start.heroes[0].army, Troop{2, 1600});
+	join(start.heroes[0].army, Troop{3, 1500});
+	start.heroes[1].army = Army{};
+	join(start.heroes[1].army, Troop{2, 4000});
+
+	Atlas atlas(start, quiet());
+	RatioOdds odds;
+	Rulebook rules(atlas, odds);
+	Position position = first(atlas, 1);
+	Stage stage(rules, position);
+
+	Herald herald(atlas, stage, odds, 0.72, 0.99, 0, true, -1, false);
+	herald.carryOut({Station{1, 0, true}, Kit{0, 0, 6, 0, false}});
+
+	EXPECT_TRUE(position.captains[1].garrisoned);
+	EXPECT_EQ(position.captains[0].army.total(), 20000);
+	EXPECT_EQ(position.captains[1].army.total(), 7100);
 }

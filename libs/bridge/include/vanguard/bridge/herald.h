@@ -17,7 +17,7 @@ constexpr double StrikeFloor = 0.985;
 class Herald
 {
 public:
-	Herald(const Atlas & atlas, Game & game, const Meeting & meeting, double caution, double strikeBar, int lead, bool looksAgain, int quester = -1);
+	Herald(const Atlas & atlas, Game & game, const Meeting & meeting, double caution, double strikeBar, int lead, bool looksAgain, int quester = -1, bool autoRally = true);
 
 	TurnReport carryOut(const std::vector<Order> & orders);
 	bool sawMore() const;
@@ -32,7 +32,9 @@ private:
 	int lead;
 	bool looksAgain;
 	int quester;
+	bool autoRally;
 	bool stale = true;
+	bool scouted = false;
 	TurnReport report;
 	struct Summons
 	{
@@ -46,6 +48,7 @@ private:
 	std::set<int> halted;
 	std::set<int> levied;
 	std::set<ObjectId> looked;
+	std::set<Tile> clearedTiles;
 	std::set<int> carriers;
 	bool isCarrier(ObjectId hero) const;
 
@@ -60,6 +63,8 @@ private:
 	void give(const Shop & shop);
 	void give(const Cast & cast);
 	void give(const Refit & refit);
+	void give(const Station & station);
+	void give(const Kit & kit);
 	bool marches(int captain);
 	void give(const Venture & venture);
 	void strike();

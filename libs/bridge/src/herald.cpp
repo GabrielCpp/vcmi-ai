@@ -35,7 +35,7 @@ Aim aimAt(const Atlas & atlas, Node node, ObjectId hero)
 
 }
 
-Herald::Herald(const Atlas & atlas, Game & game, const Meeting & meeting, double caution, double strikeBar, int lead, bool looksAgain, int quester)
+Herald::Herald(const Atlas & atlas, Game & game, const Meeting & meeting, double caution, double strikeBar, int lead, bool looksAgain, int quester, bool autoRally)
 	: atlas(atlas)
 	, start(atlas.start())
 	, game(game)
@@ -45,6 +45,7 @@ Herald::Herald(const Atlas & atlas, Game & game, const Meeting & meeting, double
 	, lead(lead)
 	, looksAgain(looksAgain)
 	, quester(quester)
+	, autoRally(autoRally)
 {
 	for(size_t captain = 0; captain < start.heroes.size(); ++captain)
 	{
@@ -79,6 +80,8 @@ TurnReport Herald::carryOut(const std::vector<Order> & orders)
 
 bool Herald::sawMore() const
 {
+	if(scouted)
+		return true;
 	for(const Hero & hero : game.heroes())
 		if(looked.count(hero.id) && hero.movePoints > 0)
 			return true;
@@ -105,6 +108,7 @@ void Herald::give(const Raise & raise)
 void Herald::give(const Call & call)
 {
 	heroes.push_back(NoObject);
+	at.push_back(call.seat >= 0 && call.seat < static_cast<int>(start.towns.size()) ? atlas.seatNode(call.seat) : NoNode);
 	summoned.push_back({static_cast<int>(heroes.size()) - 1, call.seat});
 	answer(false);
 }
@@ -143,6 +147,8 @@ void Herald::give(const Levy & levy)
 	report.events.push_back(Spent{recruit, game.recruit(recruit.town, recruit.level, recruit.count)});
 	levied.insert(levy.seat);
 	stale = true;
+	if(!autoRally)
+		return;
 	const ObjectId chief = general();
 	const ObjectId town = recruit.town;
 	if(chief != NoObject)
@@ -190,7 +196,14 @@ void Herald::give(const Cast & cast)
 	const bool done = game.cast(hero, cast.spell, target);
 	report.events.push_back(Spent{vanguard::Cast{hero, cast.spell, target}, done ? 1 : 0});
 	if(!placed)
+	{
+		if(done && (cast.spell == "viewAir" || cast.spell == "viewEarth" || cast.spell == "visions"))
+		{
+			scouted = true;
+			looked.insert(hero);
+		}
 		return;
+	}
 	if(done && cast.captain < static_cast<int>(at.size()))
 	{
 		at[cast.captain] = cast.node;
@@ -212,6 +225,26 @@ void Herald::give(const Refit & refit)
 		for(const UpgradeOption & option : estate.upgrades)
 			if(estate.id == town && option.kind == refit.kind && stands(option.holder, estate.tile))
 				report.events.push_back(Spent{Upgrade{town, option.holder, option.slot}, game.upgrade(town, option.holder, option.slot)});
+}
+
+void Herald::give(const Station & station)
+{
+	answer(false);
+	if(station.captain < 0 || station.captain >= static_cast<int>(heroes.size()) || heroes[station.captain] == NoObject)
+		return;
+	if(station.seat < 0 || station.seat >= static_cast<int>(start.towns.size()))
+		return;
+	game.setGarrisoned(heroes[station.captain], start.towns[station.seat].id, station.inside);
+}
+
+void Herald::give(const Kit & kit)
+{
+	answer(false);
+	if(kit.captain < 0 || kit.captain >= static_cast<int>(heroes.size()) || heroes[kit.captain] == NoObject)
+		return;
+	if(kit.seat < 0 || kit.seat >= static_cast<int>(start.towns.size()))
+		return;
+	game.fitExpedition(heroes[kit.captain], start.towns[kit.seat].id, kit.minSpeed, kit.primaryFaction, kit.fullMobilize);
 }
 
 bool Herald::marches(int captain)
@@ -276,6 +309,8 @@ void Herald::strike()
 	report.events.push_back(step);
 	halted.insert(static_cast<int>(captain - heroes.begin()));
 	looked.insert(chief);
+	if(step.result == MoveResult::Arrived)
+		clearedTiles.insert(best->tile);
 }
 
 bool Herald::sheltered(const Guard & guard, double after) const
@@ -304,20 +339,41 @@ bool Herald::dares(const Leg & leg) const
 		return true;
 	const std::vector<Guard> standing = game.guards();
 	const double bar = leg.captain == quester ? std::min(caution, QuestCaution) : caution;
-	const auto faces = [&](Node node)
+	const bool isMain = lead < 0 || leg.captain == lead;
+	const auto faces = [&](Node node, bool allowDirectCombat)
 	{
-		const PlaceSpec * place = atlas.place(node);
-		if(!place || !place->zone)
+		const auto check = [&](Node candidate, bool directCombat)
+		{
+			const PlaceSpec * place = atlas.place(candidate);
+			if(!place)
+				return true;
+			if(place->zone)
+			{
+				const auto guard = std::find_if(standing.begin(), standing.end(), [&](const Guard & each) { return each.id == place->id; });
+				return guard == standing.end() || meeting.chance(hero->strength, guard->strength) >= bar;
+			}
+			if(place->seen && place->reach > 0 && place->guard > 0 && !clearedTiles.count(place->tile))
+			{
+				const double need = directCombat ? 0.25 : bar;
+				return meeting.chance(hero->strength, rivalForce(*place, start.rules.rivalry, place->age)) >= need;
+			}
 			return true;
-		const auto guard = std::find_if(standing.begin(), standing.end(), [&](const Guard & each) { return each.id == place->id; });
-		return guard == standing.end() || meeting.chance(hero->strength, guard->strength) >= bar;
+		};
+		const PlaceSpec * primary = atlas.place(node);
+		const bool combatTarget = isMain && allowDirectCombat && primary && (primary->kind == "rival" || primary->kind == "town");
+		if(!check(node, combatTarget))
+			return false;
+		for(Node other : atlas.colocated(node))
+			if(!check(other, combatTarget))
+				return false;
+		return true;
 	};
 	const Node from = leg.captain < static_cast<int>(at.size()) ? at[leg.captain] : NoNode;
 	if(const Way * way = from == NoNode ? nullptr : atlas.way(from, leg.to))
 		for(const Stop & stop : atlas.stops(*way))
-			if(!faces(stop.guard))
+			if(!faces(stop.guard, false))
 				return false;
-	return faces(leg.to);
+	return faces(leg.to, true);
 }
 
 void Herald::give(const Leg & leg)
@@ -338,9 +394,13 @@ void Herald::give(const Leg & leg)
 		at[leg.captain] = leg.to;
 	if(step.result == MoveResult::Arrived && step.aim.kind == AimKind::Gather)
 		step.garrisonTaken = arrive(step.aim);
+	if(step.result == MoveResult::Arrived && (step.aim.kind == AimKind::Open || step.aim.kind == AimKind::Collect))
+		clearedTiles.insert(step.aim.tile);
 	if(step.result == MoveResult::Halted && looksAgain)
 		looked.insert(step.aim.hero);
-	if(step.result == MoveResult::Arrived && looksAgain && start.ground.unseenWithin(step.aim.tile, start.rules.sight) > 0)
+	const PlaceSpec * targetPlace = atlas.place(leg.to);
+	const bool probedPortal = targetPlace && (targetPlace->kind == "portal" || targetPlace->kind == "oneway");
+	if(step.result == MoveResult::Arrived && looksAgain && (probedPortal || start.ground.unseenWithin(step.aim.tile, start.rules.sight) > 0))
 	{
 		halted.insert(leg.captain);
 		looked.insert(step.aim.hero);
@@ -380,6 +440,8 @@ ObjectId Herald::general() const
 
 bool Herald::arrive(const Aim & aim)
 {
+	if(!autoRally)
+		return false;
 	const ObjectId chief = general();
 	if(chief == NoObject || chief == aim.hero || isCarrier(aim.hero))
 		return game.takeGarrison(aim.hero, aim.target);
@@ -390,6 +452,11 @@ bool Herald::arrive(const Aim & aim)
 
 void Herald::muster()
 {
+	if(!autoRally)
+	{
+		levied.clear();
+		return;
+	}
 	const ObjectId chief = general();
 	if(chief != NoObject)
 		rally(chief);

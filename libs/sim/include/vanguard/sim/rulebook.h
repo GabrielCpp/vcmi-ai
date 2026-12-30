@@ -48,6 +48,7 @@ public:
 	bool fly(Position & position, int captain) const;
 	bool waterWalk(Position & position, int captain) const;
 	bool boat(Position & position, int captain) const;
+	bool scoutSpell(Position & position, int captain, const std::string & spell) const;
 	int cost(const Captain & hero, const Way & way) const;
 	int grows(const Position & position, int seat, int level) const;
 	int64_t sells(const Position & position, int seat, int weeks) const;

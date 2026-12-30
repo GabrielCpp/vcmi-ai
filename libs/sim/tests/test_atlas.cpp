@@ -540,3 +540,34 @@ TEST(Atlas, AnInsideHeroIsARivalWhenTheRivalryTakesThemIn)
 	EXPECT_EQ(atlas.rivals().size(), 2u);
 	EXPECT_EQ(atlas.start().places.size(), 2u);
 }
+
+TEST(Atlas, ColocatedRivalOnStaticPlaceHasZeroStalkAndIsNotShadowed)
+{
+	Start start = grass(10, 1);
+	addHero(start, 0, 0);
+	const int pile = addPlace(start, 5, 0);
+	start.places[pile].kind = "pile";
+	const int rival = addRival(start, 5, 0, 20000, 1500);
+	Atlas atlas(start, quiet());
+	EXPECT_EQ(atlas.stalk(atlas.placeNode(rival), atlas.placeNode(pile)), 0);
+	EXPECT_FALSE(atlas.colocated(atlas.placeNode(rival)).empty());
+	EXPECT_NE(atlas.way(atlas.campNode(0), atlas.placeNode(rival)), nullptr);
+}
+
+TEST(Atlas, PortalLinkConnectsTwoWayAndOneWayIslands)
+{
+	Start start = grass(12, 1);
+	for(int x = 4; x <= 7; ++x)
+		start.ground.step[start.ground.index({x, 0, 0})] = 0;
+	addHero(start, 0, 0);
+	const int far = addPlace(start, 10, 0);
+	start.ground.portals.push_back(PortalLink{Tile{2, 0, 0}, Tile{9, 0, 0}, true, 100});
+	Atlas atlas(start, quiet());
+	const Way * forward = atlas.way(atlas.campNode(0), atlas.placeNode(far));
+	ASSERT_NE(forward, nullptr);
+	EXPECT_EQ(atlas.way(atlas.placeNode(far), atlas.campNode(0)), nullptr);
+
+	start.ground.portals[0].oneWay = false;
+	Atlas twoWay(start, quiet());
+	EXPECT_NE(twoWay.way(twoWay.placeNode(far), twoWay.campNode(0)), nullptr);
+}

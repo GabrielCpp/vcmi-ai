@@ -129,6 +129,18 @@ public:
 		return true;
 	}
 
+	bool setGarrisoned(ObjectId hero, ObjectId town, bool inside) override
+	{
+		say("station", {hero, town, inside ? 1 : 0});
+		return true;
+	}
+
+	bool fitExpedition(ObjectId hero, ObjectId town, int minSpeed, int primaryFaction, bool fullMobilize) override
+	{
+		say("kit", {hero, town, minSpeed, primaryFaction, fullMobilize ? 1 : 0});
+		return true;
+	}
+
 	MoveResult carry(ObjectId hero, ObjectId to) override
 	{
 		say("carry", {hero, to});

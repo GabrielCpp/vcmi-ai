@@ -9,6 +9,7 @@
 #include "Troops.h"
 
 #include "vanguard/passage.h"
+#include "vanguard/regroup.h"
 
 #include "lib/CCreatureHandler.h"
 #include "lib/IGameSettings.h"
@@ -69,15 +70,21 @@ SlotID keptSlot(const CGHeroInstance & hero)
 	return keep;
 }
 
-bool hasTransferableArtifacts(const CGHeroInstance & hero)
+int countTransferableArtifacts(const CGHeroInstance & hero)
 {
+	int count = 0;
 	for(const auto & [slot, info] : hero.artifactsWorn)
 		if(info.getArt() && !info.locked && slot != ArtifactPosition::SPELLBOOK && slot != ArtifactPosition::MACH1 && slot != ArtifactPosition::MACH2 && slot != ArtifactPosition::MACH3 && slot != ArtifactPosition::MACH4)
-			return true;
+			++count;
 	for(const auto & info : hero.artifactsInBackpack)
 		if(info.getArt() && !info.locked)
-			return true;
-	return false;
+			++count;
+	return count;
+}
+
+bool hasTransferableArtifacts(const CGHeroInstance & hero)
+{
+	return countTransferableArtifacts(hero) > 0;
 }
 
 bool laden(const CGHeroInstance & hero)
@@ -204,7 +211,8 @@ bool isBoost(const CGObjectInstance * object)
 		if(!reward.guards.empty())
 			return false;
 		const bool primary = std::any_of(reward.primary.begin(), reward.primary.end(), [](si32 points) { return points > 0; });
-		lasting = lasting || primary || reward.heroExperience > 0 || reward.heroLevel > 0 || !reward.secondary.empty() || !reward.spells.empty() || !reward.grantedArtifacts.empty() || !reward.creatures.empty();
+		const bool resources = object->ID == Obj::PANDORAS_BOX && std::any_of(reward.resources.begin(), reward.resources.end(), [](si32 amount) { return amount > 0; });
+		lasting = lasting || primary || resources || reward.heroExperience > 0 || reward.heroLevel > 0 || !reward.secondary.empty() || !reward.spells.empty() || !reward.grantedArtifacts.empty() || !reward.creatures.empty();
 	}
 	return lasting;
 }
@@ -462,6 +470,23 @@ std::optional<vanguard::Prize> VcmiGame::prizeOf(const CGObjectInstance * object
 		prize.ownGuard = inside ? foes.force(*inside) : foes.strength(*town->getUpperArmy());
 		if(town->getVisitingHero())
 			prize.ownGuard += foes.force(*town->getVisitingHero());
+		if(prize.ownGuard > 0)
+		{
+			switch(town->fortLevel())
+			{
+			case CGTownInstance::FORT:
+				prize.ownGuard = static_cast<int64_t>(prize.ownGuard * 1.10) + 500;
+				break;
+			case CGTownInstance::CITADEL:
+				prize.ownGuard = static_cast<int64_t>(prize.ownGuard * 1.20) + 1500;
+				break;
+			case CGTownInstance::CASTLE:
+				prize.ownGuard = static_cast<int64_t>(prize.ownGuard * 1.35) + 3000;
+				break;
+			default:
+				break;
+			}
+		}
 		return prize;
 	}
 
@@ -606,9 +631,9 @@ std::shared_ptr<CPathsInfo> VcmiGame::pathsOf(const CGHeroInstance * hero) const
 {
 	auto paths = std::make_shared<CPathsInfo>(cb.getMapSize(), hero);
 	auto config = std::make_shared<SingleHeroPathfinderConfig>(*paths, cb, hero);
-	config->options.useTeleportTwoWay = false;
-	config->options.useTeleportOneWay = false;
-	config->options.useTeleportOneWayRandom = false;
+	config->options.useTeleportTwoWay = true;
+	config->options.useTeleportOneWay = true;
+	config->options.useTeleportOneWayRandom = true;
 	config->options.useTeleportWhirlpool = false;
 	config->options.useCastleGate = false;
 	config->options.useEmbarkAndDisembark = false;
@@ -933,8 +958,16 @@ vanguard::MoveResult VcmiGame::walk(vanguard::ObjectId heroId, vanguard::Tile to
 	if(hero->isGarrisoned())
 	{
 		const CGTownInstance * town = hero->getVisitedTown();
-		if(!town || town->getVisitingHero())
+		if(!town)
+			return stuck(heroId, target, "garrisoned without a town");
+		if(town->getVisitingHero() && town->getVisitingHero()->getOwner() != player)
 			return stuck(heroId, target, "garrisoned behind a hero at the gate");
+		if(!town->getVisitingHero())
+		{
+			const int mapCap = cb.getSettings().getInteger(EGameSettings::HEROES_PER_PLAYER_ON_MAP_CAP);
+			if(cb.howManyHeroes(false) >= mapCap)
+				return stuck(heroId, target, "wandering hero cap reached");
+		}
 		seen.reset();
 		cb.swapGarrisonHero(town);
 		settle();
@@ -984,6 +1017,15 @@ vanguard::MoveResult VcmiGame::walk(vanguard::ObjectId heroId, vanguard::Tile to
 	if(!found || path.nodes.size() < 2)
 		return stuck(heroId, target, found ? std::string("the path has no step") : "no path from " + hero->visitablePos().toString());
 
+	auto wakesGuard = [&](const int3 & tile)
+	{
+		const int3 watcher = cb.guardingCreaturePosition(tile);
+		if(!vanguard::wakes(watcher.x < 0 ? std::nullopt : std::optional<vanguard::Tile>(tileOf(watcher)), to))
+			return false;
+		logAi->info("Vanguard halts: hero %d toward %s before the guard at %s", heroId, target.toString(), watcher.toString());
+		return true;
+	};
+
 	for(size_t i = path.nodes.size() - 1; i > 0; --i)
 	{
 		const CGPathNode & next = path.nodes[i - 1];
@@ -994,6 +1036,31 @@ vanguard::MoveResult VcmiGame::walk(vanguard::ObjectId heroId, vanguard::Tile to
 		if(next.coord == before)
 			continue;
 
+		if(next.isTeleportAction())
+		{
+			if(before != path.nodes[i].coord || wakesGuard(next.coord))
+				return vanguard::MoveResult::Halted;
+			if(i == 1)
+			{
+				makeRoomAt(*hero, target);
+				hero = ourHero(heroId);
+				if(!hero)
+					return vanguard::MoveResult::HeroLost;
+			}
+			handover.expectTeleport(next.coord);
+			cb.moveHero(hero, hero->pos, false);
+			settle();
+			handover.forgetTeleport();
+			hero = ourHero(heroId);
+			if(!hero)
+				return vanguard::MoveResult::HeroLost;
+			if(hero->visitablePos() == before)
+				return stuck(heroId, target, "the teleport from " + before.toString() + " to " + next.coord.toString() + " was refused");
+			if(hero->visitablePos() != next.coord)
+				return vanguard::MoveResult::Halted;
+			continue;
+		}
+
 		if(i == 1)
 		{
 			makeRoomAt(*hero, target);
@@ -1001,12 +1068,8 @@ vanguard::MoveResult VcmiGame::walk(vanguard::ObjectId heroId, vanguard::Tile to
 			if(!hero)
 				return vanguard::MoveResult::HeroLost;
 		}
-		const int3 watcher = cb.guardingCreaturePosition(next.coord);
-		if(vanguard::wakes(watcher.x < 0 ? std::nullopt : std::optional<vanguard::Tile>(tileOf(watcher)), to))
-		{
-			logAi->info("Vanguard halts: hero %d toward %s before the guard at %s", heroId, target.toString(), watcher.toString());
+		if(wakesGuard(next.coord))
 			return vanguard::MoveResult::Halted;
-		}
 		cb.moveHero(hero, hero->convertFromVisitablePos(next.coord), false);
 		settle();
 
@@ -1056,6 +1119,7 @@ vanguard::MoveResult VcmiGame::carry(vanguard::ObjectId fromId, vanguard::Object
 		return vanguard::MoveResult::Stuck;
 
 	const ui64 before = from->getArmyStrength();
+	const int artsBefore = countTransferableArtifacts(*from);
 	const SlotID keep = keptSlot(*from);
 	vanguard::MoveResult moved = vanguard::MoveResult::Arrived;
 	if(town && to->getVisitedTown() == town)
@@ -1081,10 +1145,11 @@ vanguard::MoveResult VcmiGame::carry(vanguard::ObjectId fromId, vanguard::Object
 	if(!from)
 		return vanguard::MoveResult::HeroLost;
 	const ui64 after = from->getArmyStrength();
-	logAi->info("Vanguard carry: hero %d hands troops worth %d to hero %d", fromId, static_cast<int>(before - after), toId);
+	const int artsAfter = countTransferableArtifacts(*from);
+	logAi->info("Vanguard carry: hero %d hands troops worth %d and %d artifacts to hero %d", fromId, static_cast<int>(before - after), std::max(0, artsBefore - artsAfter), toId);
 	if(moved != vanguard::MoveResult::Arrived)
 		return moved;
-	return after < before ? vanguard::MoveResult::Arrived : vanguard::MoveResult::Stuck;
+	return (after < before || artsAfter < artsBefore) ? vanguard::MoveResult::Arrived : vanguard::MoveResult::Stuck;
 }
 
 bool VcmiGame::build(vanguard::ObjectId townId, int building)
@@ -1143,7 +1208,7 @@ int VcmiGame::upgrade(vanguard::ObjectId townId, vanguard::ObjectId holderId, in
 		if(holderId == vanguard::NoObject)
 			return town->getGarrisonHero() ? nullptr : town;
 		const CGHeroInstance * hero = ourHero(holderId);
-		return hero && town->getVisitingHero() == hero ? hero : nullptr;
+		return hero && (town->getVisitingHero() == hero || town->getGarrisonHero() == hero) ? hero : nullptr;
 	};
 
 	const SlotID slot(slotNumber);
@@ -1156,6 +1221,13 @@ int VcmiGame::upgrade(vanguard::ObjectId townId, vanguard::ObjectId holderId, in
 	size_t done = 0;
 	for(const CCreature * next : path)
 	{
+		const CCreature * current = holder->getCreature(slot);
+		if(!current)
+			break;
+		ResourceSet step = next->getFullRecruitCost() - current->getFullRecruitCost();
+		step.positive();
+		if(!cb.getResourceAmount().canAfford(step * count))
+			break;
 		seen.reset();
 		cb.upgradeCreature(holder, slot, next->getId());
 		settle();
@@ -1220,8 +1292,24 @@ bool VcmiGame::buy(vanguard::Res resource, int64_t amount)
 bool VcmiGame::hire(vanguard::ObjectId townId)
 {
 	const CGTownInstance * town = ourTown(townId);
-	if(!town || town->getVisitingHero() || !town->hasBuilt(BuildingID::TAVERN))
+	if(!town || !town->hasBuilt(BuildingID::TAVERN))
 		return false;
+	const auto & rules = cb.getSettings();
+	if(cb.howManyHeroes(false) >= rules.getInteger(EGameSettings::HEROES_PER_PLAYER_ON_MAP_CAP)
+		|| cb.howManyHeroes(true) >= rules.getInteger(EGameSettings::HEROES_PER_PLAYER_TOTAL_CAP))
+		return false;
+	if(town->getVisitingHero())
+	{
+		if(town->getVisitingHero()->getOwner() == player && !town->getGarrisonHero())
+		{
+			seen.reset();
+			cb.swapGarrisonHero(town);
+			settle();
+			town = ourTown(townId);
+		}
+		if(!town || town->getVisitingHero())
+			return false;
+	}
 
 	const CGHeroInstance * pick = nullptr;
 	for(const CGHeroInstance * hero : cb.getAvailableHeroes(town))
@@ -1289,7 +1377,9 @@ bool VcmiGame::cast(vanguard::ObjectId heroId, const std::string & spell, vangua
 
 	int3 destination = posOf(target);
 	bool portal = false;
-	if(spell == "townPortal")
+	if(spell == "viewAir" || spell == "viewEarth" || spell == "visions")
+		destination = int3(-1, -1, -1);
+	else if(spell == "townPortal")
 	{
 		const int earthLevel = hero->getSecSkillLevel(SecondarySkill::EARTH_MAGIC);
 		const int mpNeed = earthLevel >= 3 ? 200 : 300;
@@ -1478,4 +1568,148 @@ bool VcmiGame::leaveGarrison(vanguard::ObjectId heroId, vanguard::ObjectId townI
 	});
 	hero = ourHero(heroId);
 	return hero && hero->getArmyStrength() < before;
+}
+
+bool VcmiGame::setGarrisoned(vanguard::ObjectId heroId, vanguard::ObjectId townId, bool inside)
+{
+	const CGTownInstance * town = ourTown(townId);
+	const CGHeroInstance * hero = ourHero(heroId);
+	if(!town || !hero || hero->getVisitedTown() != town)
+		return false;
+	if(inside)
+	{
+		if(town->getGarrisonHero() == hero)
+			return true;
+		if(town->getVisitingHero() != hero)
+			return false;
+		if(!town->getGarrisonHero())
+		{
+			takeGarrison(heroId, townId);
+			town = ourTown(townId);
+			hero = ourHero(heroId);
+			if(!town || !hero || town->getVisitingHero() != hero)
+				return false;
+			while(!town->Slots().empty() && !hero->canBeMergedWith(*town))
+			{
+				SlotID weakest;
+				ui64 weakestPower = std::numeric_limits<ui64>::max();
+				for(const auto & [slot, stack] : town->Slots())
+					if(stack->getPower() < weakestPower)
+					{
+						weakestPower = stack->getPower();
+						weakest = slot;
+					}
+				if(!weakest.validSlot())
+					break;
+				seen.reset();
+				cb.dismissCreature(town, weakest);
+				settle();
+				town = ourTown(townId);
+				hero = ourHero(heroId);
+				if(!town || !hero)
+					return false;
+			}
+		}
+		seen.reset();
+		cb.swapGarrisonHero(town);
+		settle();
+		town = ourTown(townId);
+		return town && town->getGarrisonHero() && town->getGarrisonHero()->id.getNum() == heroId;
+	}
+	if(town->getVisitingHero() == hero)
+		return true;
+	if(town->getGarrisonHero() != hero)
+		return false;
+	if(!town->getVisitingHero())
+	{
+		const int mapCap = cb.getSettings().getInteger(EGameSettings::HEROES_PER_PLAYER_ON_MAP_CAP);
+		if(cb.howManyHeroes(false) >= mapCap)
+			return false;
+	}
+	seen.reset();
+	cb.swapGarrisonHero(town);
+	settle();
+	town = ourTown(townId);
+	return town && town->getVisitingHero() && town->getVisitingHero()->id.getNum() == heroId;
+}
+
+bool VcmiGame::fitExpedition(vanguard::ObjectId heroId, vanguard::ObjectId townId, int minSpeed, int primaryFaction, bool fullMobilize)
+{
+	const CGTownInstance * town = ourTown(townId);
+	const CGHeroInstance * hero = ourHero(heroId);
+	if(!town || !hero)
+		return false;
+	if(town->getGarrisonHero() == hero && !town->getVisitingHero())
+	{
+		if(!setGarrisoned(heroId, townId, false))
+			return false;
+		town = ourTown(townId);
+		hero = ourHero(heroId);
+		if(!town || !hero)
+			return false;
+	}
+	if(town->getVisitingHero() != hero)
+		return false;
+
+	const bool gathered = takeGarrison(heroId, townId);
+	if(fullMobilize)
+	{
+		town = ourTown(townId);
+		return gathered || (town && town->getUpperArmy()->Slots().empty());
+	}
+
+	town = ourTown(townId);
+	hero = ourHero(heroId);
+	if(!town || !hero || town->getVisitingHero() != hero)
+		return false;
+	const CArmedInstance * upper = town->getUpperArmy();
+	if(!upper || upper == hero)
+		return false;
+
+	const auto toKit = [](const CArmedInstance & armed)
+	{
+		std::vector<vanguard::KitStack> out;
+		for(const auto & [slot, stack] : armed.Slots())
+		{
+			const CCreature * creature = stack->getCreature();
+			if(!creature)
+				continue;
+			out.push_back(vanguard::KitStack{
+				slot.getNum(),
+				stack->getCreatureID().getNum(),
+				stack->getCount(),
+				static_cast<int64_t>(creature->getAIValue()),
+				static_cast<int>(creature->getBaseSpeed()),
+				creature->getFactionID().getNum(),
+				stack->hasBonusOfType(BonusType::UNDEAD),
+			});
+		}
+		return out;
+	};
+
+	const std::vector<vanguard::Shift> shifts = vanguard::expeditionPeel(
+		toKit(*hero),
+		toKit(*upper),
+		GameConstants::ARMY_SIZE,
+		minSpeed,
+		primaryFaction);
+	for(const vanguard::Shift & shift : shifts)
+	{
+		town = ourTown(townId);
+		hero = ourHero(heroId);
+		if(!town || !hero)
+			return false;
+		upper = town->getUpperArmy();
+		const SlotID from(shift.from);
+		const SlotID to(shift.to);
+		if(hero->slotEmpty(from))
+			continue;
+		seen.reset();
+		if(upper->slotEmpty(to))
+			cb.swapCreatures(hero, upper, from, to);
+		else if(upper->getCreature(to) == hero->getCreature(from))
+			cb.mergeStacks(hero, upper, from, to);
+		settle();
+	}
+	return gathered || !shifts.empty();
 }

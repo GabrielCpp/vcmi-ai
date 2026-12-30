@@ -200,10 +200,12 @@ sim::TownSpec townSpecOf(CCallback & cb, const CGTownInstance & town, bool held)
 	out.tile = tileOf(town.visitablePos());
 	out.held = held;
 	out.guild = held ? static_cast<int>(town.mageGuildLevel()) : 0;
+	out.faction = town.getFactionID().getNum();
 	if(held)
 	{
 		out.garrison = armyOf(town);
 		out.builtToday = town.built > 0;
+		out.tavernEmpty = town.hasBuilt(BuildingID::TAVERN) && cb.getAvailableHeroes(&town).empty();
 	}
 
 	for(const auto & [id, building] : town.getTown()->buildings)
@@ -211,7 +213,7 @@ sim::TownSpec townSpecOf(CCallback & cb, const CGTownInstance & town, bool held)
 		if(vstd::contains(town.forbiddenBuildings, id))
 			continue;
 		const bool built = town.hasBuilt(id);
-		if(!built && (building->mode == CBuilding::BUILD_SPECIAL || building->mode == CBuilding::BUILD_GRAIL))
+		if(!built && (building->mode == CBuilding::BUILD_SPECIAL || building->mode == CBuilding::BUILD_GRAIL || building->mode == CBuilding::BUILD_AUTO))
 			continue;
 		if(!built && held && neverBuilt(cb.canBuildStructure(&town, id)))
 			continue;
@@ -288,6 +290,8 @@ sim::HeroSpec heroSpecOf(const CGHeroInstance & hero)
 	out.guildCap = hero.maxSpellLevel();
 	out.castMight = castMightOf(hero);
 	out.casts = castsOf(hero);
+	out.faction = hero.getFactionID().getNum();
+	out.garrisoned = hero.isGarrisoned();
 	for(const auto & [slot, info] : hero.artifactsWorn)
 		if(info.getArt() && !info.locked && slot != ArtifactPosition::SPELLBOOK && slot != ArtifactPosition::MACH1 && slot != ArtifactPosition::MACH2 && slot != ArtifactPosition::MACH3 && slot != ArtifactPosition::MACH4)
 			++out.artifacts;
@@ -385,8 +389,46 @@ double artifactMight(const CArtifact & artifact)
 {
 	int points = 0;
 	for(const auto & bonus : artifact.getExportedBonusList())
-		if(bonus->type == BonusType::PRIMARY_SKILL && (bonus->subtype == PrimarySkill::ATTACK || bonus->subtype == PrimarySkill::DEFENSE))
-			points += bonus->val;
+	{
+		switch(bonus->type)
+		{
+		case BonusType::PRIMARY_SKILL:
+			points += (bonus->subtype == PrimarySkill::ATTACK || bonus->subtype == PrimarySkill::DEFENSE) ? bonus->val : std::max(0, bonus->val) / 2;
+			break;
+		case BonusType::MOVEMENT:
+			points += bonus->val >= 600 ? 4 : (bonus->val >= 300 ? 2 : 1);
+			break;
+		case BonusType::FLYING_MOVEMENT:
+			points += 6;
+			break;
+		case BonusType::WATER_WALKING:
+			points += 3;
+			break;
+		case BonusType::SPELLS_OF_LEVEL:
+			points += 4;
+			break;
+		case BonusType::STACKS_SPEED:
+			points += std::max(0, bonus->val) * 3;
+			break;
+		case BonusType::STACK_HEALTH:
+			points += std::max(0, bonus->val) * 2;
+			break;
+		case BonusType::MORALE:
+		case BonusType::LUCK:
+			points += std::max(0, bonus->val);
+			break;
+		case BonusType::NO_DISTANCE_PENALTY:
+		case BonusType::NO_WALL_PENALTY:
+		case BonusType::FREE_SHOOTING:
+		case BonusType::BLOCK_ALL_MAGIC:
+		case BonusType::MIND_IMMUNITY:
+		case BonusType::SPELL_IMMUNITY:
+			points += 3;
+			break;
+		default:
+			break;
+		}
+	}
 	return std::pow(PointMight, std::max(points, 1));
 }
 
@@ -417,18 +459,65 @@ void readChest(const CRewardableObject & chest, sim::Gift & gift)
 
 void readBank(const CRewardableObject & bank, sim::Gift & gift)
 {
+	std::array<double, vanguard::ResCount> resources{};
+	double logMight = 0.0;
+	double experience = 0.0;
+	std::map<int, double> armyByKind;
+	int count = 0;
 	for(const auto & info : bank.configuration.info)
 	{
 		if(info.visitType != Rewardable::EEventType::EVENT_FIRST_VISIT)
 			continue;
-		gift.once = resourcesOf(info.reward.resources);
+		++count;
+		const vanguard::Resources res = resourcesOf(info.reward.resources);
+		for(int i = 0; i < vanguard::ResCount; ++i)
+			resources[i] += static_cast<double>(res.amount[i]);
+		double entryMight = 1.0;
 		for(const ArtifactID & artifact : info.reward.grantedArtifacts)
-			gift.might *= artifactMight(*artifact.toArtifact());
-		gift.experience = info.reward.heroExperience;
+			entryMight *= artifactMight(*artifact.toArtifact());
+		logMight += std::log(entryMight);
+		experience += static_cast<double>(std::max(0, info.reward.heroExperience));
 		for(const auto & creature : info.reward.creatures)
 			if(creature.getCreature())
-				sim::join(gift.army, sim::Troop{creature.getId().getNum(), static_cast<int64_t>(creature.getCreature()->getAIValue()) * creature.getCount()});
+				armyByKind[creature.getId().getNum()] += static_cast<double>(creature.getCreature()->getAIValue()) * creature.getCount();
+	}
+	if(count <= 0)
 		return;
+	const double share = 1.0 / static_cast<double>(count);
+	for(int i = 0; i < vanguard::ResCount; ++i)
+		gift.once.amount[i] = static_cast<int64_t>(resources[i] * share);
+	gift.might = std::exp(logMight * share);
+	gift.experience = static_cast<int64_t>(experience * share);
+	for(const auto & [kind, strength] : armyByKind)
+	{
+		const int64_t avg = static_cast<int64_t>(strength * share);
+		if(avg > 0)
+			sim::join(gift.army, sim::Troop{kind, avg});
+	}
+}
+
+bool goodGeneralSkill(SecondarySkill skill)
+{
+	switch(skill)
+	{
+	case SecondarySkill::EARTH_MAGIC:
+	case SecondarySkill::LOGISTICS:
+	case SecondarySkill::WISDOM:
+	case SecondarySkill::AIR_MAGIC:
+	case SecondarySkill::OFFENCE:
+	case SecondarySkill::ARMORER:
+	case SecondarySkill::INTELLIGENCE:
+	case SecondarySkill::WATER_MAGIC:
+	case SecondarySkill::FIRE_MAGIC:
+	case SecondarySkill::DIPLOMACY:
+	case SecondarySkill::PATHFINDING:
+	case SecondarySkill::TACTICS:
+	case SecondarySkill::ARCHERY:
+	case SecondarySkill::NECROMANCY:
+	case SecondarySkill::SORCERY:
+		return true;
+	default:
+		return false;
 	}
 }
 
@@ -446,11 +535,12 @@ struct Reader
 		const auto * rewardable = dynamic_cast<const CRewardableObject *>(&object);
 		if(!rewardable)
 			return out;
-		out.spent = rewardable->wasVisited(player);
+		if(object.ID != Obj::WITCH_HUT)
+			out.spent = rewardable->wasVisited(player);
 		if(out.spent)
 			return out;
 		for(const CGHeroInstance * hero : heroes)
-			if(rewardable->wasVisited(hero))
+			if(rewardable->wasVisited(hero) || (object.ID == Obj::LIBRARY_OF_ENLIGHTENMENT && hero->level < 10 - 2 * hero->getSecSkillLevel(SecondarySkill::DIPLOMACY)))
 				out.usedBy.push_back(hero->id.getNum());
 		return out;
 	}
@@ -482,16 +572,21 @@ struct Reader
 			return out;
 		}
 
-		if((object.ID == Obj::GARRISON || object.ID == Obj::GARRISON2) && owner != player)
+		if(object.ID == Obj::GARRISON || object.ID == Obj::GARRISON2)
 		{
-			if(const auto * armed = dynamic_cast<const CArmedInstance *>(&object); armed && armed->getArmyStrength() > 0)
+			if(owner != player)
 			{
-				out.kind = "monster";
-				out.zone = true;
-				out.guard = static_cast<int64_t>(armed->getArmyStrength());
-				out.guardExperience = experienceOf(*armed);
-				return out;
+				if(const auto * armed = dynamic_cast<const CArmedInstance *>(&object); armed && armed->getArmyStrength() > 0)
+				{
+					out.kind = "monster";
+					out.zone = true;
+					out.guard = static_cast<int64_t>(armed->getArmyStrength());
+					out.guardExperience = experienceOf(*armed);
+					return out;
+				}
 			}
+			out.kind.clear();
+			return out;
 		}
 
 		if(object.ID == Obj::HERO)
@@ -500,6 +595,7 @@ struct Reader
 			out.kind = "rival";
 			out.guard = foes.force(rival);
 			out.guardExperience = experienceOf(rival);
+			out.gift.might = std::max(1.0, mightPerArmy(rival));
 			out.reach = rival.movementPointsLimit(true);
 			return out;
 		}
@@ -508,6 +604,40 @@ struct Reader
 		{
 			out.kind = "well";
 			out.renewal = sim::Renewal::Never;
+			return out;
+		}
+
+		if(object.ID == Obj::WITCH_HUT)
+		{
+			const auto * rewardable = dynamic_cast<const CRewardableObject *>(&object);
+			bool revealed = rewardable && (rewardable->wasScouted(player) || rewardable->wasVisited(player));
+			if(rewardable && !revealed)
+				for(const CGHeroInstance * hero : heroes)
+					revealed = revealed || rewardable->wasVisited(hero);
+			if(!revealed)
+			{
+				out.kind = "witch";
+				out.renewal = sim::Renewal::PerHero;
+				return out;
+			}
+			bool good = false;
+			if(rewardable)
+				for(const auto & info : rewardable->configuration.info)
+					for(const auto & [skill, level] : info.reward.secondary)
+						if(goodGeneralSkill(skill))
+							good = true;
+			if(good)
+			{
+				out.kind = "boost";
+				out.renewal = sim::Renewal::PerHero;
+				out.gift = boostGift(object, heroes.empty() ? nullptr : heroes.front());
+				for(const CGHeroInstance * hero : heroes)
+				{
+					const int heroId = hero->id.getNum();
+					if(!hero->canLearnSkill() && std::find(out.usedBy.begin(), out.usedBy.end(), heroId) == out.usedBy.end())
+						out.usedBy.push_back(heroId);
+				}
+			}
 			return out;
 		}
 
@@ -578,10 +708,17 @@ struct Reader
 					out.gift.might = artifactMight(*item->getArtifactType().toArtifact());
 				break;
 			case vanguard::PrizeKind::Boost:
+			{
 				out.kind = "boost";
 				out.renewal = sim::Renewal::PerHero;
-				out.gift = boostGift(object, heroes.empty() ? nullptr : heroes.front());
+				const CGHeroInstance * sample = heroes.empty() ? nullptr : heroes.front();
+				if(object.ID == Obj::LIBRARY_OF_ENLIGHTENMENT)
+					for(const CGHeroInstance * hero : heroes)
+						if(!sample || hero->level > sample->level)
+							sample = hero;
+				out.gift = boostGift(object, sample);
 				break;
+			}
 			case vanguard::PrizeKind::Town:
 				out.kind = "town";
 				out.renewal = sim::Renewal::Owned;
@@ -624,7 +761,7 @@ struct Reader
 
 }
 
-sim::Start survey(CCallback & cb, PlayerColor player, const Foes & foes, bool pastFog)
+sim::Start survey(CCallback & cb, PlayerColor player, const Foes & foes, bool pastFog, const std::vector<WorldViewPing> & worldViewPings)
 {
 	Busy busy;
 	Handover handover;
@@ -651,6 +788,14 @@ sim::Start survey(CCallback & cb, PlayerColor player, const Foes & foes, bool pa
 	start.rules.hireCost[vanguard::Res::Gold] = GameConstants::HERO_GOLD_COST;
 	start.rules.heroCap = cb.getSettings().getInteger(EGameSettings::HEROES_PER_PLAYER_ON_MAP_CAP);
 	start.rules.guardGrowth = static_cast<int>(cb.getSettings().getInteger(EGameSettings::CREATURES_WEEKLY_GROWTH_PERCENT));
+	int aliveRivals = 0;
+	for(int p = 0; p < PlayerColor::PLAYER_LIMIT_I; ++p)
+	{
+		const PlayerColor other(p);
+		if(other != player && cb.getPlayerStatus(other, false) == EPlayerStatus::INGAME && !game.allied(other))
+			++aliveRivals;
+	}
+	start.rules.aliveRivals = std::max(1, aliveRivals);
 	start.rules.sale = game.salePrices();
 	start.rules.price = game.buyPrices();
 	for(const auto & creature : LIBRARY->creh->objects)
@@ -662,6 +807,10 @@ sim::Start survey(CCallback & cb, PlayerColor player, const Foes & foes, bool pa
 		start.rules.heads[kind] = creature->getAIValue();
 		start.rules.speeds.resize(start.rules.heads.size(), 0);
 		start.rules.speeds[kind] = creature->getBaseSpeed();
+		start.rules.alignments.resize(start.rules.heads.size(), 0);
+		const int factionCode = std::max(-1, creature->getFactionID().getNum());
+		const int undeadBit = creature->hasBonusOfType(BonusType::UNDEAD) ? 1 : 0;
+		start.rules.alignments[kind] = static_cast<int64_t>((factionCode + 2) * 2 + undeadBit);
 	}
 	if(!towns.empty())
 	{
@@ -683,7 +832,7 @@ sim::Start survey(CCallback & cb, PlayerColor player, const Foes & foes, bool pa
 
 	auto shut = [player](const CGObjectInstance & object)
 	{
-		return (object.ID == Obj::BORDER_GATE || object.ID == Obj::QUEST_GUARD) && !object.passableFor(player);
+		return (object.ID == Obj::BORDER_GATE || object.ID == Obj::BORDERGUARD || object.ID == Obj::QUEST_GUARD) && !object.passableFor(player);
 	};
 	auto closed = [&cb, &shut](const TerrainTile & tile)
 	{
@@ -762,6 +911,50 @@ sim::Start survey(CCallback & cb, PlayerColor player, const Foes & foes, bool pa
 		if(!map.isInTheMap(at))
 			continue;
 		const bool seen = ground.seen[ground.index(tileOf(at))] != 0;
+		if(object->ID == Obj::SUBTERRANEAN_GATE || object->ID == Obj::MONOLITH_TWO_WAY
+			|| object->ID == Obj::MONOLITH_ONE_WAY_ENTRANCE || object->ID == Obj::MONOLITH_ONE_WAY_EXIT)
+		{
+			if(!seen && !pastFog)
+				continue;
+			const auto * tp = dynamic_cast<const CGTeleport *>(object);
+			if(!tp || object->ID == Obj::MONOLITH_ONE_WAY_EXIT)
+				continue;
+			const bool twoWay = object->ID != Obj::MONOLITH_ONE_WAY_ENTRANCE
+				&& cb.isTeleportChannelBidirectional(tp->channel, player);
+			int linkedExits = 0;
+			int unseenExits = 0;
+			for(const ObjectInstanceID exitId : cb.getTeleportChannelExits(tp->channel, player))
+			{
+				if(exitId == object->id)
+					continue;
+				const CGObjectInstance * exitObj = cb.getObjInstance(exitId);
+				if(!exitObj)
+				{
+					++unseenExits;
+					continue;
+				}
+				const int3 exitAt = exitObj->visitablePos();
+				if(!map.isInTheMap(exitAt))
+					continue;
+				if(!pastFog && ground.seen[ground.index(tileOf(exitAt))] == 0)
+				{
+					++unseenExits;
+					continue;
+				}
+				++linkedExits;
+				ground.portals.push_back(sim::PortalLink{tileOf(at), tileOf(exitAt), !twoWay, 100});
+			}
+			if((unseenExits > 0 || linkedExits == 0) && seen && cb.isTeleportEntrancePassable(tp, player))
+			{
+				sim::PlaceSpec spec;
+				spec.id = object->id.getNum();
+				spec.tile = tileOf(at);
+				spec.kind = object->ID == Obj::MONOLITH_ONE_WAY_ENTRANCE ? "oneway" : "portal";
+				spec.renewal = sim::Renewal::PerHero;
+				start.places.push_back(std::move(spec));
+			}
+			continue;
+		}
 		if(object->ID == Obj::HERO)
 		{
 			const auto & hero = dynamic_cast<const CGHeroInstance &>(*object);
@@ -777,7 +970,9 @@ sim::Start survey(CCallback & cb, PlayerColor player, const Foes & foes, bool pa
 		}
 		if(!seen && !pastFog)
 			continue;
-		start.places.push_back(reader.place(*object, seen));
+		sim::PlaceSpec place = reader.place(*object, seen);
+		if(!place.kind.empty())
+			start.places.push_back(std::move(place));
 		if(seen && object->ID == Obj::TOWN)
 			outposts.push_back(townSpecOf(cb, dynamic_cast<const CGTownInstance &>(*object), false));
 	}
@@ -788,5 +983,29 @@ sim::Start survey(CCallback & cb, PlayerColor player, const Foes & foes, bool pa
 	for(const CGTownInstance * town : towns)
 		start.towns.push_back(townSpecOf(cb, *town, true));
 	start.towns.insert(start.towns.end(), outposts.begin(), outposts.end());
+
+	for(const WorldViewPing & ping : worldViewPings)
+	{
+		if(!map.isInTheMap(ping.pos))
+			continue;
+		const vanguard::Tile tile = tileOf(ping.pos);
+		if(ground.seen[ground.index(tile)] != 0)
+			continue;
+		if(ping.owner == player || (ping.owner.isValidPlayer() && game.allied(ping.owner)))
+			continue;
+		const int age = std::max(0, start.day - ping.day);
+		if(age > 7)
+			continue;
+		std::string kind;
+		if(ping.id == Obj::TOWN && ping.owner.isValidPlayer())
+			kind = "town";
+		else if(ping.id == Obj::HERO && ping.owner.isValidPlayer())
+			kind = "rival";
+		else if(ping.id == Obj::MINE || ping.id == Obj::ABANDONED_MINE)
+			kind = "mine";
+		if(kind.empty())
+			continue;
+		start.fogPins.push_back(sim::FogPin{tile, std::move(kind), age});
+	}
 	return start;
 }

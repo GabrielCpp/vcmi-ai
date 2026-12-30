@@ -51,3 +51,28 @@ std::optional<ObjectInstanceID> Handover::claimPortal(const std::vector<ObjectIn
 			return each;
 	return std::nullopt;
 }
+
+void Handover::expectTeleport(const int3 & exitPos)
+{
+	std::lock_guard lock(mx);
+	teleportExit = exitPos;
+}
+
+void Handover::forgetTeleport()
+{
+	std::lock_guard lock(mx);
+	teleportExit.reset();
+}
+
+std::optional<int> Handover::claimTeleport(const TTeleportExitsList & exits)
+{
+	std::lock_guard lock(mx);
+	if(!teleportExit)
+		return std::nullopt;
+	const int3 wanted = *teleportExit;
+	teleportExit.reset();
+	for(size_t i = 0; i < exits.size(); ++i)
+		if(exits[i].second == wanted)
+			return static_cast<int>(i);
+	return std::nullopt;
+}

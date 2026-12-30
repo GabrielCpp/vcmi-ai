@@ -243,6 +243,19 @@ TEST(Start, ARivalryOtherThanTheDefaultRoundTrips)
 	EXPECT_EQ(through(start).rules.rivalry, start.rules.rivalry);
 }
 
+TEST(Start, AlignmentsFactionsAndGarrisonedHeroesRoundTripWithoutBreakingDefaults)
+{
+	Start start = sample();
+	EXPECT_EQ(written(start).find("alignments"), std::string::npos);
+	start.rules.alignments = {0, 4, 13};
+	start.heroes[0].faction = 2;
+	start.heroes[0].garrisoned = true;
+	start.towns[0].faction = 2;
+	EXPECT_NE(written(start).find("alignments 1:4 2:13"), std::string::npos);
+	EXPECT_NE(written(start).find(" garrisoned 1"), std::string::npos);
+	EXPECT_EQ(through(start), start);
+}
+
 TEST(Start, AnOlderTextKnowsNoManaNoBookAndNoGuild)
 {
 	std::string text = written(sample());
@@ -576,4 +589,14 @@ TEST(Start, APlaceKeepsItsPlayerAndInsideMark)
 	EXPECT_EQ(back, start);
 	EXPECT_EQ(through(sample()).places[0].player, -1);
 	EXPECT_FALSE(through(sample()).places[0].inside);
+}
+
+TEST(Start, RoundTripsPortalLinksAndFogPins)
+{
+	Start start = sample();
+	start.ground.portals.push_back(PortalLink{Tile{0, 0, 0}, Tile{3, 1, 0}, true, 100});
+	start.fogPins.push_back(FogPin{Tile{2, 2, 0}, "town", 1});
+	const Start back = through(start);
+	EXPECT_EQ(back.ground.portals, start.ground.portals);
+	EXPECT_EQ(back.fogPins, start.fogPins);
 }

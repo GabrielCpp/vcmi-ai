@@ -41,6 +41,8 @@ public:
 	virtual bool buy(Res resource, int64_t amount) = 0;
 	virtual bool takeGarrison(ObjectId hero, ObjectId town) = 0;
 	virtual bool leaveGarrison(ObjectId hero, ObjectId town) = 0;
+	virtual bool setGarrisoned(ObjectId hero, ObjectId town, bool inside) = 0;
+	virtual bool fitExpedition(ObjectId hero, ObjectId town, int minSpeed, int primaryFaction, bool fullMobilize) = 0;
 	virtual MoveResult carry(ObjectId hero, ObjectId to) = 0;
 	virtual bool buySpellbook(ObjectId hero) = 0;
 	virtual bool buyWarMachine(ObjectId hero, const std::string & machine) = 0;

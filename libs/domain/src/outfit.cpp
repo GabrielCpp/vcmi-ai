@@ -11,6 +11,8 @@ std::vector<Wear> outfit(std::map<int, int64_t> worn, std::vector<Piece> offered
 	std::vector<Wear> wears;
 	for(const Piece & piece : offered)
 	{
+		if(piece.worth <= 0)
+			continue;
 		int best = -1;
 		for(const int slot : piece.slots)
 		{

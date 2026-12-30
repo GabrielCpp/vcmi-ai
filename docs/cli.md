@@ -16,7 +16,7 @@ Run commands with `PYTHONPATH=arena/src python3 -m arena.<cmd>` (or after `pip i
 
 `arena.run` writes every planner setting into `<run>/vanguard.cfg` and passes `VANGUARD_CONFIG=/arena/vanguard.cfg` to VCMI. Individual `VANGUARD_*` environment variables override file keys.
 
-- `--planner kingdom|bred|chooser|nullkiller`: picks the planner for Vanguard seats. `nullkiller` routes Vanguard seats to the separate `NullkillerBench` plugin.
+- `--planner kingdom|bred|chooser|marshal|wave|nullkiller`: picks the planner for Vanguard seats. `nullkiller` routes Vanguard seats to the separate `NullkillerBench` plugin.
 - `--tune key=value,...`, `--profile <difficulty>`, `--surrender <ratio>`, `--battle-ai <name>`: configures `NullkillerBench` seats.
 - `--mod <dir>`: loads an extra VCMI mod, such as `deps/mods/mmai`.
 - `--months`, `--rounds`, `--turn-ms`: caps bred planning budget (6000 ms default).

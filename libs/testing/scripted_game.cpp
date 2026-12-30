@@ -546,6 +546,16 @@ bool ScriptedGame::leaveGarrison(ObjectId id, ObjectId townId)
 	return false;
 }
 
+bool ScriptedGame::setGarrisoned(ObjectId, ObjectId, bool)
+{
+	return false;
+}
+
+bool ScriptedGame::fitExpedition(ObjectId id, ObjectId townId, int, int, bool)
+{
+	return takeGarrison(id, townId);
+}
+
 MoveResult ScriptedGame::carry(ObjectId, ObjectId)
 {
 	return MoveResult::Stuck;

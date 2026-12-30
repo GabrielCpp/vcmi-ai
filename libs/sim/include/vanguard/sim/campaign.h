@@ -259,7 +259,27 @@ struct Cast
 	friend bool operator==(const Cast &, const Cast &) = default;
 };
 
-using Order = std::variant<Sell, Buy, Raise, Call, Levy, Refit, Leg, Venture, Carry, Study, Forge, Shop, Cast>;
+struct Station
+{
+	int captain = 0;
+	int seat = 0;
+	bool inside = true;
+
+	friend bool operator==(const Station &, const Station &) = default;
+};
+
+struct Kit
+{
+	int captain = 0;
+	int seat = 0;
+	int minSpeed = 0;
+	int primaryFaction = -1;
+	bool fullMobilize = false;
+
+	friend bool operator==(const Kit &, const Kit &) = default;
+};
+
+using Order = std::variant<Sell, Buy, Raise, Call, Levy, Refit, Leg, Venture, Carry, Study, Forge, Shop, Cast, Station, Kit>;
 
 std::vector<Order> today(const Rulebook & rulebook, Position position, const Plan & plan, int lastDay);
 

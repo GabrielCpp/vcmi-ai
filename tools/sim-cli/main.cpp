@@ -5,6 +5,7 @@
 #include "mornings.h"
 #include "replay.h"
 #include "roll.h"
+#include "wave_diag.h"
 
 #include <cstdio>
 #include <exception>
@@ -45,6 +46,8 @@ int main(int argc, char ** argv)
 			return guardsCommand(args);
 		if(command == "reach")
 			return reachCommand(args);
+		if(command == "wave_diag")
+			return waveDiagCommand(args);
 	}
 	catch(const std::exception & error)
 	{

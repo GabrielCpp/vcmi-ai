@@ -84,6 +84,8 @@ public:
 	bool buy(Res resource, int64_t amount) override;
 	bool takeGarrison(ObjectId hero, ObjectId town) override;
 	bool leaveGarrison(ObjectId hero, ObjectId town) override;
+	bool setGarrisoned(ObjectId hero, ObjectId town, bool inside) override;
+	bool fitExpedition(ObjectId hero, ObjectId town, int minSpeed, int primaryFaction, bool fullMobilize) override;
 	MoveResult carry(ObjectId hero, ObjectId to) override;
 
 	void endDay();

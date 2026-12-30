@@ -1,5 +1,6 @@
 #include "vanguard/bridge/stage.h"
 
+#include "vanguard/regroup.h"
 #include "vanguard/sim/morning.h"
 
 #include <algorithm>
@@ -199,6 +200,144 @@ bool Stage::leaveGarrison(ObjectId hero, ObjectId town)
 	return captain >= 0 && seat >= 0 && rulebook.seatUnder(position, captain) == seat && rulebook.leave(position, captain);
 }
 
+bool Stage::setGarrisoned(ObjectId hero, ObjectId town, bool inside)
+{
+	const int captain = captainOf(hero);
+	const int seat = seatOf(town);
+	if(captain < 0 || seat < 0 || rulebook.seatUnder(position, captain) != seat)
+		return false;
+	if(inside)
+	{
+		for(size_t i = 0; i < position.captains.size(); ++i)
+			if(static_cast<int>(i) != captain && position.captains[i].alive && position.captains[i].garrisoned && rulebook.seatUnder(position, static_cast<int>(i)) == seat)
+			{
+				position.captains[i].garrisoned = false;
+				position.captains[captain].garrisoned = true;
+				return true;
+			}
+		rulebook.muster(position, captain);
+		position.captains[captain].garrisoned = true;
+		return true;
+	}
+	position.captains[captain].garrisoned = false;
+	return true;
+}
+
+bool Stage::fitExpedition(ObjectId hero, ObjectId town, int minSpeed, int primaryFaction, bool fullMobilize)
+{
+	const int captain = captainOf(hero);
+	const int seat = seatOf(town);
+	if(captain < 0 || seat < 0 || rulebook.seatUnder(position, captain) != seat)
+		return false;
+	position.captains[captain].garrisoned = false;
+	int vaultCap = -1;
+	for(size_t i = 0; i < position.captains.size(); ++i)
+		if(static_cast<int>(i) != captain && position.captains[i].alive && position.captains[i].garrisoned && rulebook.seatUnder(position, static_cast<int>(i)) == seat)
+		{
+			vaultCap = static_cast<int>(i);
+			break;
+		}
+
+	const Rules & rules = atlas.start().rules;
+	const auto headOf = [&](int kind) -> int64_t
+	{
+		if(kind >= 0 && static_cast<size_t>(kind) < rules.heads.size() && rules.heads[kind] > 0)
+			return rules.heads[kind];
+		return 100;
+	};
+	const auto toStacks = [&](const Army & army)
+	{
+		std::vector<Stack> out;
+		for(size_t s = 0; s < army.troops.size(); ++s)
+			if(army.troops[s].strength > 0)
+			{
+				const int64_t head = headOf(army.troops[s].kind);
+				out.push_back(Stack{static_cast<int>(s), army.troops[s].kind, std::max<int64_t>(1, army.troops[s].strength / head), head});
+			}
+		return out;
+	};
+
+	Army & heroArmy = position.captains[captain].army;
+	Army & upperArmy = vaultCap >= 0 ? position.captains[vaultCap].army : position.seats[seat].garrison;
+
+	if(vaultCap < 0)
+		rulebook.muster(position, captain);
+	else
+	{
+		int keepSlot = NoSlot;
+		int64_t weakest = std::numeric_limits<int64_t>::max();
+		for(size_t s = 0; s < upperArmy.troops.size(); ++s)
+			if(upperArmy.troops[s].strength > 0 && upperArmy.troops[s].strength < weakest)
+			{
+				weakest = upperArmy.troops[s].strength;
+				keepSlot = static_cast<int>(s);
+			}
+		const std::vector<Shift> pull = vanguard::regroup(toStacks(upperArmy), toStacks(heroArmy), static_cast<int>(ArmySlots), keepSlot);
+		for(const Shift & shift : pull)
+		{
+			const int64_t head = headOf(upperArmy.troops[shift.from].kind);
+			const int64_t moved = std::min(upperArmy.troops[shift.from].strength, shift.count * head);
+			if(shift.swap)
+			{
+				std::swap(upperArmy.troops[shift.from], heroArmy.troops[shift.to]);
+			}
+			else
+			{
+				heroArmy.troops[shift.to].kind = upperArmy.troops[shift.from].kind;
+				heroArmy.troops[shift.to].strength += moved;
+				upperArmy.troops[shift.from].strength -= moved;
+				if(upperArmy.troops[shift.from].strength <= 0)
+					upperArmy.troops[shift.from] = Troop{};
+			}
+		}
+	}
+
+	if(fullMobilize)
+		return true;
+
+	const auto toKit = [&](const Army & army)
+	{
+		std::vector<KitStack> out;
+		for(size_t s = 0; s < army.troops.size(); ++s)
+		{
+			const Troop & t = army.troops[s];
+			if(t.strength <= 0)
+				continue;
+			const int64_t head = headOf(t.kind);
+			const int speed = (t.kind >= 0 && static_cast<size_t>(t.kind) < rules.speeds.size()) ? static_cast<int>(rules.speeds[t.kind]) : 0;
+			const int64_t align = (t.kind >= 0 && static_cast<size_t>(t.kind) < rules.alignments.size()) ? rules.alignments[t.kind] : 0;
+			const int faction = align > 0 ? static_cast<int>(align / 2) - 2 : -1;
+			const bool undead = align > 0 && ((align & 1) != 0);
+			out.push_back(KitStack{static_cast<int>(s), t.kind, std::max<int64_t>(1, t.strength / head), head, speed, faction, undead});
+		}
+		return out;
+	};
+
+	const std::vector<Shift> peel = expeditionPeel(toKit(heroArmy), toKit(upperArmy), static_cast<int>(ArmySlots), minSpeed, primaryFaction);
+	for(const Shift & shift : peel)
+	{
+		const Troop moved = heroArmy.troops[shift.from];
+		if(moved.strength <= 0)
+			continue;
+		upperArmy.troops[shift.to].kind = moved.kind;
+		upperArmy.troops[shift.to].strength += moved.strength;
+		heroArmy.troops[shift.from] = Troop{};
+	}
+
+	const auto compact = [](Army & army)
+	{
+		Army clean;
+		size_t out = 0;
+		for(const Troop & t : army.troops)
+			if(t.strength > 0 && out < clean.troops.size())
+				clean.troops[out++] = t;
+		army = clean;
+	};
+	compact(heroArmy);
+	compact(upperArmy);
+	return true;
+}
+
 MoveResult Stage::carry(ObjectId hero, ObjectId to)
 {
 	const int captain = captainOf(hero);
@@ -256,6 +395,8 @@ bool Stage::cast(ObjectId hero, const std::string & spell, Tile target)
 	const int captain = captainOf(hero);
 	if(captain < 0)
 		return false;
+	if(spell == "viewAir" || spell == "viewEarth" || spell == "visions")
+		return rulebook.scoutSpell(position, captain, spell);
 	if(spell == "townPortal")
 	{
 		const Start & start = atlas.start();
@@ -354,6 +495,7 @@ MoveResult Stage::walk(int captain, Node to)
 	Captain & walker = position.captains[captain];
 	if(walker.at == to && walker.to == NoNode)
 		return MoveResult::Arrived;
+	walker.garrisoned = false;
 	if(walker.aim != to || walker.to == NoNode)
 	{
 		walker.to = NoNode;

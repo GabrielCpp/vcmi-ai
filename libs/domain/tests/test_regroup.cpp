@@ -96,3 +96,29 @@ TEST(Regroup, AHeroThatGetsAStackBackGivesItsWholeStack)
 
 	EXPECT_EQ(regroup(giver, fullArmy(), Slots, 2), (std::vector<Shift>{{2, 0, 3, true}}));
 }
+
+TEST(ExpeditionPeel, ParksMinorSlowAndMoraleSpoilerStacksWhileKeepingCorePower)
+{
+	const std::vector<KitStack> expedition{
+		{0, Angel, 4, 5000, 12, 0, false},
+		{1, Griffin, 20, 350, 6, 0, false},
+		{2, Pikeman, 20, 80, 4, 0, false},
+		{3, 70, 15, 100, 4, 4, true},
+	};
+	const std::vector<KitStack> vault{{0, Pikeman, 5, 80, 4, 0, false}};
+
+	const std::vector<Shift> shifts = expeditionPeel(expedition, vault, Slots, 6, 0);
+	ASSERT_EQ(shifts.size(), 2u);
+	EXPECT_EQ(shifts[0], (Shift{3, 1, 15, false}));
+	EXPECT_EQ(shifts[1], (Shift{2, 0, 20, false}));
+}
+
+TEST(ExpeditionPeel, KeepsSlowCoreStackWhenParkingWouldDropBelowSeventyPercent)
+{
+	const std::vector<KitStack> expedition{
+		{0, Angel, 1, 5000, 12, 0, false},
+		{1, Pikeman, 100, 80, 4, 0, false},
+	};
+
+	EXPECT_TRUE(expeditionPeel(expedition, {}, Slots, 6, 0).empty());
+}

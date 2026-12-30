@@ -98,3 +98,14 @@ def test_planner_cli_args_roundtrip() -> None:
     assert reparsed.buy_all is True
     assert reparsed.itinerary is True
     assert reparsed.rolling is True
+
+
+def test_wave_planner_cli_roundtrip() -> None:
+    args = _parse(["--planner", "wave", "--rounds", "8"])
+    entries = vanguard_config_entries(args)
+    assert entries["planner"] == "wave"
+    assert entries["rounds"] == "8"
+    cli = planner_cli_args(args)
+    reparsed = _parse(cli)
+    assert reparsed.planner == "wave"
+    assert reparsed.rounds == 8

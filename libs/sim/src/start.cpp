@@ -1,5 +1,6 @@
 #include "vanguard/sim/start.h"
 
+#include <algorithm>
 #include <array>
 #include <cctype>
 #include <charconv>
@@ -483,6 +484,8 @@ void write(const Start & start, std::ostream & out)
 	out << "hire cost " << text(start.rules.hireCost) << " army " << start.rules.hireArmy << " might " << start.rules.hireMight << " gain " << start.rules.hireGain << " daily " << start.rules.hireDaily << " cap " << start.rules.heroCap << " token " << start.rules.hireToken << text(start.rules.hireStrides) << '\n';
 	writeKinds(out, "heads", start.rules.heads);
 	writeKinds(out, "speeds", start.rules.speeds);
+	if(std::any_of(start.rules.alignments.begin(), start.rules.alignments.end(), [](int64_t v) { return v > 0; }))
+		writeKinds(out, "alignments", start.rules.alignments);
 	out << "tavern";
 	for(const Army & army : start.rules.tavern)
 		out << ' ' << text(army);
@@ -502,6 +505,8 @@ void write(const Start & start, std::ostream & out)
 	if(start.rules.doorExpert != SpellCost{0, 200})
 		out << "doorexpert " << start.rules.doorExpert.needed << ' ' << start.rules.doorExpert.taken << '\n';
 	out << "growth " << start.rules.guardGrowth << '\n';
+	if(start.rules.aliveRivals != 1)
+		out << "rivals " << start.rules.aliveRivals << '\n';
 	out << "sale " << text(start.rules.sale) << '\n';
 	out << "price " << text(start.rules.price) << '\n';
 
@@ -541,6 +546,11 @@ void write(const Start & start, std::ostream & out)
 			for(int x = 0; x < ground.size.x; ++x)
 				if(ground.wet(ground.index({x, y, z})))
 					out << "water " << x << ' ' << y << ' ' << z << '\n';
+
+	for(const PortalLink & link : ground.portals)
+		out << "gate " << link.from.x << ' ' << link.from.y << ' ' << link.from.z << ' '
+			<< link.to.x << ' ' << link.to.y << ' ' << link.to.z << ' '
+			<< (link.oneWay ? 1 : 0) << ' ' << link.cost << '\n';
 
 	for(const PlaceSpec & place : start.places)
 	{
@@ -604,6 +614,10 @@ void write(const Start & start, std::ostream & out)
 			out << " spells " << text(hero.spells);
 		if(!hero.machines.empty())
 			out << " machines " << text(hero.machines);
+		if(hero.faction >= 0)
+			out << " faction " << hero.faction;
+		if(hero.garrisoned)
+			out << " garrisoned 1";
 		out << text(hero.strides) << '\n';
 	}
 
@@ -615,6 +629,10 @@ void write(const Start & start, std::ostream & out)
 			<< " held " << (town.held ? 1 : 0);
 		if(town.guild != 0)
 			out << " guild " << town.guild;
+		if(town.faction >= 0)
+			out << " faction " << town.faction;
+		if(town.tavernEmpty)
+			out << " tavern-empty 1";
 		out << '\n';
 		if(!town.spells.empty())
 			out << "spells " << town.id << ' ' << text(town.spells) << '\n';
@@ -648,6 +666,9 @@ void write(const Start & start, std::ostream & out)
 			out << ' ' << count;
 		out << '\n';
 	}
+
+	for(const FogPin & pin : start.fogPins)
+		out << "fog_pin " << pin.tile.x << ' ' << pin.tile.y << ' ' << pin.tile.z << ' ' << word(pin.kind) << ' ' << pin.age << '\n';
 
 	out << "end\n";
 }
@@ -723,6 +744,8 @@ Start read(std::istream & in)
 			start.rules.heads = line.byKind();
 		else if(key == "speeds")
 			start.rules.speeds = line.byKind();
+		else if(key == "alignments")
+			start.rules.alignments = line.byKind();
 		else if(key == "bookcost")
 			start.rules.bookCost = line.value<int64_t>();
 		else if(key == "rivalry")
@@ -753,6 +776,27 @@ Start read(std::istream & in)
 				start.ground.water.assign(start.ground.step.size(), 0);
 			start.ground.water[start.ground.index(at)] = 1;
 		}
+		else if(key == "gate")
+		{
+			PortalLink link;
+			link.from = line.tile();
+			link.to = line.tile();
+			link.oneWay = line.value<int>() != 0;
+			link.cost = line.value<int>();
+			if(!start.ground.holds(link.from) || !start.ground.holds(link.to))
+				line.fail("a gate tile is off the map");
+			start.ground.portals.push_back(link);
+		}
+		else if(key == "fog_pin")
+		{
+			FogPin pin;
+			pin.tile = line.tile();
+			pin.kind = line.word();
+			pin.age = line.value<int>();
+			if(!start.ground.holds(pin.tile))
+				line.fail("a fog pin tile is off the map");
+			start.fogPins.push_back(std::move(pin));
+		}
 		else if(key == "doorexpert")
 		{
 			start.rules.doorExpert.needed = line.value<int>();
@@ -765,6 +809,8 @@ Start read(std::istream & in)
 		}
 		else if(key == "growth")
 			start.rules.guardGrowth = line.value<int>();
+		else if(key == "rivals")
+			start.rules.aliveRivals = line.value<int>();
 		else if(key == "sale")
 			start.rules.sale = line.resources();
 		else if(key == "price")
@@ -932,6 +978,10 @@ Start read(std::istream & in)
 					hero.spells = line.spells();
 				else if(more == "machines")
 					hero.machines = line.names();
+				else if(more == "faction")
+					hero.faction = line.value<int>();
+				else if(more == "garrisoned")
+					hero.garrisoned = line.flag();
 				else if(more == "strides")
 					hero.strides = line.strides(more);
 				else
@@ -948,8 +998,19 @@ Start read(std::istream & in)
 			town.garrison = line.army();
 			line.expect("built-today");
 			town.builtToday = line.flag();
-			town.held = line.after("held", 1) != 0;
-			town.guild = line.after("guild", 0);
+			for(std::string more; line.next(more);)
+			{
+				if(more == "held")
+					town.held = line.flag();
+				else if(more == "guild")
+					town.guild = line.value<int>();
+				else if(more == "faction")
+					town.faction = line.value<int>();
+				else if(more == "tavern-empty")
+					town.tavernEmpty = line.flag();
+				else
+					line.fail("unknown town field " + more);
+			}
 			start.towns.push_back(std::move(town));
 		}
 		else if(key == "spells")

@@ -7,6 +7,7 @@ add_library(vanguard_sim STATIC
 	src/position.cpp
 	src/rivalry.cpp
 	src/sightings.cpp
+	src/threat.cpp
 	src/hazard.cpp
 	src/rulebook.cpp
 	src/morning.cpp

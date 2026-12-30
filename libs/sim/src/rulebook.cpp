@@ -749,6 +749,15 @@ bool Rulebook::boat(Position & position, int captain) const
 	return true;
 }
 
+bool Rulebook::scoutSpell(Position & position, int captain, const std::string & spell) const
+{
+	Captain * hero = caster(position, captain, spell.c_str());
+	if(!hero)
+		return false;
+	hero->mana -= spellOf(*hero, spell.c_str())->mana;
+	return true;
+}
+
 int Rulebook::cost(const Captain & hero, const Way & way) const
 {
 	if(!hero.flying)
@@ -1495,10 +1504,10 @@ int64_t Rulebook::enlist(Position & position, int seat, int level, int64_t count
 bool Rulebook::hire(Position & position, int seat) const
 {
 	const Rules & rules = atlas_.start().rules;
-	int living = 0;
+	int wandering = 0;
 	for(const Captain & hero : position.captains)
-		living += hero.alive ? 1 : 0;
-	if(position.hiredToday || living >= rules.heroCap || position.captains.size() >= 8 || !position.purse.covers(rules.hireCost) || !holds(position, seat))
+		wandering += (hero.alive && !hero.garrisoned) ? 1 : 0;
+	if(position.hiredToday || wandering >= rules.heroCap || position.captains.size() >= 16 || !position.purse.covers(rules.hireCost) || !holds(position, seat))
 		return false;
 	position.purse -= rules.hireCost;
 	position.tally.hireGold += rules.hireCost[Res::Gold];

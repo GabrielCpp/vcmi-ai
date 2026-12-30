@@ -15,14 +15,7 @@ std::vector<vanguard::Stack> stacksOf(const CArmedInstance & army)
 {
 	std::vector<vanguard::Stack> stacks;
 	for(const auto & slot : army.Slots())
-	{
-		stacks.push_back({
-			slot.first.getNum(),
-			slot.second->getCreatureID().getNum(),
-			slot.second->getCount(),
-			static_cast<int64_t>(slot.second->getCreature()->getAIValue()),
-		});
-	}
+		stacks.push_back({slot.first.getNum(), slot.second->getCreatureID().getNum(), slot.second->getCount(), static_cast<int64_t>(slot.second->getCreature()->getAIValue())});
 	return stacks;
 }
 

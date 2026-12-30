@@ -63,6 +63,8 @@ public:
 	bool buy(vanguard::Res resource, int64_t amount) override;
 	bool takeGarrison(vanguard::ObjectId hero, vanguard::ObjectId town) override;
 	bool leaveGarrison(vanguard::ObjectId hero, vanguard::ObjectId town) override;
+	bool setGarrisoned(vanguard::ObjectId hero, vanguard::ObjectId town, bool inside) override;
+	bool fitExpedition(vanguard::ObjectId hero, vanguard::ObjectId town, int minSpeed, int primaryFaction, bool fullMobilize) override;
 	vanguard::MoveResult carry(vanguard::ObjectId hero, vanguard::ObjectId to) override;
 
 private:

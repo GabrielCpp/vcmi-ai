@@ -39,6 +39,7 @@ target_link_libraries(Vanguard PRIVATE
 	vanguard_planner_bred
 	vanguard_planner_chooser
 	vanguard_planner_marshal
+	vanguard_planner_wave
 	TBB::tbb
 )
 

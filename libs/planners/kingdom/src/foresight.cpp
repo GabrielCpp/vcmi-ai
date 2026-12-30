@@ -44,6 +44,8 @@ public:
 	bool buy(Res resource, int64_t amount) override;
 	bool takeGarrison(ObjectId hero, ObjectId town) override;
 	bool leaveGarrison(ObjectId hero, ObjectId town) override;
+	bool setGarrisoned(ObjectId hero, ObjectId town, bool inside) override;
+	bool fitExpedition(ObjectId hero, ObjectId town, int minSpeed, int primaryFaction, bool fullMobilize) override;
 	MoveResult carry(ObjectId hero, ObjectId to) override;
 	bool buySpellbook(ObjectId hero) override;
 	bool buyWarMachine(ObjectId hero, const std::string & machine) override;
@@ -482,6 +484,16 @@ bool Sketch::takeGarrison(ObjectId id, ObjectId townId)
 bool Sketch::leaveGarrison(ObjectId, ObjectId)
 {
 	return false;
+}
+
+bool Sketch::setGarrisoned(ObjectId, ObjectId, bool)
+{
+	return false;
+}
+
+bool Sketch::fitExpedition(ObjectId id, ObjectId townId, int, int, bool)
+{
+	return takeGarrison(id, townId);
 }
 
 MoveResult Sketch::carry(ObjectId, ObjectId)

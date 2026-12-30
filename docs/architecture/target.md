@@ -15,7 +15,8 @@ vcmi-ai/
 │       ├── kingdom/              # sight, judgement, intent, kingdom, foresight
 │       ├── bred/                 # breeder, objective, campaigner
 │       ├── chooser/              # scorer, chooser
-│       └── marshal/              # economy, marshal (goal-tree, relay chaining, magic routing)
+│       ├── marshal/              # economy, marshal (goal-tree, relay chaining, magic routing)
+│       └── wave/                 # choke-zone DAG dynamic programmer and spanning-tree cohort-wave planner
 ├── tools/
 │   └── sim-cli/                  # offline vanguard_sim CLI split by subcommand
 ├── plugins/                      # VCMI host plugins (-DEXTRA_AI_DIR=/work/plugins)
@@ -50,13 +51,15 @@ vanguard_domain (stdlib only)
   └── vanguard_sim (links vanguard_domain)
         └── vanguard_bridge (links vanguard_domain, vanguard_sim)
               ├── vanguard_planner_bred (links vanguard_domain, vanguard_sim, vanguard_bridge)
-              └── vanguard_planner_chooser (links vanguard_domain, vanguard_sim, vanguard_bridge)
+              ├── vanguard_planner_chooser (links vanguard_domain, vanguard_sim, vanguard_bridge)
+              ├── vanguard_planner_marshal (links vanguard_domain, vanguard_sim, vanguard_bridge)
+              └── vanguard_planner_wave (links vanguard_domain, vanguard_sim, vanguard_bridge)
 ```
 
 Host targets:
 
 - `vanguard_sim_cli` links `vanguard_domain`, `vanguard_sim`, `vanguard_bridge`, `vanguard_planner_bred`, `vanguard_planner_chooser`. It never links `vanguard_planner_kingdom` or `vcmi`.
-- `Vanguard` links `vcmi`, `vcmi_telemetry`, `vanguard_domain`, `vanguard_sim`, `vanguard_bridge`, `vanguard_planner_kingdom`, `vanguard_planner_bred`, `vanguard_planner_chooser`. It never links Nullkiller2 or BattleAI.
+- `Vanguard` links `vcmi`, `vcmi_telemetry`, `vanguard_domain`, `vanguard_sim`, `vanguard_bridge`, `vanguard_planner_kingdom`, `vanguard_planner_bred`, `vanguard_planner_chooser`, `vanguard_planner_marshal`, `vanguard_planner_wave`. It never links Nullkiller2 or BattleAI.
 - `NullkillerBench` links `vcmi`, `vcmi_telemetry`, and Nullkiller2 sources. It never links `vanguard_*`.
 - `VanguardBattle` links `vcmi` and BattleAI sources.
 

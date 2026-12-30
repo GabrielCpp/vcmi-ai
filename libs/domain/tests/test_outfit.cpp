@@ -47,3 +47,8 @@ TEST(Outfit, TwoPiecesFillTwoSlotsOfOneKind)
 {
 	EXPECT_EQ(outfit({}, {{7, 10, {LeftRing, RightRing}}, {8, 20, {LeftRing, RightRing}}}), (std::vector<Wear>{{8, LeftRing}, {7, RightRing}}));
 }
+
+TEST(Outfit, ANonPositivePieceNeverTakesASlot)
+{
+	EXPECT_TRUE(outfit({}, {{7, 0, {Weapon}}, {8, -500, {LeftRing}}}).empty());
+}

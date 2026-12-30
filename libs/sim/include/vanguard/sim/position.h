@@ -44,6 +44,8 @@ struct Captain
 	bool casts = false;
 	int spellTier = 0;
 	int artifacts = 0;
+	int faction = -1;
+	bool garrisoned = false;
 	int doors = 0;
 	bool flying = false;
 	bool afloat = false;

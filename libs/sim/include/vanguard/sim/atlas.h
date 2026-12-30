@@ -92,6 +92,7 @@ public:
 	int seatAt(Node node) const;
 	Node campNode(int hero) const;
 	std::span<const Node> rivals() const;
+	std::span<const Node> colocated(Node node) const;
 	std::span<const int> merchants() const;
 	std::vector<Node> within(Node node, int rangeX, int rangeY) const;
 	bool shore(Node node) const;
@@ -119,6 +120,8 @@ private:
 	std::vector<int> seatAt_;
 	std::vector<Node> camps_;
 	std::vector<Node> rivals_;
+	std::vector<int> colocatedStart_;
+	std::vector<Node> colocated_;
 	std::vector<int> merchants_;
 	std::vector<int> rivalRow_;
 	std::vector<std::vector<int>> stalks_;
