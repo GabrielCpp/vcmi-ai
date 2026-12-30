@@ -1,0 +1,35 @@
+diff --git a/lib/mapObjects/CGTownInstance.cpp b/lib/mapObjects/CGTownInstance.cpp
+index 0000000..1111111 100644
+--- a/lib/mapObjects/CGTownInstance.cpp
++++ b/lib/mapObjects/CGTownInstance.cpp
+@@ -1174,6 +1174,9 @@ FactionID CGTownInstance::getFactionID() const
+ TerrainId CGTownInstance::getNativeTerrain() const
+ {
+ 	auto const & terrain = getTown()->faction->getNativeTerrain();
++
++	if (!terrain.hasValue())
++		return terrain;
+ 
+ 	if (!terrain.toEntity(LIBRARY)->isSurface() && !terrain.toEntity(LIBRARY)->isUnderground())
+ 		logMod->warn("Faction %s has terrain %s as native, but terrain is not suitable for either surface or subterranean layers!", getTown()->faction->getJsonKey(), terrain.toEntity(LIBRARY)->getJsonKey());
+diff --git a/server/battles/BattleProcessor.cpp b/server/battles/BattleProcessor.cpp
+index 0000000..1111111 100644
+--- a/server/battles/BattleProcessor.cpp
++++ b/server/battles/BattleProcessor.cpp
+@@ -153,14 +153,14 @@ BattleID BattleProcessor::setupBattle(int3 tile, BattleSideArray<const CArmedIns
+ {
+ 	const auto & t = *gameHandler->gameInfo().getTile(tile);
+ 	TerrainId terrain = t.getTerrainID();
+-	if (town)
++	if (town && town->getNativeTerrain().hasValue())
+ 		terrain = town->getNativeTerrain();
+ 	else if (gameHandler->gameState().getMap().isCoastalTile(tile)) //coastal tile is always ground
+ 		terrain = ETerrainId::SAND;
+ 
+ 	BattleField battlefieldType = gameHandler->gameState().battleGetBattlefieldType(tile, gameHandler->getRandomGenerator());
+ 
+-	if (town)
++	if (town && terrain.hasValue())
+ 	{
+ 		const TerrainType* terrainData = LIBRARY->terrainTypeHandler->getById(terrain);
+ 		battlefieldType = BattleField(*RandomGeneratorUtil::nextItem(terrainData->battleFields, gameHandler->getRandomGenerator()));
