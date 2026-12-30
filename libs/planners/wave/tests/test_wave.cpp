@@ -1874,4 +1874,94 @@ TEST(WavePlannerTest, LowIncomeReservesTownHallGoldBeforeThirdHeroHire)
 		EXPECT_FALSE(std::holds_alternative<Call>(ord));
 }
 
+TEST(WavePlannerTest, CapitolSaveLockBlocksPreBuildRecruitingAndResourceSilo)
+{
+	Start s = makeBaseStart(48, 24);
+	s.day = 22;
+	s.purse = Resources{};
+	s.purse[Res::Gold] = 4000;
+	s.purse[Res::Wood] = 20;
+	s.purse[Res::Ore] = 20;
+
+	s.towns[0].buildings[0].id = 12;
+	s.towns[0].buildings[0].name = "City Hall";
+	s.towns[0].buildings[0].built = true;
+	s.towns[0].buildings[0].daily[Res::Gold] = 2000;
+
+	s.towns[0].buildings[1].id = 9;
+	s.towns[0].buildings[1].name = "Castle";
+	s.towns[0].buildings[1].built = true;
+	s.towns[0].buildings[1].fort = 3;
+
+	BuildingSpec capitol;
+	capitol.id = 13;
+	capitol.name = "Capitol";
+	capitol.built = false;
+	capitol.replaces = 12;
+	capitol.daily[Res::Gold] = 4000;
+	capitol.cost[Res::Gold] = 10000;
+	capitol.needs = {9, 12};
+	s.towns[0].buildings.push_back(capitol);
+
+	BuildingSpec silo;
+	silo.id = 15;
+	silo.name = "Resource Silo";
+	silo.built = false;
+	silo.daily[Res::Wood] = 1;
+	silo.cost[Res::Gold] = 2000;
+	silo.cost[Res::Ore] = 5;
+	s.towns[0].buildings.push_back(silo);
+
+	s.towns[0].waiting.assign(8, 0);
+	s.towns[0].waiting[0] = 20;
+	s.heroes[0].tile = s.towns[0].tile;
+
+	WavePlanner planner([s]() { return s; }, std::make_shared<RatioOdds>());
+	const std::vector<Order> orders = planner.planDay(s);
+
+	for(const Order & ord : orders)
+	{
+		EXPECT_FALSE(std::holds_alternative<Raise>(ord));
+		EXPECT_FALSE(std::holds_alternative<Levy>(ord));
+	}
+}
+
+TEST(WavePlannerTest, TakeTurnFiltersFailedKitAndStationSameDay)
+{
+	class FailKitStage : public Stage
+	{
+	public:
+		using Stage::Stage;
+		int kitCalls = 0;
+		int stationCalls = 0;
+		bool fitExpedition(ObjectId, ObjectId, int, int, bool) override
+		{
+			++kitCalls;
+			return false;
+		}
+		bool setGarrisoned(ObjectId, ObjectId, bool) override
+		{
+			++stationCalls;
+			return false;
+		}
+	};
+
+	Start s = makeBaseStart(24, 12);
+	s.day = 35;
+	s.purse = Resources{};
+	s.heroes[0].tile = s.towns[0].tile;
+	join(s.towns[0].garrison, Troop{2, 8000});
+
+	Atlas atlas(s);
+	RatioOdds odds;
+	Rulebook rules(atlas, odds);
+	Position pos = first(atlas, 1);
+	FailKitStage stage(rules, pos);
+
+	WavePlanner planner([s]() { return s; }, std::make_shared<RatioOdds>());
+	planner.takeTurn(stage);
+	EXPECT_LE(stage.kitCalls, 1);
+	EXPECT_LE(stage.stationCalls, 1);
+}
+
 }

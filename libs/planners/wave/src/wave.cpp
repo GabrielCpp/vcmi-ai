@@ -3959,6 +3959,26 @@ std::vector<Order> WavePlanner::planDayWithAtlas(const Start & start, const Atla
 		}
 	}
 
+	int64_t earlyHallReserveGold = 0;
+	if(!emergencyCombatContact && pos.income[Res::Gold] < 4000)
+	{
+		const int64_t dailyInc = std::max<int64_t>(1000 * std::max(1, heldTownCount), pos.income[Res::Gold]);
+		for(int s = 0; s < static_cast<int>(start.towns.size()); ++s)
+		{
+			if(!rulebook.holds(pos, s) || diag.doomedTownIds.count(s) != 0 || pos.seats[s].builtToday)
+				continue;
+			for(size_t bi = 0; bi < start.towns[s].buildings.size(); ++bi)
+			{
+				const BuildingSpec & b = start.towns[s].buildings[bi];
+				const bool isBuilt = b.built || (bi < pos.seats[s].built.size() && pos.seats[s].built[bi] != 0);
+				if(isBuilt || b.daily[Res::Gold] < 1000 || !rulebook.needsMet(pos, s, static_cast<int>(bi)))
+					continue;
+				if(b.cost[Res::Gold] > livePurse[Res::Gold] && b.cost[Res::Gold] - livePurse[Res::Gold] <= 5 * dailyInc)
+					earlyHallReserveGold = std::max(earlyHallReserveGold, b.cost[Res::Gold]);
+			}
+		}
+	}
+
 	int64_t targetSeatBookReserve = 0;
 	const int plannedTargetSeat = (primaryPlan.actionKind == WaveActionKind::StageFrontierWave
 		|| primaryPlan.actionKind == WaveActionKind::BoundaryTownRefit
@@ -3976,18 +3996,19 @@ std::vector<Order> WavePlanner::planDayWithAtlas(const Start & start, const Atla
 		{
 			targetSeatBookReserve = start.rules.bookCost;
 		}
+		const int64_t preBuildLevyReserve = std::max(targetSeatBookReserve, earlyHallReserveGold);
 		if(plannedTargetSeat == leadStandingSeatNow)
 		{
 			if(!standingLeadLeviedEarly)
 			{
-				levyAndKitStandingSeat(leadIdx, leadStandingSeatNow, true, targetSeatBookReserve);
+				levyAndKitStandingSeat(leadIdx, leadStandingSeatNow, true, preBuildLevyReserve);
 				standingLeadLeviedEarly = true;
 			}
 		}
 		else
 		{
 			Resources targetBudget = livePurse;
-			targetBudget[Res::Gold] = std::max<int64_t>(0, targetBudget[Res::Gold] - targetSeatBookReserve);
+			targetBudget[Res::Gold] = std::max<int64_t>(0, targetBudget[Res::Gold] - preBuildLevyReserve);
 			const SeatWaitingSummary tWait = summarizeWaitingTroops(start, pos, rulebook, plannedTargetSeat, targetBudget);
 			if(tWait.affordableStrength > 0)
 			{
@@ -4789,6 +4810,39 @@ std::vector<Order> WavePlanner::planDayWithAtlas(const Start & start, const Atla
 			if(hop != NoNode && hop != cap.at)
 				emitRouteStepOrders(atlas, pos, rulebook, i, cap.at, hop, false, orders, &stuckTiles_);
 		}
+	}
+
+	if(!failedKitToday_.empty() || !failedStationToday_.empty())
+	{
+		std::vector<Order> filtered;
+		filtered.reserve(orders.size());
+		for(Order & ord : orders)
+		{
+			if(const auto * k = std::get_if<Kit>(&ord))
+			{
+				const int heroId = (k->captain >= 0 && k->captain < static_cast<int>(start.heroes.size()))
+					? start.heroes[k->captain].id
+					: (10000 + k->captain);
+				const int townId = (k->seat >= 0 && k->seat < static_cast<int>(start.towns.size()))
+					? start.towns[k->seat].id
+					: -1;
+				if(failedKitToday_.count({heroId, townId}) != 0)
+					continue;
+			}
+			else if(const auto * st = std::get_if<Station>(&ord))
+			{
+				const int heroId = (st->captain >= 0 && st->captain < static_cast<int>(start.heroes.size()))
+					? start.heroes[st->captain].id
+					: (10000 + st->captain);
+				const int townId = (st->seat >= 0 && st->seat < static_cast<int>(start.towns.size()))
+					? start.towns[st->seat].id
+					: -1;
+				if(failedStationToday_.count({heroId, townId}) != 0)
+					continue;
+			}
+			filtered.push_back(std::move(ord));
+		}
+		orders = std::move(filtered);
 	}
 
 	lastDiag_ = std::move(diag);
