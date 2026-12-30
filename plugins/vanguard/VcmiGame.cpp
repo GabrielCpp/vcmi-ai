@@ -1589,26 +1589,8 @@ bool VcmiGame::setGarrisoned(vanguard::ObjectId heroId, vanguard::ObjectId townI
 			hero = ourHero(heroId);
 			if(!town || !hero || town->getVisitingHero() != hero)
 				return false;
-			while(!town->Slots().empty() && !hero->canBeMergedWith(*town))
-			{
-				SlotID weakest;
-				ui64 weakestPower = std::numeric_limits<ui64>::max();
-				for(const auto & [slot, stack] : town->Slots())
-					if(stack->getPower() < weakestPower)
-					{
-						weakestPower = stack->getPower();
-						weakest = slot;
-					}
-				if(!weakest.validSlot())
-					break;
-				seen.reset();
-				cb.dismissCreature(town, weakest);
-				settle();
-				town = ourTown(townId);
-				hero = ourHero(heroId);
-				if(!town || !hero)
-					return false;
-			}
+			if(!town->Slots().empty() && !hero->canBeMergedWith(*town))
+				return false;
 		}
 		seen.reset();
 		cb.swapGarrisonHero(town);

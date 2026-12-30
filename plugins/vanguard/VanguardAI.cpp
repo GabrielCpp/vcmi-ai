@@ -840,7 +840,7 @@ void VanguardAI::showTeleportDialog(const CGHeroInstance * hero, TeleportChannel
 	{
 		if(const std::optional<int> planned = handover.claimTeleport(exits))
 			choice = *planned;
-		else
+		else if(exits.size() == 1)
 			choice = 0;
 	}
 	answerLater("showTeleportDialog", askID, choice);
