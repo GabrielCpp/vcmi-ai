@@ -1608,4 +1608,188 @@ TEST(WavePlannerTest, CityHallSaveLockShortensWhenCheaperBuildExists)
 	EXPECT_TRUE(builtCheap);
 }
 
+TEST(WavePlannerTest, LowIncomeRushesCityHallAheadOfTavernAndMg1)
+{
+	Start s = makeBaseStart(36, 24);
+	s.day = 6;
+	s.towns[0].guild = 0;
+	s.purse = Resources{};
+	s.purse[Res::Gold] = 6000;
+	s.purse[Res::Wood] = 20;
+	s.purse[Res::Ore] = 20;
+
+	BuildingSpec tavern;
+	tavern.id = 16;
+	tavern.name = "core:tavern";
+	tavern.built = false;
+	tavern.cost[Res::Gold] = 500;
+	tavern.cost[Res::Wood] = 5;
+	s.towns[0].buildings.push_back(tavern);
+
+	BuildingSpec mg1;
+	mg1.id = 17;
+	mg1.name = "Mage Guild 1";
+	mg1.built = false;
+	mg1.guild = 1;
+	mg1.cost[Res::Gold] = 2000;
+	mg1.cost[Res::Wood] = 5;
+	mg1.cost[Res::Ore] = 5;
+	s.towns[0].buildings.push_back(mg1);
+
+	BuildingSpec cityHall;
+	cityHall.id = 12;
+	cityHall.name = "City Hall";
+	cityHall.built = false;
+	cityHall.replaces = 10;
+	cityHall.daily[Res::Gold] = 2000;
+	cityHall.cost[Res::Gold] = 5000;
+	cityHall.needs = {10};
+	s.towns[0].buildings.push_back(cityHall);
+
+	Atlas atlas(s);
+	RatioOdds odds;
+	Rulebook rules(atlas, odds);
+	const Position pos = first(atlas, 1);
+	const auto options = WavePlanner::rankBuildingChains(s, pos, rules, 21.0, 0);
+	ASSERT_FALSE(options.empty());
+	EXPECT_EQ(options.front().goalBuilding, 12);
+}
+
+TEST(WavePlannerTest, ScoutDay14PrefersDistantFrontierOverExploredHomePile)
+{
+	Start s = makeBaseStart(64, 32);
+	s.day = 16;
+	s.purse = Resources{};
+	s.heroes[0].tile = Tile{2, 2, 0};
+	s.heroes[0].army = Army(20000);
+	s.heroes[0].level = 6;
+
+	HeroSpec secHero;
+	secHero.id = 200;
+	secHero.tile = Tile{20, 2, 0};
+	secHero.daily = 1600;
+	secHero.points = 1600;
+	secHero.army = Army(12000);
+	secHero.level = 4;
+	s.heroes.push_back(secHero);
+
+	HeroSpec scout;
+	scout.id = 201;
+	scout.tile = Tile{10, 10, 0};
+	scout.daily = 2000;
+	scout.points = 2000;
+	scout.army = Army(500);
+	s.heroes.push_back(scout);
+
+	PlaceSpec homePile;
+	homePile.id = 950;
+	homePile.tile = Tile{12, 10, 0};
+	homePile.kind = "gold";
+	homePile.seen = true;
+	homePile.gift.once[Res::Gold] = 500;
+	s.places.push_back(homePile);
+
+	s.ground.seen.assign(s.ground.seen.size(), 1);
+	for(int y = 0; y < 32; ++y)
+	{
+		for(int x = 34; x < 64; ++x)
+		{
+			const size_t idx = s.ground.index(Tile{x, y, 0});
+			s.ground.seen[idx] = 0;
+			if(x >= 35)
+				s.ground.step[idx] = 0;
+		}
+	}
+
+	WavePlanner planner([s]() { return s; }, std::make_shared<RatioOdds>());
+	const std::vector<Order> orders = planner.planDay(s);
+
+	bool movedTowardFrontier = false;
+	for(const Order & ord : orders)
+	{
+		if(const auto * v = std::get_if<Venture>(&ord))
+		{
+			if(v->captain == 2 && v->to.x > 15)
+				movedTowardFrontier = true;
+		}
+		else if(const auto * l = std::get_if<Leg>(&ord))
+		{
+			if(l->captain == 2)
+			{
+				Atlas a(s);
+				if(a.node(l->to).tile.x > 15)
+					movedTowardFrontier = true;
+			}
+		}
+	}
+	EXPECT_TRUE(movedTowardFrontier);
+}
+
+TEST(WavePlannerTest, EarlyLeadSkipsHighAttritionNonCriticalNeutralFight)
+{
+	Start s = makeBaseStart(32, 16);
+	s.day = 12;
+	s.purse = Resources{};
+	s.heroes[0].tile = Tile{4, 4, 0};
+	s.heroes[0].army = Army{};
+	join(s.heroes[0].army, Troop{2, 13000});
+	s.heroes[0].might = 1.0;
+
+	PlaceSpec costlyPile;
+	costlyPile.id = 960;
+	costlyPile.tile = Tile{8, 4, 0};
+	costlyPile.kind = "gold";
+	costlyPile.seen = true;
+	costlyPile.gift.once[Res::Gold] = 1000;
+	costlyPile.guard = 9500;
+	s.places.push_back(costlyPile);
+
+	WavePlanner planner([s]() { return s; }, std::make_shared<RatioOdds>());
+	const std::vector<Order> orders = planner.planDay(s);
+
+	Atlas atlas(s);
+	bool attackedCostlyPile = false;
+	for(const Order & ord : orders)
+	{
+		if(const auto * l = std::get_if<Leg>(&ord))
+		{
+			if(l->captain == 0 && atlas.node(l->to).tile == Tile{8, 4, 0})
+				attackedCostlyPile = true;
+		}
+	}
+	EXPECT_FALSE(attackedCostlyPile);
+}
+
+TEST(WavePlannerTest, LeadWithoutBookBuysSpellbookEvenWithBuildReserve)
+{
+	Start s = makeBaseStart(32, 16);
+	s.day = 8;
+	s.purse = Resources{};
+	s.purse[Res::Gold] = 500;
+	s.rules.bookCost = 500;
+	s.heroes[0].tile = s.towns[0].tile;
+	s.heroes[0].book = false;
+
+	BuildingSpec cityHall;
+	cityHall.id = 12;
+	cityHall.name = "City Hall";
+	cityHall.built = false;
+	cityHall.replaces = 10;
+	cityHall.daily[Res::Gold] = 2000;
+	cityHall.cost[Res::Gold] = 3000;
+	cityHall.needs = {10};
+	s.towns[0].buildings.push_back(cityHall);
+
+	WavePlanner planner([s]() { return s; }, std::make_shared<RatioOdds>());
+	const std::vector<Order> orders = planner.planDay(s);
+
+	bool boughtBook = false;
+	for(const Order & ord : orders)
+	{
+		if(std::holds_alternative<Study>(ord))
+			boughtBook = true;
+	}
+	EXPECT_TRUE(boughtBook);
+}
+
 }

@@ -1671,12 +1671,15 @@ std::vector<BuildingChainOption> WavePlanner::rankBuildingChains(
 				Resources nonGoldDaily = netChainDaily;
 				nonGoldDaily[Res::Gold] = 0;
 				dailyDelta += resourceShadowGold(nonGoldDaily, start);
-				const double urgencyMult = (optionRho < 0.85 && netChainDaily[Res::Gold] > 0) ? (1.95 - 0.85 * optionRho) : 1.12;
+				const double baseUrgency = (optionRho < 0.85 && netChainDaily[Res::Gold] > 0) ? (1.95 - 0.85 * optionRho) : 1.12;
+				const double urgencyMult = (netChainDaily[Res::Gold] > 0 && totalDailyGold < 2500.0)
+					? std::max(baseUrgency, 2.25)
+					: ((netChainDaily[Res::Gold] > 0 && totalDailyGold < 4000.0) ? std::max(baseUrgency, 1.85) : baseUrgency);
 				benefit += dailyDelta * std::max(wPost, 16.0) * urgencyMult;
-				if(currentDailyGoldAtSeat < 2000 && netChainDaily[Res::Gold] >= 1000)
-					benefit += 3400.0;
-				else if(currentDailyGoldAtSeat < 4000 && netChainDaily[Res::Gold] >= 2000)
-					benefit += 4400.0;
+				if(currentDailyGoldAtSeat < 2000 && netChainDaily[Res::Gold] >= 500)
+					benefit += 9000.0;
+				else if(currentDailyGoldAtSeat < 4000 && netChainDaily[Res::Gold] >= 1000)
+					benefit += 8000.0;
 			}
 
 			if(g.fort > curFort)
@@ -3719,6 +3722,10 @@ std::vector<Order> WavePlanner::planDayWithAtlas(const Start & start, const Atla
 						if(!surv.survivable)
 							continue;
 
+						const bool isCriticalFight = nv.isRivalHero || nv.isHub || (nv.dailyGold >= 1000.0 && pos.day <= 10);
+						if(!isCriticalFight && pos.day <= 21 && curMass > 0.0 && surv.totalLossMass > 0.35 * curMass)
+							continue;
+
 						if(stepIdx == 0 && legDays <= 1.10 && !nv.isRivalHero)
 						{
 							if(!threat.safeNode(*odds_, static_cast<int64_t>(surv.finalMass * leadCombatMight), cand, 1, 0.50))
@@ -4213,7 +4220,7 @@ std::vector<Order> WavePlanner::planDayWithAtlas(const Start & start, const Atla
 			if(!bastionLocked || primaryPlan.actionKind == WaveActionKind::FrontierIntercept)
 				levyAndKitStandingSeat(leadIdx, leadStandingSeatNow, true, levyReserve);
 		}
-		if(!pos.captains[leadIdx].book && livePurse[Res::Gold] - levyReserve >= start.rules.bookCost && rulebook.guildOf(pos, leadStandingSeatNow) > 0)
+		if(!pos.captains[leadIdx].book && livePurse[Res::Gold] >= start.rules.bookCost && rulebook.guildOf(pos, leadStandingSeatNow) > 0)
 		{
 			orders.push_back(Study{leadIdx, leadStandingSeatNow});
 			livePurse[Res::Gold] -= start.rules.bookCost;
@@ -4720,7 +4727,21 @@ std::vector<Order> WavePlanner::planDayWithAtlas(const Start & start, const Atla
 			const double days = mpToDays(cap, scoutTree.dist[u]);
 			if(days > 7.5)
 				continue;
-			const double val = nv.weeklyOwnRepro * 1.8 + nv.dailyGold * 9.0 + nv.oneShotPulse;
+			double val = nv.weeklyOwnRepro * 1.8 + nv.dailyGold * 9.0 + nv.oneShotPulse;
+			if(pos.day >= 14)
+			{
+				const NodeInfo & info = atlas.node(u);
+				int minHomeDist = 1000;
+				for(int s = 0; s < static_cast<int>(start.towns.size()); ++s)
+				{
+					if(rulebook.holds(pos, s))
+						minHomeDist = std::min(minHomeDist, chebyshevTiles(info.tile, start.towns[s].tile));
+				}
+				if(info.frontier || info.unseen >= 4)
+					val += 900.0 + static_cast<double>(std::min(minHomeDist, 60)) * 25.0;
+				else if(minHomeDist < 30 && nv.dailyGold <= 0.0 && nv.weeklyOwnRepro <= 0.0)
+					val *= 0.25;
+			}
 			const double sc = val / (days + 0.25);
 			if(sc > bestScoutScore)
 			{
