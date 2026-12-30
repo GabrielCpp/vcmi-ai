@@ -655,8 +655,11 @@ NodeValuation evaluateNodeForVector(
 		val.dailyGold = std::max(360.0, dailyEq);
 		if(p->owner == Owner::Other)
 			val.weeklyRivalRepro = 7.0 * val.dailyGold * 0.65;
-		val.oneShotPulse = 750.0 + combatXpBonus;
-		val.precedenceTier = 2;
+		const bool safeEasyGuard = !isScout && guardForceHere > 0
+			&& captain >= 0 && captain < static_cast<int>(pos.captains.size())
+			&& pos.captains[captain].battleForce() >= 3.0 * static_cast<double>(guardForceHere);
+		val.oneShotPulse = 750.0 + combatXpBonus + (safeEasyGuard ? 2200.0 : 0.0);
+		val.precedenceTier = safeEasyGuard ? 1 : 2;
 		val.actionable = true;
 		return val;
 	}
@@ -1088,7 +1091,7 @@ bool emitRouteStepOrders(
 	Node stepNode,
 	bool shouldLearn,
 	std::vector<Order> & orders,
-	const std::map<Tile, int> * stuckTiles = nullptr)
+	const std::map<Tile, int> * stuckTiles)
 {
 	if(from == NoNode || stepNode == NoNode || from == stepNode)
 		return false;
@@ -1726,7 +1729,8 @@ std::vector<BuildingChainOption> WavePlanner::rankBuildingChains(
 				{
 					const double lvlWorth = (lvl == 1) ? 5200.0 : (lvl == 2 ? 8200.0 : (lvl == 3 ? 10800.0 : (lvl == 4 ? 14800.0 : 16800.0)));
 					const double noveltyMult = (lvl > maxGuildBuilt) ? 1.25 : 0.62;
-					guildSum += lvlWorth * noveltyMult;
+					const double econGate = (lvl >= 2 && totalDailyGold < 2500.0) ? 0.18 : 1.0;
+					guildSum += lvlWorth * noveltyMult * econGate;
 				}
 				benefit += guildSum * heroManaFactor * incomeReadyFactor;
 			}
@@ -2331,7 +2335,8 @@ TurnReport WavePlanner::takeTurn(Game & game)
 				else if(stp->result == MoveResult::Stuck)
 				{
 					stuckTiles_[stp->aim.tile] = start.day;
-					++blockedStateChanges;
+					if(stuckHeroTilesToday_.insert({stp->aim.hero, stp->aim.tile}).second)
+						++blockedStateChanges;
 					if(stp->aim.kind == AimKind::Carry)
 						carryCooldown_[{stp->aim.hero, stp->aim.target}] = start.day;
 				}
@@ -2404,6 +2409,7 @@ std::vector<Order> WavePlanner::planDayWithAtlas(const Start & start, const Atla
 		failedStationToday_.clear();
 		failedKitToday_.clear();
 		completedStationKitToday_.clear();
+		stuckHeroTilesToday_.clear();
 	}
 
 	WaveDiagnostics diag;
@@ -4586,7 +4592,7 @@ std::vector<Order> WavePlanner::planDayWithAtlas(const Start & start, const Atla
 				{
 					const DijkstraTree relayTree = computeCaptainDijkstra(atlas, pos, rulebook, i, cap.at, static_cast<int64_t>(cap.battleForce() * 0.70), &nodeGuards);
 					const Node hop = chooseCleanRouteStep(atlas, pos, rulebook, i, cap.at, relayNode, relayTree);
-					if(hop != NoNode && hop != cap.at && emitRouteStepOrders(atlas, pos, rulebook, i, cap.at, hop, false, orders))
+					if(hop != NoNode && hop != cap.at && emitRouteStepOrders(atlas, pos, rulebook, i, cap.at, hop, false, orders, &stuckTiles_))
 					{
 						diag.cohortRelays.push_back(CohortWaveRelay{i, standingSeat, relayTargetSeat, false, carriedMass});
 						continue;
@@ -4628,7 +4634,7 @@ std::vector<Order> WavePlanner::planDayWithAtlas(const Start & start, const Atla
 					const Node relayNode = atlas.seatNode(forwardRelaySeat);
 					const DijkstraTree relayTree = computeCaptainDijkstra(atlas, pos, rulebook, i, cap.at, static_cast<int64_t>(cap.battleForce() * 0.70), &nodeGuards);
 					const Node hop = chooseCleanRouteStep(atlas, pos, rulebook, i, cap.at, relayNode, relayTree);
-					if(hop != NoNode && hop != cap.at && emitRouteStepOrders(atlas, pos, rulebook, i, cap.at, hop, false, orders))
+					if(hop != NoNode && hop != cap.at && emitRouteStepOrders(atlas, pos, rulebook, i, cap.at, hop, false, orders, &stuckTiles_))
 					{
 						diag.cohortRelays.push_back(CohortWaveRelay{i, -1, forwardRelaySeat, false, carriedMass});
 						continue;

@@ -1359,4 +1359,89 @@ TEST(WavePlannerTest, SoleTownExtendsBastionHorizonToEta2)
 	EXPECT_FALSE(planner.lastDiagnostics().bastionTownIds.empty());
 }
 
+TEST(WavePlannerTest, MageGuild2DiscountedBelowTownHallWhenIncomeLow)
+{
+	Start s = makeBaseStart(20, 8);
+	s.day = 8;
+	s.purse = Resources{};
+	s.purse[Res::Gold] = 4000;
+	s.purse[Res::Wood] = 20;
+	s.purse[Res::Ore] = 20;
+	s.purse[Res::Mercury] = 10;
+	s.purse[Res::Sulfur] = 10;
+	s.purse[Res::Crystal] = 10;
+	s.purse[Res::Gems] = 10;
+
+	BuildingSpec mg1;
+	mg1.id = 0;
+	mg1.name = "Mage Guild 1";
+	mg1.built = true;
+	mg1.guild = 1;
+	s.towns[0].buildings.push_back(mg1);
+
+	BuildingSpec mg2;
+	mg2.id = 1;
+	mg2.name = "Mage Guild 2";
+	mg2.guild = 2;
+	mg2.replaces = 0;
+	mg2.cost[Res::Gold] = 1000;
+	mg2.cost[Res::Wood] = 5;
+	mg2.cost[Res::Ore] = 5;
+	s.towns[0].buildings.push_back(mg2);
+
+	BuildingSpec townHall;
+	townHall.id = 12;
+	townHall.name = "Town Hall";
+	townHall.replaces = 10;
+	townHall.daily[Res::Gold] = 2000;
+	townHall.cost[Res::Gold] = 2500;
+	s.towns[0].buildings.push_back(townHall);
+
+	Atlas atlas(s);
+	RatioOdds odds;
+	Rulebook rules(atlas, odds);
+	const Position pos = first(atlas, 1);
+	const auto options = WavePlanner::rankBuildingChains(s, pos, rules, 21.0, 0);
+	ASSERT_FALSE(options.empty());
+	EXPECT_EQ(options.front().goalBuilding, 12);
+}
+
+TEST(WavePlannerTest, TakeTurnStopsAfterRepeatedStuckVentureOnSameTile)
+{
+	class AlwaysStuckStage : public Stage
+	{
+	public:
+		using Stage::Stage;
+		int walkCalls = 0;
+		MoveResult moveToward(ObjectId, Tile) override
+		{
+			++walkCalls;
+			return MoveResult::Stuck;
+		}
+	};
+
+	Start s = makeBaseStart(24, 8);
+	s.purse = Resources{};
+	s.heroes[0].tile = Tile{4, 2, 0};
+	s.heroes[0].army = Army(5000);
+	PlaceSpec mine;
+	mine.id = 885;
+	mine.tile = Tile{8, 2, 0};
+	mine.kind = "mine";
+	mine.seen = true;
+	mine.gift.daily[Res::Gold] = 1000;
+	s.places.push_back(mine);
+
+	Atlas atlas(s);
+	RatioOdds odds;
+	Rulebook rules(atlas, odds);
+	Position pos = first(atlas, 1);
+	AlwaysStuckStage stage(rules, pos);
+
+	WavePlanner planner([s]() { return s; }, std::make_shared<RatioOdds>());
+	const TurnReport rep = planner.takeTurn(stage);
+	EXPECT_LE(rep.rounds, 3);
+	EXPECT_LE(stage.walkCalls, 2);
+}
+
 }
