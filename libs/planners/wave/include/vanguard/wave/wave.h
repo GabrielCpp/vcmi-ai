@@ -229,6 +229,7 @@ private:
 	std::set<std::pair<int, int>> failedKitToday_;
 	std::set<std::tuple<int, int, int, bool>> completedStationKitToday_;
 	std::set<std::pair<int, Tile>> stuckHeroTilesToday_;
+	std::set<Tile> claimedTilesToday_;
 };
 
 }

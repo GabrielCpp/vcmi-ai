@@ -1444,4 +1444,168 @@ TEST(WavePlannerTest, TakeTurnStopsAfterRepeatedStuckVentureOnSameTile)
 	EXPECT_LE(stage.walkCalls, 2);
 }
 
+TEST(WavePlannerTest, TakeTurnDoesNotRetryStuckLegTileWithinTwoDays)
+{
+	class StuckOnceStage : public Stage
+	{
+	public:
+		using Stage::Stage;
+		std::vector<std::pair<ObjectId, Tile>> visits;
+		MoveResult moveToward(ObjectId hero, Tile tile) override
+		{
+			visits.emplace_back(hero, tile);
+			return MoveResult::Stuck;
+		}
+	};
+
+	Start s = makeBaseStart(24, 8);
+	s.purse = Resources{};
+	s.heroes[0].tile = Tile{4, 2, 0};
+	s.heroes[0].army = Army(5000);
+	PlaceSpec mine;
+	mine.id = 890;
+	mine.tile = Tile{8, 2, 0};
+	mine.kind = "mine";
+	mine.seen = true;
+	mine.gift.daily[Res::Gold] = 1000;
+	s.places.push_back(mine);
+
+	Atlas atlas(s);
+	RatioOdds odds;
+	Rulebook rules(atlas, odds);
+	Position pos = first(atlas, 1);
+	StuckOnceStage stage(rules, pos);
+
+	WavePlanner planner([&s]() { return s; }, std::make_shared<RatioOdds>());
+	planner.takeTurn(stage);
+	const size_t day1Calls = stage.visits.size();
+	ASSERT_EQ(day1Calls, 1u);
+
+	s.day += 1;
+	Atlas atlas2(s);
+	Rulebook rules2(atlas2, odds);
+	Position pos2 = first(atlas2, 1);
+	StuckOnceStage stage2(rules2, pos2);
+	planner.takeTurn(stage2);
+	EXPECT_TRUE(stage2.visits.empty());
+}
+
+TEST(WavePlannerTest, TakeTurnSkipsTileAlreadyClaimedOnTheWaySameDay)
+{
+	class ClaimOnceStage : public Stage
+	{
+	public:
+		using Stage::Stage;
+		Tile blockedTile{8, 2, 0};
+		std::map<Tile, int> callsByTile;
+		int blockedCalls = 0;
+		MoveResult moveToward(ObjectId, Tile tile) override
+		{
+			++callsByTile[tile];
+			if(tile == blockedTile)
+			{
+				++blockedCalls;
+				return MoveResult::OnTheWay;
+			}
+			return MoveResult::Stuck;
+		}
+	};
+
+	Start s = makeBaseStart(32, 16);
+	s.purse = Resources{};
+	s.heroes[0].tile = Tile{2, 12, 0};
+	s.heroes[0].army = Army(20000);
+	s.heroes[0].level = 5;
+
+	HeroSpec scout1;
+	scout1.id = 101;
+	scout1.tile = Tile{6, 2, 0};
+	scout1.daily = 1500;
+	scout1.points = 1500;
+	scout1.army = Army(500);
+	s.heroes.push_back(scout1);
+
+	HeroSpec scout2;
+	scout2.id = 102;
+	scout2.tile = Tile{7, 3, 0};
+	scout2.daily = 1500;
+	scout2.points = 1500;
+	scout2.army = Army(500);
+	s.heroes.push_back(scout2);
+
+	PlaceSpec richMine;
+	richMine.id = 901;
+	richMine.tile = Tile{8, 2, 0};
+	richMine.kind = "mine";
+	richMine.seen = true;
+	richMine.gift.daily[Res::Gold] = 1000;
+	s.places.push_back(richMine);
+
+	PlaceSpec altPile;
+	altPile.id = 902;
+	altPile.tile = Tile{10, 4, 0};
+	altPile.kind = "gold";
+	altPile.seen = true;
+	altPile.gift.once[Res::Gold] = 500;
+	s.places.push_back(altPile);
+
+	Atlas atlas(s);
+	RatioOdds odds;
+	Rulebook rules(atlas, odds);
+	Position pos = first(atlas, 1);
+	ClaimOnceStage stage(rules, pos);
+
+	WavePlanner planner([s]() { return s; }, std::make_shared<RatioOdds>());
+	planner.takeTurn(stage);
+	EXPECT_EQ(stage.blockedCalls, 1);
+}
+
+TEST(WavePlannerTest, CityHallSaveLockShortensWhenCheaperBuildExists)
+{
+	Start s = makeBaseStart(48, 24);
+	s.day = 8;
+	s.purse = Resources{};
+	s.purse[Res::Gold] = 1000;
+	s.purse[Res::Wood] = 10;
+	s.purse[Res::Ore] = 10;
+
+	BuildingSpec cityHall;
+	cityHall.id = 12;
+	cityHall.name = "City Hall";
+	cityHall.built = false;
+	cityHall.replaces = 10;
+	cityHall.daily[Res::Gold] = 2000;
+	cityHall.cost[Res::Gold] = 5000;
+	cityHall.needs = {10};
+	s.towns[0].buildings.push_back(cityHall);
+
+	BuildingSpec cheapDwelling;
+	cheapDwelling.id = 33;
+	cheapDwelling.name = "Cheap Dwelling";
+	cheapDwelling.built = false;
+	cheapDwelling.level = 1;
+	cheapDwelling.growth = 14;
+	cheapDwelling.unitStrength = 220;
+	cheapDwelling.unitCost[Res::Gold] = 80;
+	cheapDwelling.cost[Res::Gold] = 1000;
+	cheapDwelling.cost[Res::Wood] = 2;
+	s.towns[0].buildings.push_back(cheapDwelling);
+
+	s.heroes[0].tile = Tile{18, 6, 0};
+
+	WavePlanner planner([s]() { return s; }, std::make_shared<RatioOdds>());
+	const std::vector<Order> orders = planner.planDay(s);
+
+	bool builtCheap = false;
+	for(const Order & ord : orders)
+	{
+		if(const auto * r = std::get_if<Raise>(&ord))
+		{
+			if(s.towns[r->seat].buildings[r->building].id == 33)
+				builtCheap = true;
+		}
+	}
+	EXPECT_TRUE(builtCheap);
+}
+
 }

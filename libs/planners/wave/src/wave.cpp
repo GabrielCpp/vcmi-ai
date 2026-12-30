@@ -1109,6 +1109,12 @@ bool emitRouteStepOrders(
 		return false;
 
 	const std::optional<Tile> edge = atlas.edge(*way);
+	if(!edge && stuckTiles != nullptr)
+	{
+		const auto it = stuckTiles->find(atlas.node(stepNode).tile);
+		if(it != stuckTiles->end() && pos.day - it->second < 2)
+			return false;
+	}
 	for(const Stop & stop : atlas.stops(*way))
 	{
 		if(stop.guard != NoNode
@@ -2351,6 +2357,7 @@ TurnReport WavePlanner::takeTurn(Game & game)
 				else if(stp->result == MoveResult::OnTheWay)
 				{
 					++actionsTaken;
+					claimedTilesToday_.insert(stp->aim.tile);
 				}
 				else if(stp->result == MoveResult::Arrived)
 				{
@@ -2410,6 +2417,7 @@ std::vector<Order> WavePlanner::planDayWithAtlas(const Start & start, const Atla
 		failedKitToday_.clear();
 		completedStationKitToday_.clear();
 		stuckHeroTilesToday_.clear();
+		claimedTilesToday_.clear();
 	}
 
 	WaveDiagnostics diag;
@@ -4169,7 +4177,21 @@ std::vector<Order> WavePlanner::planDayWithAtlas(const Start & start, const Atla
 				const int64_t neededGold = stepSpec.cost[Res::Gold] + buyMissingGold;
 				const int64_t shortfall = neededGold - availGoldForDirect;
 				const int64_t dailyInc = std::max<int64_t>(1000 * std::max(1, heldTownCount), pos.income[Res::Gold]);
-				const int64_t maxSaveDays = isIncomeOrBootstrap ? 5 : 4;
+				bool hasCheaperBuildOnSeat = false;
+				for(size_t ci = bi + 1; ci < buildChains.size(); ++ci)
+				{
+					if(buildChains[ci].seat == bOpt.seat)
+					{
+						const BuildingChainOption & alt = buildChains[ci];
+						if(alt.step1Index >= 0 && alt.step1Index < static_cast<int>(tSpecs.size())
+							&& tSpecs[alt.step1Index].cost[Res::Gold] < stepSpec.cost[Res::Gold])
+						{
+							hasCheaperBuildOnSeat = true;
+							break;
+						}
+					}
+				}
+				const int64_t maxSaveDays = hasCheaperBuildOnSeat ? 3 : (isIncomeOrBootstrap ? 5 : 4);
 				if(shortfall > 0 && shortfall <= maxSaveDays * dailyInc)
 				{
 					escrowedBuildSeats.insert(bOpt.seat);
@@ -4389,6 +4411,12 @@ std::vector<Order> WavePlanner::planDayWithAtlas(const Start & start, const Atla
 	for(const WaveStep & st : primaryPlan.steps)
 		if(st.node != NoNode)
 			claimedScoutTargets.insert(st.node);
+	if(!claimedTilesToday_.empty())
+	{
+		for(int u = 0; u < atlas.size(); ++u)
+			if(claimedTilesToday_.count(atlas.node(u).tile) != 0)
+				claimedScoutTargets.insert(u);
+	}
 
 	std::vector<Node> unguardedScoutCandidates;
 	unguardedScoutCandidates.reserve(128);
