@@ -46,6 +46,7 @@
 #include "vanguard/wave/wave.h"
 #include "vanguard/random/random.h"
 #include "vanguard/utility/utility.h"
+#include "vanguard/rhea/rhea.h"
 #include "vanguard/sim/loan.h"
 #include "vanguard/sim/sightings.h"
 #include "vanguard/sim/start.h"
@@ -223,6 +224,21 @@ void VanguardAI::choosePlanner()
 			opts.maxMoveAttemptsPerHero = std::max(0, *moves);
 		planner = std::make_unique<vanguard::RandomPlanner>(opts);
 		logAi->info("Vanguard %s: random planner, seed %llu", playerID.toString(), static_cast<unsigned long long>(opts.seed));
+		return;
+	}
+	if(choice == "rhea")
+	{
+		vanguard::sim::RheaOptions opts;
+		if(const auto rounds = config.integer("rounds"))
+			opts.rounds = std::max(1, *rounds);
+		if(const auto time = config.integer("turn_ms"))
+			opts.turnDeadlineMs = std::max(100, *time);
+		if(const auto caution = config.real("caution"))
+			opts.caution = std::clamp(*caution, 0.35, 0.99);
+		if(const auto strike = config.real("strike"))
+			opts.strikeBar = std::clamp(*strike, 0.50, 1.0);
+		planner = std::make_unique<vanguard::sim::RheaPlanner>(makeScout(), std::make_shared<vanguard::sim::RatioOdds>(), opts);
+		logAi->info("Vanguard %s: rhea planner, %d rounds, pop %d, horizon %d, deadline %d ms", playerID.toString(), opts.rounds, opts.population, opts.horizon, opts.turnDeadlineMs);
 		return;
 	}
 	if(choice == "utility")
