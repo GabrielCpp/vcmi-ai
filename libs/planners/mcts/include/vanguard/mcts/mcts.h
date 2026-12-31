@@ -33,7 +33,7 @@ struct MctsProfileWeights
 struct MctsOptions
 {
 	int rounds = 6;
-	int maxIterations = 240;
+	int maxIterations = 400;
 	int rolloutDepth = 5;
 	int turnBudgetMs = 2000;
 	int maxHeroes = 4;
@@ -41,7 +41,7 @@ struct MctsOptions
 	int maxLookouts = 32;
 	int determinizations = 4;
 	double explorationC = 1.4;
-	double pwCoeff = 2.0;
+	double pwCoeff = 3.0;
 	double pwAlpha = 0.5;
 	double caution = 0.72;
 	double strikeBar = 0.65;

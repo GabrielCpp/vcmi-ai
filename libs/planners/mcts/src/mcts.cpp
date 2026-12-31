@@ -354,7 +354,7 @@ std::vector<Order> MctsPlanner::planDayWithAtlas(const Start & start, const Atla
 				act.arg = static_cast<int>(bi);
 				act.cost = b.cost;
 				act.immediateValue = val;
-				act.prior = val / std::max(500.0, static_cast<double>(goldValue(b.cost)));
+				act.prior = val;
 				candidates.push_back(act);
 			}
 		}
@@ -411,7 +411,7 @@ std::vector<Order> MctsPlanner::planDayWithAtlas(const Start & start, const Atla
 			act.count = maxBuy;
 			act.cost = totalCost;
 			act.immediateValue = goldC * 1.15 * options_.weights.warWeight * garrisonPenalty;
-			act.prior = 1.15 * garrisonPenalty * options_.weights.warWeight;
+			act.prior = act.immediateValue;
 			candidates.push_back(act);
 		}
 
@@ -422,7 +422,7 @@ std::vector<Order> MctsPlanner::planDayWithAtlas(const Start & start, const Atla
 			act.seatIdx = seat;
 			act.cost = start.rules.hireCost;
 			act.immediateValue = 3200.0 * (0.6 + 0.4 * options_.weights.logisticsWeight);
-			act.prior = 2.0 * options_.weights.logisticsWeight;
+			act.prior = act.immediateValue;
 			candidates.push_back(act);
 		}
 
@@ -444,7 +444,7 @@ std::vector<Order> MctsPlanner::planDayWithAtlas(const Start & start, const Atla
 				act.heroIdx = leadIdx;
 				act.cost[Res::Gold] = start.rules.bookCost;
 				act.immediateValue = 1800.0 * (0.5 + 0.5 * options_.weights.earthMagicWeight);
-				act.prior = 1.8 * options_.weights.earthMagicWeight;
+				act.prior = act.immediateValue;
 				candidates.push_back(act);
 			}
 		}
@@ -706,6 +706,9 @@ std::vector<Order> MctsPlanner::planDayWithAtlas(const Start & start, const Atla
 	const int dets = std::max(1, options_.determinizations);
 	std::normal_distribution<double> beliefNoise(1.0, 0.08);
 
+	double valueScale = 1000.0;
+	for(const MacroAction & c : candidates)
+		valueScale = std::max(valueScale, c.immediateValue);
 	for(int iter = 0; iter < maxIters; ++iter)
 	{
 		if((iter & 15) == 0 && std::chrono::steady_clock::now() >= deadline)
@@ -737,7 +740,7 @@ std::vector<Order> MctsPlanner::planDayWithAtlas(const Start & start, const Atla
 					continue;
 				act.avail += 1;
 				const double q = (act.visits > 0) ? (act.valueSum / static_cast<double>(act.visits)) : (act.immediateValue * worldFactor);
-				const double u = options_.explorationC * act.prior * 1000.0 * std::sqrt(static_cast<double>(std::max(1, act.avail))) / static_cast<double>(1 + act.visits);
+				const double u = options_.explorationC * act.prior * valueScale * std::sqrt(static_cast<double>(std::max(1, act.avail))) / static_cast<double>(1 + act.visits);
 				const double score = q + u;
 				if(score > bestUcb)
 				{
