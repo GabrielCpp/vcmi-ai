@@ -109,7 +109,9 @@ namespace
 
 bool outranks(const Hero & hero, const Hero * other)
 {
-	return !other || hero.strength > other->strength || (hero.strength == other->strength && hero.id < other->id);
+	if(!other)
+		return true;
+	return std::tie(hero.level, hero.strength, other->id) > std::tie(other->level, other->strength, hero.id);
 }
 
 const Hero * gatherer(const Town & town, const Situation & situation)

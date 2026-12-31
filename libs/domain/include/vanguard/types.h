@@ -135,6 +135,7 @@ struct Hero
 	int64_t strength = 0;
 	int64_t cargoStrength = -1;
 	bool carriesArtifacts = false;
+	int level = 1;
 	int movePoints = 0;
 	Traits traits;
 };

@@ -321,6 +321,7 @@ std::unique_ptr<VcmiGame::Look> VcmiGame::read() const
 		entry.strength = strengthOf(*hero);
 		entry.cargoStrength = cargoStrengthOf(*hero);
 		entry.carriesArtifacts = hasTransferableArtifacts(*hero);
+		entry.level = static_cast<int>(hero->level);
 		entry.movePoints = hero->movementPointsRemaining();
 		entry.traits = traitsOf(*hero);
 		out->heroes.push_back(entry);

@@ -862,6 +862,39 @@ TEST(CarrySource, SkipsEmptyCargoAndValuesTransferableStrength)
 	EXPECT_NEAR(partialAims[0].worth, 2000.0 * GoldPerStrength, 1e-6);
 }
 
+TEST(CarrySource, PrefersHigherLevelHeroOverStrongerCourier)
+{
+	ScriptedOptions options;
+	options.tilesPerDay = 4;
+	options.sight = 20;
+	ScriptedGame game({
+		"########",
+		"#H..H..#",
+		"########",
+	}, options);
+	const std::vector<Hero> base = game.heroes();
+	ASSERT_EQ(base.size(), 2u);
+	std::vector<Hero> heroes = base;
+	heroes[0].level = 5;
+	heroes[0].strength = 3000;
+	heroes[1].level = 1;
+	heroes[1].strength = 10000;
+	const Land land = survey(game);
+	const std::vector<Prize> prizes;
+	const std::vector<Guard> guards;
+	const std::vector<Town> towns;
+	const StrengthForecast forecast;
+	const Yield yield;
+	const std::set<Ban> banned;
+	const Situation situation{game, land, prizes, guards, towns, NoDwellings, heroes, gold(0), forecast, yield, banned};
+
+	EXPECT_TRUE(CarrySource().propose(heroes[0], situation).empty());
+	const std::vector<Aim> aims = CarrySource().propose(heroes[1], situation);
+	ASSERT_EQ(aims.size(), 1u);
+	EXPECT_EQ(aims[0].hero, heroes[1].id);
+	EXPECT_EQ(aims[0].target, heroes[0].id);
+}
+
 TEST(ExploreSource, CapsInflatedStartingDensity)
 {
 	ScriptedOptions options;
