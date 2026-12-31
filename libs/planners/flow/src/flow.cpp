@@ -896,6 +896,18 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 					const double minProb = tgt.isRival ? options_.strikeBar : options_.caution;
 					if(winChance < minProb)
 						continue;
+					const double lossShare = odds_->loss(heroPower, tgt.guard);
+					const double totalHeroPower = [&]()
+					{
+						double sum = 0.0;
+						for(const HeroSpec & other : start.heroes)
+							sum += std::max(0.0, heroForceOf(other));
+						return std::max(1.0, sum);
+					}();
+					const double powerRatio = std::clamp(static_cast<double>(heroPower) / totalHeroPower, 0.0, 1.0);
+					const bool hasTown = !start.towns.empty();
+					if(!tgt.isRival && hasTown && options_.maxArmyLossRatio < 1.0 && lossShare > options_.maxArmyLossRatio * powerRatio)
+						continue;
 					const double leadForce = (leadIdx >= 0)
 						? std::max(1.0, heroForceOf(start.heroes[static_cast<size_t>(leadIdx)]))
 						: std::max(1.0, static_cast<double>(heroPower));
@@ -904,7 +916,7 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 						static_cast<double>(tgt.guard) * 0.15,
 						static_cast<double>(std::max<int64_t>(0, tgt.guardExperience)) * 1.2);
 					const double combatXp = xpBase * forceShare * (0.7 + 0.3 * options_.weights.earthMagicWeight);
-					const double casualtyCost = odds_->loss(heroPower, tgt.guard) * static_cast<double>(heroPower);
+					const double casualtyCost = lossShare * static_cast<double>(heroPower);
 					reward = (reward + combatXp) * winChance - options_.riskAversion * casualtyCost;
 				}
 

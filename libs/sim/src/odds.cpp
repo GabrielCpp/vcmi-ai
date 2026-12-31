@@ -84,4 +84,28 @@ double FixedOdds::loss(int64_t ours, int64_t theirs) const
 	return lossCurve(ours, theirs, toll);
 }
 
+VcmiOdds::VcmiOdds(double safeAttackRatio)
+	: safeAttackRatio(safeAttackRatio)
+{
+}
+
+double VcmiOdds::chance(int64_t ours, int64_t theirs) const
+{
+	if(theirs <= 0)
+		return 1.0;
+	if(ours <= 0)
+		return 0.0;
+	return static_cast<double>(ours) > safeAttackRatio * static_cast<double>(theirs) ? 1.0 : 0.0;
+}
+
+double VcmiOdds::loss(int64_t ours, int64_t theirs) const
+{
+	if(theirs <= 0)
+		return 0.0;
+	if(ours <= 0)
+		return 1.0;
+	const double ratio = static_cast<double>(theirs) / static_cast<double>(ours);
+	return std::min(1.0, ratio * ratio);
+}
+
 }

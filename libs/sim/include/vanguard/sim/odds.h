@@ -8,6 +8,7 @@ namespace vanguard::sim
 constexpr double MeasuredToll = 1.55;
 constexpr double MeasuredSharpness = 6.0;
 constexpr double MeasuredBoldness = 0.1;
+constexpr double VcmiSafeAttackRatio = 1.1;
 
 struct Result
 {
@@ -46,6 +47,17 @@ public:
 private:
 	double margin;
 	double toll;
+};
+
+class VcmiOdds : public Meeting
+{
+public:
+	explicit VcmiOdds(double safeAttackRatio = VcmiSafeAttackRatio);
+	double chance(int64_t ours, int64_t theirs) const override;
+	double loss(int64_t ours, int64_t theirs) const override;
+
+private:
+	double safeAttackRatio;
 };
 
 double unit(uint64_t draw);

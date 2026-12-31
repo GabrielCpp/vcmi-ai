@@ -257,8 +257,13 @@ void VanguardAI::choosePlanner()
 			opts.caution = std::clamp(*caution, 0.35, 0.99);
 		if(const auto strike = config.real("strike"))
 			opts.strikeBar = std::clamp(*strike, 0.50, 1.0);
-		planner = std::make_unique<vanguard::sim::FlowPlanner>(makeScout(), std::make_shared<vanguard::sim::RatioOdds>(), opts);
-		logAi->info("Vanguard %s: flow planner, %d rounds, horizon %d, budget %d ms", playerID.toString(), opts.rounds, opts.flowHorizon, opts.turnBudgetMs);
+		if(const auto maxLoss = config.real("max_loss"))
+			opts.maxArmyLossRatio = std::clamp(*maxLoss, 0.05, 1.0);
+		double safeAttackRatio = vanguard::sim::VcmiSafeAttackRatio;
+		if(const auto ratio = config.real("safe_attack_ratio"))
+			safeAttackRatio = std::clamp(*ratio, 1.0, 3.0);
+		planner = std::make_unique<vanguard::sim::FlowPlanner>(makeScout(), std::make_shared<vanguard::sim::VcmiOdds>(safeAttackRatio), opts);
+		logAi->info("Vanguard %s: flow planner, %d rounds, horizon %d, budget %d ms, vcmi safeRatio %.2f, maxLoss %.2f", playerID.toString(), opts.rounds, opts.flowHorizon, opts.turnBudgetMs, safeAttackRatio, opts.maxArmyLossRatio);
 		return;
 	}
 	if(choice == "mcts")

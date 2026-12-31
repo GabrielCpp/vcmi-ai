@@ -42,6 +42,7 @@ struct FlowOptions
 	double travelCostPerDay = 250.0;
 	double caution = 0.62;
 	double strikeBar = 0.72;
+	double maxArmyLossRatio = 0.25;
 	FlowHeroProfileWeights weights;
 };
 

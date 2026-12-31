@@ -84,3 +84,16 @@ TEST(Odds, TheSameStateGivesTheSameDraws)
 		EXPECT_EQ(splitmix(a), splitmix(b));
 	EXPECT_NE(splitmix(a), splitmix(a));
 }
+
+TEST(Odds, VcmiOddsMatchSafeAttackRatioAndSquaredLoss)
+{
+	VcmiOdds odds;
+	EXPECT_EQ(odds.chance(1000, 0), 1.0);
+	EXPECT_EQ(odds.chance(0, 100), 0.0);
+	EXPECT_EQ(odds.chance(1100, 1000), 0.0);
+	EXPECT_EQ(odds.chance(1101, 1000), 1.0);
+	EXPECT_EQ(odds.loss(1000, 0), 0.0);
+	EXPECT_EQ(odds.loss(0, 100), 1.0);
+	EXPECT_NEAR(odds.loss(2000, 1000), 0.25, 1e-12);
+	EXPECT_NEAR(odds.loss(1000, 1500), 1.0, 1e-12);
+}
