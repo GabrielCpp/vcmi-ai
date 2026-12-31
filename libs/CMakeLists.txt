@@ -24,6 +24,8 @@ add_subdirectory(planners/bred)
 add_subdirectory(planners/chooser)
 add_subdirectory(planners/marshal)
 add_subdirectory(planners/wave)
+add_subdirectory(planners/random)
+add_subdirectory(planners/utility)
 
 if(VANGUARD_LIBS_STANDALONE AND DEFINED GTEST_DIR)
 	set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
@@ -79,6 +81,11 @@ if(VANGUARD_LIBS_STANDALONE AND DEFINED GTEST_DIR)
 		planners/marshal/tests/test_marshal.cpp
 		planners/wave/tests/test_wave.cpp
 		planners/wave/tests/test_wave_generality.cpp
+		planners/random/tests/test_random.cpp
+		planners/utility/tests/test_curves.cpp
+		planners/utility/tests/test_profiles.cpp
+		planners/utility/tests/test_utility.cpp
+		planners/utility/tests/test_utility_generality.cpp
 	)
 	target_include_directories(vanguard_core_tests PRIVATE
 		${CMAKE_CURRENT_SOURCE_DIR}/sim/tests
@@ -94,6 +101,8 @@ if(VANGUARD_LIBS_STANDALONE AND DEFINED GTEST_DIR)
 		vanguard_planner_chooser
 		vanguard_planner_marshal
 		vanguard_planner_wave
+		vanguard_planner_random
+		vanguard_planner_utility
 		gtest
 		gtest_main
 	)

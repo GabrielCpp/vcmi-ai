@@ -6,6 +6,7 @@
 #include "replay.h"
 #include "roll.h"
 #include "wave_diag.h"
+#include "utility_diag.h"
 
 #include <cstdio>
 #include <exception>
@@ -48,6 +49,8 @@ int main(int argc, char ** argv)
 			return reachCommand(args);
 		if(command == "wave_diag")
 			return waveDiagCommand(args);
+		if(command == "utility_diag")
+			return utilityDiagCommand(args);
 	}
 	catch(const std::exception & error)
 	{

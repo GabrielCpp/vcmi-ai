@@ -44,6 +44,8 @@
 #include "vanguard/chooser/chooser.h"
 #include "vanguard/marshal/marshal.h"
 #include "vanguard/wave/wave.h"
+#include "vanguard/random/random.h"
+#include "vanguard/utility/utility.h"
 #include "vanguard/sim/loan.h"
 #include "vanguard/sim/sightings.h"
 #include "vanguard/sim/start.h"
@@ -210,6 +212,38 @@ void VanguardAI::choosePlanner()
 		}
 	}
 	const std::string choice = config.text("planner", "kingdom");
+	if(choice == "random")
+	{
+		vanguard::RandomOptions opts;
+		if(const auto seed = config.integer("seed"))
+			opts.seed = static_cast<uint64_t>(*seed);
+		if(const auto econ = config.integer("max_economy_actions"))
+			opts.maxEconomyActions = std::max(0, *econ);
+		if(const auto moves = config.integer("max_move_attempts"))
+			opts.maxMoveAttemptsPerHero = std::max(0, *moves);
+		planner = std::make_unique<vanguard::RandomPlanner>(opts);
+		logAi->info("Vanguard %s: random planner, seed %llu", playerID.toString(), static_cast<unsigned long long>(opts.seed));
+		return;
+	}
+	if(choice == "utility")
+	{
+		vanguard::sim::UtilityOptions opts;
+		if(const auto rounds = config.integer("rounds"))
+			opts.rounds = std::max(1, *rounds);
+		if(const auto caution = config.real("caution"))
+			opts.caution = std::clamp(*caution, 0.1, 0.99);
+		if(const auto strike = config.real("strike"))
+			opts.strikeBar = std::clamp(*strike, 0.1, 1.0);
+		if(const auto slope = config.real("curve_slope"))
+			opts.curveSlope = std::max(0.2, *slope);
+		if(const auto urgency = config.real("urgency"))
+			opts.urgencyWeight = std::max(0.1, *urgency);
+		if(const auto inertia = config.real("inertia"))
+			opts.inertiaWeight = std::max(0.0, *inertia);
+		planner = std::make_unique<vanguard::sim::UtilityPlanner>(makeScout(), std::make_shared<vanguard::sim::RatioOdds>(), opts);
+		logAi->info("Vanguard %s: utility planner, %d rounds a turn, caution %.3f, strike %.3f", playerID.toString(), opts.rounds, opts.caution, opts.strikeBar);
+		return;
+	}
 	if(choice == "wave")
 	{
 		vanguard::sim::WaveOptions opts;
