@@ -280,39 +280,50 @@ std::vector<Aim> CarrySource::propose(const Hero & hero, const Situation & situa
 	int64_t cargo = hero.cargoStrength >= 0 ? hero.cargoStrength : hero.strength;
 	if(cargo <= 0 && !hero.carriesArtifacts)
 		return {};
-	const Hero * leader = nullptr;
+	std::vector<const Hero *> receivers;
 	for(const Hero & h : situation.heroes)
-		if(outranks(h, leader))
-			leader = &h;
-	if(!leader || leader->id == hero.id)
-		return {};
-	if(isBanned(hero, leader->id, leader->tile, situation))
-		return {};
-	if(!hero.stacks.empty() && !leader->stacks.empty())
+		if(h.id != hero.id && outranks(h, &hero))
+			receivers.push_back(&h);
+	std::sort(receivers.begin(), receivers.end(), [](const Hero * a, const Hero * b) {
+		return outranks(*a, b);
+	});
+	const Hero * leader = nullptr;
+	for(const Hero * candidate : receivers)
 	{
-		const std::vector<Shift> shifts = regroup(hero.stacks, leader->stacks, leader->armySlots, hero.keepSlot);
-		int64_t netGain = 0;
-		for(const Shift & shift : shifts)
+		if(isBanned(hero, candidate->id, candidate->tile, situation))
+			continue;
+		int64_t candidateCargo = hero.cargoStrength >= 0 ? hero.cargoStrength : hero.strength;
+		if(!hero.stacks.empty() && !candidate->stacks.empty())
 		{
-			const auto giver = std::find_if(hero.stacks.begin(), hero.stacks.end(), [&](const Stack & s) {
-				return s.slot == shift.from;
-			});
-			if(giver == hero.stacks.end())
-				continue;
-			netGain += shift.count * giver->worth;
-			if(shift.swap)
+			const std::vector<Shift> shifts = regroup(hero.stacks, candidate->stacks, candidate->armySlots, hero.keepSlot);
+			int64_t netGain = 0;
+			for(const Shift & shift : shifts)
 			{
-				const auto receiver = std::find_if(leader->stacks.begin(), leader->stacks.end(), [&](const Stack & s) {
-					return s.slot == shift.to;
+				const auto giver = std::find_if(hero.stacks.begin(), hero.stacks.end(), [&](const Stack & s) {
+					return s.slot == shift.from;
 				});
-				if(receiver != leader->stacks.end())
-					netGain -= receiver->count * receiver->worth;
+				if(giver == hero.stacks.end())
+					continue;
+				netGain += shift.count * giver->worth;
+				if(shift.swap)
+				{
+					const auto receiver = std::find_if(candidate->stacks.begin(), candidate->stacks.end(), [&](const Stack & s) {
+						return s.slot == shift.to;
+					});
+					if(receiver != candidate->stacks.end())
+						netGain -= receiver->count * receiver->worth;
+				}
 			}
+			if(netGain <= 0 && !hero.carriesArtifacts)
+				continue;
+			candidateCargo = std::max<int64_t>(0, netGain);
 		}
-		if(netGain <= 0 && !hero.carriesArtifacts)
-			return {};
-		cargo = std::max<int64_t>(0, netGain);
+		leader = candidate;
+		cargo = candidateCargo;
+		break;
 	}
+	if(!leader)
+		return {};
 	const auto days = situation.view.daysTo(hero.id, leader->tile);
 	if(!days)
 		return {};

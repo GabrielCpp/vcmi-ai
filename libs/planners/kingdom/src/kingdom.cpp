@@ -149,8 +149,6 @@ void Kingdom::march(Game & game, TurnReport & report) const
 					const double there = enemyDanger(hero, aim.tile, prizes, *forecast);
 					if(there > here)
 						aim.losses += (there - here);
-					else if(here > there)
-						aim.worth += (here - there);
 				}
 				aims.insert(aims.end(), proposed.begin(), proposed.end());
 			}
