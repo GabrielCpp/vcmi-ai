@@ -120,7 +120,7 @@ struct TaskState
 	const std::set<ObjectId> & haltedToday;
 	const std::set<Tile> & visitedToday;
 	const std::set<std::pair<ObjectId, int>> & failedBuildsToday;
-	const std::set<std::tuple<ObjectId, int, int, int, int, int, int>> & blockedTargets;
+	const std::set<std::pair<ObjectId, Tile>> & blockedTargets;
 	std::chrono::steady_clock::time_point deadline;
 	HtnDiagnostics & diag;
 
@@ -137,9 +137,9 @@ struct TaskState
 			|| diag.expandedNodes >= options.maxNodes;
 	}
 
-	bool isBlocked(ObjectId heroId, const Tile & fromTile, const Tile & targetTile) const
+	bool isBlocked(ObjectId heroId, const Tile &, const Tile & targetTile) const
 	{
-		return blockedTargets.count(std::make_tuple(heroId, fromTile.x, fromTile.y, fromTile.z, targetTile.x, targetTile.y, targetTile.z)) > 0;
+		return blockedTargets.count({heroId, targetTile}) > 0;
 	}
 
 	void pushFrame()
@@ -211,19 +211,23 @@ std::vector<ScoredTarget> scoreHeroTargets(TaskState & st, size_t heroIdx, const
 			continue;
 
 		const Way * w = st.atlas.way(origin, n);
-		if(!w)
+		const int distCost = w ? w->cost : st.atlas.far(origin, n);
+		if(distCost < 0)
+			continue;
+		const Node hop = w ? n : st.atlas.next(origin, n);
+		if(hop == NoNode || hop == origin)
 			continue;
 
 		double winChance = 1.0;
 		if(p.guard > 0)
 		{
 			winChance = st.odds.chance(heroPower, p.guard);
-			const double required = std::max(st.options.strikeBar, st.options.caution);
+			const double required = isRival ? st.options.strikeBar : st.options.caution;
 			if(winChance < required)
 				continue;
 		}
 
-		const double days = std::max(0.25, static_cast<double>(w->cost) / dailyMp);
+		const double days = std::max(0.25, static_cast<double>(distCost) / dailyMp);
 		double val = placeValue(p, prof.effective);
 		if(p.guard > 0)
 		{
@@ -238,7 +242,7 @@ std::vector<ScoredTarget> scoreHeroTargets(TaskState & st, size_t heroIdx, const
 		const double timeDiscount = std::pow(1.0 + 0.18 * prof.effective.wTempo, days);
 		const double score = val / timeDiscount;
 		if(score > 0.0)
-			out.push_back(ScoredTarget{n, p.tile, score, isRival});
+			out.push_back(ScoredTarget{hop, p.tile, score, isRival});
 	}
 
 	std::sort(out.begin(), out.end(), [](const ScoredTarget & a, const ScoredTarget & b)
@@ -422,7 +426,7 @@ bool decomposeWinOrBreakRival(TaskState & st, int leadIdx)
 	return false;
 }
 
-bool decomposeExpandAndHarvest(TaskState & st)
+bool decomposeExpandAndHarvest(TaskState & st, int leadIdx)
 {
 	if(st.expired())
 		return false;
@@ -430,6 +434,7 @@ bool decomposeExpandAndHarvest(TaskState & st)
 	st.pushFrame();
 
 	bool acted = false;
+	const Node leadNode = leadIdx >= 0 ? st.atlas.campNode(leadIdx) : NoNode;
 	for(size_t hIdx = 0; hIdx < st.start.heroes.size(); ++hIdx)
 	{
 		if(st.expired())
@@ -439,8 +444,28 @@ bool decomposeExpandAndHarvest(TaskState & st)
 		}
 		if(st.heroAssigned.count(hIdx) > 0)
 			continue;
-		const HeroHtnProfile prof = buildHeroHtnProfile(st.start.heroes[hIdx], st.options.weights);
+		const HeroSpec & hero = st.start.heroes[hIdx];
+		const HeroHtnProfile prof = buildHeroHtnProfile(hero, st.options.weights);
 		const auto targets = scoreHeroTargets(st, hIdx, prof, false, false);
+		if(static_cast<int>(hIdx) != leadIdx && leadIdx >= 0 && leadNode != NoNode)
+		{
+			const int64_t transferable = hero.army.total() - hero.army.weakest().strength;
+			const Node origin = st.atlas.campNode(static_cast<int>(hIdx));
+			if(transferable > 0 && origin != NoNode && !st.isBlocked(hero.id, hero.tile, st.start.heroes[static_cast<size_t>(leadIdx)].tile))
+			{
+				const int distToLead = st.atlas.far(origin, leadNode);
+				if(distToLead >= 0)
+				{
+					const double dailyMp = std::max(500.0, static_cast<double>(hero.daily));
+					const double carryDays = std::max(0.25, static_cast<double>(distToLead) / dailyMp);
+					const double carryScore = (static_cast<double>(transferable) * 1.2 * prof.effective.wArmy)
+						/ std::pow(1.0 + 0.18 * prof.effective.wTempo, carryDays);
+					const double harvestScore = targets.empty() ? 0.0 : targets.front().score;
+					if(carryScore > harvestScore)
+						continue;
+				}
+			}
+		}
 		if(!targets.empty())
 		{
 			st.orders.emplace_back(Leg{static_cast<int>(hIdx), targets.front().node, false});
@@ -560,22 +585,29 @@ bool decomposeScoutFrontier(TaskState & st)
 		const double dailyMp = std::max(500.0, static_cast<double>(hero.daily));
 		Node bestLookout = NoNode;
 		double bestScore = 0.0;
-		for(const Way & way : st.atlas.ways(origin))
+		for(Node n = 0; n < st.atlas.size(); ++n)
 		{
-			if(st.claimedNodes.count(way.to) > 0)
+			if(n == origin || st.claimedNodes.count(n) > 0)
 				continue;
-			const NodeInfo & info = st.atlas.node(way.to);
+			const NodeInfo & info = st.atlas.node(n);
 			if(info.kind != NodeKind::Lookout && !info.frontier && info.unseen <= 0)
 				continue;
 			if(st.visitedToday.count(info.tile) > 0 || st.isBlocked(hero.id, hero.tile, info.tile))
 				continue;
-			const double days = std::max(0.25, static_cast<double>(way.cost) / dailyMp);
+			const Way * w = st.atlas.way(origin, n);
+			const int distCost = w ? w->cost : st.atlas.far(origin, n);
+			if(distCost < 0)
+				continue;
+			const Node hop = w ? n : st.atlas.next(origin, n);
+			if(hop == NoNode || hop == origin || st.claimedNodes.count(hop) > 0)
+				continue;
+			const double days = std::max(0.25, static_cast<double>(distCost) / dailyMp);
 			const double val = (static_cast<double>(std::max(1, info.unseen)) * 120.0 + (info.frontier ? 250.0 : 0.0)) * prof.effective.wExplore;
 			const double score = val / std::pow(1.0 + 0.18 * prof.effective.wTempo, days);
 			if(score > bestScore)
 			{
 				bestScore = score;
-				bestLookout = way.to;
+				bestLookout = hop;
 			}
 		}
 		if(bestLookout != NoNode)
@@ -615,7 +647,7 @@ bool decomposeTask(TaskState & st, HtnTaskKind task, int leadIdx, int depth)
 	case HtnTaskKind::WinOrBreakRival:
 		return decomposeWinOrBreakRival(st, leadIdx);
 	case HtnTaskKind::ExpandAndHarvest:
-		return decomposeExpandAndHarvest(st);
+		return decomposeExpandAndHarvest(st, leadIdx);
 	case HtnTaskKind::ConsolidateFleet:
 		return decomposeConsolidateFleet(st, leadIdx);
 	case HtnTaskKind::ScoutFrontier:
@@ -670,6 +702,23 @@ std::vector<Order> HtnPlanner::planDayWithAtlas(const Start & start, const Atlas
 		visitedToday_.clear();
 		failedBuildsToday_.clear();
 		lastDay_ = start.day;
+	}
+
+	for(const HeroSpec & h : start.heroes)
+	{
+		const int64_t armyNow = h.army.total();
+		auto it = lastHeroArmy_.find(h.id);
+		if(it != lastHeroArmy_.end() && armyNow > it->second)
+		{
+			for(auto bt = blockedTargets_.begin(); bt != blockedTargets_.end(); )
+			{
+				if(bt->first == h.id)
+					bt = blockedTargets_.erase(bt);
+				else
+					++bt;
+			}
+		}
+		lastHeroArmy_[h.id] = armyNow;
 	}
 
 	const int leadIdx = findLeadHero(start);
@@ -745,16 +794,7 @@ TurnReport HtnPlanner::takeTurn(Game & game)
 			{
 				if(stp->result == MoveResult::Stuck)
 				{
-					Tile fromTile = stp->aim.tile;
-					for(const HeroSpec & h : st.heroes)
-					{
-						if(h.id == stp->aim.hero)
-						{
-							fromTile = h.tile;
-							break;
-						}
-					}
-					if(blockedTargets_.insert(std::make_tuple(stp->aim.hero, fromTile.x, fromTile.y, fromTile.z, stp->aim.tile.x, stp->aim.tile.y, stp->aim.tile.z)).second)
+					if(blockedTargets_.insert({stp->aim.hero, stp->aim.tile}).second)
 						++blockedCount;
 				}
 				else if(stp->result == MoveResult::Halted)
