@@ -307,7 +307,7 @@ std::vector<Aim> ExploreSource::propose(const Hero & hero, const Situation & sit
 			aim.hero = hero.id;
 			aim.target = NoObject;
 			aim.tile = t;
-			aim.days = *days;
+			aim.days = *days + count * StepDays;
 			aim.worth = worth;
 			if(!found || aim.rate() > best.rate() || (aim.rate() == best.rate() && scanBefore(t, best.tile)))
 			{

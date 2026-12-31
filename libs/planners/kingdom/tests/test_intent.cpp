@@ -1146,7 +1146,7 @@ TEST(ExploreSource, ValuesRemainingFogWhenNoEnemyTownVisible)
 	ASSERT_FALSE(hiddenAims.empty());
 	const auto expectedDays = game.daysTo(heroes[0].id, hiddenAims[0].tile);
 	ASSERT_TRUE(expectedDays.has_value());
-	EXPECT_DOUBLE_EQ(hiddenAims[0].days, *expectedDays);
+	EXPECT_GT(hiddenAims[0].days, *expectedDays);
 
 	std::vector<Prize> withEnemyTown = prizes;
 	Prize enemyTown;
