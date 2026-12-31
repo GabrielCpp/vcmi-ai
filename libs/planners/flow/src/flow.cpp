@@ -296,6 +296,7 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 	if(week != lastWeek_)
 	{
 		visitedThisWeek_.clear();
+		blockedTargets_.clear();
 		lastWeek_ = week;
 	}
 
@@ -791,9 +792,6 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 				orders.emplace_back(Leg{a.heroIdx, hop, false});
 		}
 	}
-
-	if(bestFlow.assignments.empty() && haltedToday_.empty() && visitedToday_.empty() && !blockedTargets_.empty())
-		blockedTargets_.clear();
 
 	diagnostics_.totalObjective = bestObj;
 	diagnostics_.lastOrders = orders;
