@@ -321,10 +321,29 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 	const int heroCount = static_cast<int>(start.heroes.size());
 	const int effectiveHeroCap = (start.rules.heroCap > 0) ? std::min(options_.maxHeroes, start.rules.heroCap) : options_.maxHeroes;
 	const int callGroup = mutexId++;
+	int64_t dailyGoldIncome = 0;
+	for(const TownSpec & t : start.towns)
+	{
+		if(!t.held)
+			continue;
+		for(const BuildingSpec & b : t.buildings)
+		{
+			if(b.built)
+				dailyGoldIncome += std::max<int64_t>(0, b.daily[Res::Gold]);
+		}
+	}
+	for(const PlaceSpec & p : start.places)
+	{
+		if(p.owner == Owner::Us)
+			dailyGoldIncome += std::max<int64_t>(0, p.gift.daily[Res::Gold]);
+	}
 	const double hireTownScale = std::sqrt(static_cast<double>(heldTowns));
 	const double hireCrowdDecay = std::pow(0.82, std::max(0, heroCount - heldTowns));
 	const double hireCostGold = static_cast<double>(std::max<int64_t>(0, start.rules.hireCost[Res::Gold]));
-	const double hireValue = 3200.0 * hireTownScale * hireCrowdDecay * (0.6 + 0.4 * options_.weights.logisticsWeight);
+	const double hireIncomeScale = (hireCostGold > 0.0 && dailyGoldIncome > 0)
+		? std::clamp(std::sqrt((static_cast<double>(dailyGoldIncome) / hireCostGold) / 0.8), 1.0, 1.5)
+		: 1.0;
+	const double hireValue = 3200.0 * hireTownScale * hireCrowdDecay * hireIncomeScale * (0.6 + 0.4 * options_.weights.logisticsWeight);
 	double bestGoldBlockedNpv = 0.0;
 	int64_t bestGoldBlockedGold = 0;
 	double bestResBlockedNpv = 0.0;
