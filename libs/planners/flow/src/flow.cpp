@@ -297,6 +297,7 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 	{
 		visitedThisWeek_.clear();
 		blockedTargets_.clear();
+		stuckTiles_.clear();
 		lastWeek_ = week;
 	}
 
@@ -469,6 +470,8 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 			continue;
 		if(visitedThisWeek_.count(p.tile) > 0)
 			continue;
+		if(stuckTiles_.count(p.tile) > 0)
+			continue;
 		const Node n = atlas.placeNode(static_cast<int>(pi));
 		if(n == NoNode)
 			continue;
@@ -495,6 +498,8 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 		if(info.kind != NodeKind::Lookout && !info.frontier && info.unseen <= 0)
 			continue;
 		if(visitedToday_.count(info.tile) > 0)
+			continue;
+		if(stuckTiles_.count(info.tile) > 0)
 			continue;
 		bool blockedForAll = !start.heroes.empty();
 		for(const HeroSpec & h : start.heroes)
@@ -649,7 +654,7 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 				if(hopNode != NoNode && hopNode != origin)
 				{
 					const NodeInfo & hopInfo = atlas.node(hopNode);
-					if(blockedTargets_.count({hero.id, hopInfo.tile}) > 0)
+					if(blockedTargets_.count({hero.id, hopInfo.tile}) > 0 || stuckTiles_.count(hopInfo.tile) > 0)
 						continue;
 					if(visitedToday_.count(hopInfo.tile) > 0 && hopInfo.kind == NodeKind::Place && atlas.place(hopNode)->owner == Owner::Other)
 						continue;
@@ -826,7 +831,9 @@ TurnReport FlowPlanner::takeTurn(Game & game)
 			{
 				if(stp->result == MoveResult::Stuck)
 				{
-					if(blockedTargets_.insert({stp->aim.hero, stp->aim.tile}).second)
+					const bool addedTile = stuckTiles_.insert(stp->aim.tile).second;
+					const bool addedHero = blockedTargets_.insert({stp->aim.hero, stp->aim.tile}).second;
+					if(addedTile || addedHero)
 						++blockedCount;
 				}
 				else if(stp->result == MoveResult::Halted)

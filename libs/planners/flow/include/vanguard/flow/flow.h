@@ -82,6 +82,7 @@ private:
 	std::set<ObjectId> haltedToday_;
 	std::set<Tile> visitedToday_;
 	std::set<Tile> visitedThisWeek_;
+	std::set<Tile> stuckTiles_;
 	std::set<std::pair<ObjectId, int>> failedBuildsToday_;
 	std::set<std::pair<ObjectId, Tile>> blockedTargets_;
 	std::set<std::pair<ObjectId, Tile>> visitedPerHero_;
