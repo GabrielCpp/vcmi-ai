@@ -2250,4 +2250,82 @@ TEST(WavePlannerTest, DwellingOutranksMageGuild2WhenPostCapitolUnderFourDwelling
 	EXPECT_EQ(options.front().goalBuilding, 33);
 }
 
+TEST(WavePlannerTest, Day30LeadSkipsHighAttritionNonCriticalNeutralFight)
+{
+	Start s = makeBaseStart(32, 16);
+	s.day = 30;
+	s.purse = Resources{};
+	s.heroes[0].tile = Tile{4, 4, 0};
+	s.heroes[0].army = Army{};
+	join(s.heroes[0].army, Troop{2, 13000});
+	s.heroes[0].might = 1.0;
+
+	PlaceSpec bloodyPile;
+	bloodyPile.id = 970;
+	bloodyPile.tile = Tile{8, 4, 0};
+	bloodyPile.kind = "gold";
+	bloodyPile.seen = true;
+	bloodyPile.guard = 9500;
+	bloodyPile.gift.once[Res::Gold] = 1000;
+	s.places.push_back(bloodyPile);
+
+	WavePlanner planner([s]() { return s; }, std::make_shared<RatioOdds>());
+	(void)planner.planDay(s);
+	for(const WaveStep & st : planner.lastDiagnostics().primaryPlan.steps)
+	{
+		EXPECT_NE(st.tile, bloodyPile.tile);
+	}
+}
+
+TEST(WavePlannerTest, LeadHoldsWalledTownWhenHomeThreatExceedsOneAndHalfForce)
+{
+	Start s = makeBaseStart(32, 16);
+	s.day = 39;
+	s.purse = Resources{};
+	s.heroes[0].tile = s.towns[0].tile;
+	s.heroes[0].army = Army(20000);
+	s.heroes[0].might = 1.0;
+	s.heroes[0].daily = 2000;
+	s.heroes[0].points = 2000;
+
+	BuildingSpec fort;
+	fort.id = 8;
+	fort.name = "Fort";
+	fort.built = true;
+	fort.fort = 1;
+	s.towns[0].buildings.push_back(fort);
+
+	PlaceSpec nearbyPile;
+	nearbyPile.id = 980;
+	nearbyPile.tile = Tile{s.towns[0].tile.x + 2, s.towns[0].tile.y, 0};
+	nearbyPile.kind = "gold";
+	nearbyPile.seen = true;
+	nearbyPile.gift.once[Res::Gold] = 5000;
+	s.places.push_back(nearbyPile);
+
+	PlaceSpec rival;
+	rival.id = 981;
+	rival.tile = Tile{s.towns[0].tile.x + 10, s.towns[0].tile.y, 0};
+	rival.kind = "rival";
+	rival.owner = Owner::Other;
+	rival.seen = true;
+	rival.guard = 90000;
+	rival.reach = 800;
+	s.places.push_back(rival);
+
+	WavePlanner planner([s]() { return s; }, std::make_shared<RatioOdds>());
+	const std::vector<Order> orders = planner.planDay(s);
+
+	bool leadLeftHome = false;
+	for(const Order & ord : orders)
+	{
+		if(const auto * leg = std::get_if<Leg>(&ord))
+		{
+			if(leg->captain == 0)
+				leadLeftHome = true;
+		}
+	}
+	EXPECT_FALSE(leadLeftHome);
+}
+
 }

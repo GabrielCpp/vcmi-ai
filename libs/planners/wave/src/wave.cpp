@@ -3786,7 +3786,7 @@ std::vector<Order> WavePlanner::planDayWithAtlas(const Start & start, const Atla
 							continue;
 
 						const bool isCriticalFight = nv.isRivalHero || nv.isHub || (nv.dailyGold >= 1000.0 && pos.day <= 10);
-						if(!isCriticalFight && pos.day <= 21 && curMass > 0.0 && surv.totalLossMass > 0.35 * curMass)
+						if(!isCriticalFight && curMass > 0.0 && surv.totalLossMass > 0.35 * curMass)
 							continue;
 
 						if(stepIdx == 0 && legDays <= 1.10 && !nv.isRivalHero)
@@ -4380,7 +4380,36 @@ std::vector<Order> WavePlanner::planDayWithAtlas(const Start & start, const Atla
 	{
 		const Captain & lead = pos.captains[leadIdx];
 		const WaveStep & firstStep = primaryPlan.steps.front();
-		if(overnightHoldTownTiles_.count(atlas.node(lead.at).tile) == 0 || primaryPlan.actionKind == WaveActionKind::FrontierIntercept)
+		const double leadForceNow = std::max(leadEffectiveForce, static_cast<double>(lead.army.total()) * leadCombatMight);
+		const int leadHomeSeat = (lead.at != NoNode) ? atlas.seatAt(lead.at) : -1;
+		const bool leadInOwnedWalledTown = (leadHomeSeat >= 0
+			&& rulebook.holds(pos, leadHomeSeat)
+			&& wallFortTier(start, pos, leadHomeSeat) >= 1);
+		const int64_t homeThreat2 = leadInOwnedWalledTown ? threat.danger(lead.at, 2) : 0;
+		const bool holdWallsAgainstLethalThreat = leadInOwnedWalledTown
+			&& homeThreat2 > 0
+			&& static_cast<double>(homeThreat2) > 1.5 * leadForceNow
+			&& firstStep.node != lead.at
+			&& primaryPlan.actionKind != WaveActionKind::FrontierIntercept;
+		const bool stepIsLethalTarget = (firstStep.node != NoNode
+			&& firstStep.node != lead.at
+			&& static_cast<double>(threat.danger(firstStep.node, 1)) > leadForceNow);
+		if(holdWallsAgainstLethalThreat)
+		{
+			if(stationedHolderAtSeat(atlas, pos, leadHomeSeat) < 0 && !lead.garrisoned)
+				orders.push_back(Station{leadIdx, leadHomeSeat, true});
+			overnightHoldTownTiles_.insert(atlas.node(lead.at).tile);
+		}
+		else if(stepIsLethalTarget)
+		{
+			if(leadInOwnedWalledTown)
+			{
+				if(stationedHolderAtSeat(atlas, pos, leadHomeSeat) < 0 && !lead.garrisoned)
+					orders.push_back(Station{leadIdx, leadHomeSeat, true});
+				overnightHoldTownTiles_.insert(atlas.node(lead.at).tile);
+			}
+		}
+		else if(overnightHoldTownTiles_.count(atlas.node(lead.at).tile) == 0 || primaryPlan.actionKind == WaveActionKind::FrontierIntercept)
 		{
 			if(firstStep.shopPlace >= 0 && !firstStep.shopArtifact.empty())
 				orders.push_back(Shop{leadIdx, firstStep.shopPlace, firstStep.shopArtifact});
