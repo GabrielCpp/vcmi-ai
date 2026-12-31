@@ -76,6 +76,12 @@ public:
 	std::vector<Aim> propose(const Hero & hero, const Situation & situation) const override;
 };
 
+class CarrySource : public AimSource
+{
+public:
+	std::vector<Aim> propose(const Hero & hero, const Situation & situation) const override;
+};
+
 std::vector<Aim> rank(std::vector<Aim> aims);
 std::vector<Aim> post(const std::vector<Aim> & ranked);
 

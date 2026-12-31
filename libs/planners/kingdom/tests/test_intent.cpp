@@ -742,3 +742,77 @@ TEST(Outlay, GarrisonsLeaveTheHirePriceWhileUnderTheHeroCap)
 	full.free = gold(3000);
 	EXPECT_EQ(Outlay::garrisons({town}, 4, full), (std::vector<Purchase>{Recruit{3, 1, 10}}));
 }
+
+TEST(CarrySource, CarriesFromWeakerHeroToStrongestLeaderOnly)
+{
+	ScriptedOptions options;
+	options.tilesPerDay = 4;
+	options.sight = 20;
+	ScriptedGame game({
+		"########",
+		"#H..H..#",
+		"########",
+	}, options);
+	const std::vector<Hero> base = game.heroes();
+	ASSERT_EQ(base.size(), 2u);
+	std::vector<Hero> heroes = base;
+	heroes[0].strength = 10000;
+	heroes[1].strength = 4000;
+	const Land land = survey(game);
+	const std::vector<Prize> prizes;
+	const std::vector<Guard> guards;
+	const std::vector<Town> towns;
+	const StrengthForecast forecast;
+	const Yield yield;
+	std::set<Ban> banned;
+	const Situation situation{game, land, prizes, guards, towns, NoDwellings, heroes, gold(0), forecast, yield, banned};
+
+	EXPECT_TRUE(CarrySource().propose(heroes[0], situation).empty());
+	const std::vector<Aim> aims = CarrySource().propose(heroes[1], situation);
+	ASSERT_EQ(aims.size(), 1u);
+	EXPECT_EQ(aims[0].kind, AimKind::Carry);
+	EXPECT_EQ(aims[0].hero, heroes[1].id);
+	EXPECT_EQ(aims[0].target, heroes[0].id);
+	EXPECT_NEAR(aims[0].worth, 4000.0 * GoldPerStrength * 0.4, 1e-6);
+
+	banned.insert(Ban{heroes[1].id, heroes[0].id, heroes[0].tile});
+	EXPECT_TRUE(CarrySource().propose(heroes[1], situation).empty());
+}
+
+TEST(CarrySource, ScalesWorthContinuouslyWithStrengthShare)
+{
+	ScriptedOptions options;
+	options.tilesPerDay = 4;
+	options.sight = 20;
+	ScriptedGame game({
+		"########",
+		"#H..H..#",
+		"########",
+	}, options);
+	const std::vector<Hero> base = game.heroes();
+	ASSERT_EQ(base.size(), 2u);
+	const Land land = survey(game);
+	const std::vector<Prize> prizes;
+	const std::vector<Guard> guards;
+	const std::vector<Town> towns;
+	const StrengthForecast forecast;
+	const Yield yield;
+	const std::set<Ban> banned;
+
+	std::vector<Hero> scout = base;
+	scout[0].strength = 10000;
+	scout[1].strength = 200;
+	const Situation scoutSit{game, land, prizes, guards, towns, NoDwellings, scout, gold(0), forecast, yield, banned};
+	const auto scoutAims = CarrySource().propose(scout[1], scoutSit);
+	ASSERT_EQ(scoutAims.size(), 1u);
+
+	std::vector<Hero> courier = base;
+	courier[0].strength = 10000;
+	courier[1].strength = 5000;
+	const Situation courierSit{game, land, prizes, guards, towns, NoDwellings, courier, gold(0), forecast, yield, banned};
+	const auto courierAims = CarrySource().propose(courier[1], courierSit);
+	ASSERT_EQ(courierAims.size(), 1u);
+
+	EXPECT_LT(scoutAims[0].worth, 5.0);
+	EXPECT_GT(courierAims[0].worth, 1000.0);
+}

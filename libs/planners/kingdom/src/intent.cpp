@@ -257,6 +257,45 @@ std::vector<Aim> ExploreSource::propose(const Hero & hero, const Situation & sit
 	return aims;
 }
 
+std::vector<Aim> CarrySource::propose(const Hero & hero, const Situation & situation) const
+{
+	if(hero.strength <= 0)
+		return {};
+	const Hero * leader = nullptr;
+	for(const Hero & h : situation.heroes)
+		if(outranks(h, leader))
+			leader = &h;
+	if(!leader || leader->id == hero.id)
+		return {};
+	if(isBanned(hero, leader->id, leader->tile, situation))
+		return {};
+	const auto days = situation.view.daysTo(hero.id, leader->tile);
+	if(!days)
+		return {};
+	const double share = static_cast<double>(hero.strength) / static_cast<double>(std::max<int64_t>(1, leader->strength));
+	double worth = static_cast<double>(hero.strength) * GoldPerStrength * share;
+	const std::set<int> reachable = reachableTerritories(*leader, situation);
+	const int from = situation.land.territoryAt(leader->tile);
+	for(const Gate & gate : situation.land.gates)
+	{
+		if(!situation.view.daysTo(leader->id, gate.tile))
+			continue;
+		if(situation.forecast.meet(leader->strength, gate.strength).win)
+			continue;
+		if(!situation.forecast.meet(leader->strength + hero.strength, gate.strength).win)
+			continue;
+		worth += situation.yield.behind(gate, from, situation.land, situation.prizes, *days, reachable);
+	}
+	Aim aim;
+	aim.kind = AimKind::Carry;
+	aim.hero = hero.id;
+	aim.target = leader->id;
+	aim.tile = leader->tile;
+	aim.days = *days;
+	aim.worth = worth;
+	return {aim};
+}
+
 std::vector<Aim> rank(std::vector<Aim> aims)
 {
 	aims.erase(std::remove_if(aims.begin(), aims.end(), [](const Aim & a) {

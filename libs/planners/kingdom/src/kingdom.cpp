@@ -126,7 +126,9 @@ void Kingdom::march(Game & game, TurnReport & report) const
 
 			Step step;
 			step.aim = aim;
-			step.result = game.moveToward(aim.hero, aim.tile);
+			step.result = aim.kind == AimKind::Carry
+				? game.carry(aim.hero, aim.target)
+				: game.moveToward(aim.hero, aim.tile);
 			switch(step.result)
 			{
 			case MoveResult::Arrived:
@@ -141,7 +143,7 @@ void Kingdom::march(Game & game, TurnReport & report) const
 					if(!step.garrisonTaken)
 						banned.insert(Ban{aim.hero, aim.target, aim.tile});
 				}
-				if(aim.kind == AimKind::Explore || aim.kind == AimKind::Enlist)
+				if(aim.kind == AimKind::Explore || aim.kind == AimKind::Enlist || aim.kind == AimKind::Carry)
 					banned.insert(Ban{aim.hero, aim.target, aim.tile});
 				break;
 			case MoveResult::OnTheWay:
@@ -171,6 +173,7 @@ Kingdom makeKingdom()
 	sources.push_back(std::make_unique<GatherSource>());
 	sources.push_back(std::make_unique<EnlistSource>());
 	sources.push_back(std::make_unique<ExploreSource>());
+	sources.push_back(std::make_unique<CarrySource>());
 	Yield yield;
 	yield.horizonDays = 28;
 	return Kingdom(std::make_unique<StrengthForecast>(), yield, std::move(sources));
