@@ -872,4 +872,60 @@ TEST(FlowPlannerTest, CarriesLargeReinforcementToStrongLeadHero)
 	EXPECT_TRUE(carried);
 }
 
+TEST(FlowPlannerTest, PerHeroFeasiblePlaceSelectionDoesNotEvictSafeNearbyTarget)
+{
+	Start st;
+	st.day = 20;
+	st.ground.size = {20, 12, 1};
+	const size_t n = 20 * 12;
+	st.ground.step.assign(n, 100);
+	st.ground.road.assign(n, 100);
+	st.ground.seen.assign(n, 1);
+	st.ground.sides.assign(n, 0xFF);
+
+	HeroSpec hero;
+	hero.id = 1;
+	hero.tile = {2, 2, 0};
+	hero.daily = 1500;
+	hero.might = 1.0;
+	hero.army = Army(5000);
+	st.heroes.push_back(hero);
+
+	for(int i = 0; i < 6; ++i)
+	{
+		PlaceSpec strong;
+		strong.id = 100 + i;
+		strong.tile = {14 + (i % 5), 8 + (i / 5), 0};
+		strong.seen = true;
+		strong.zone = true;
+		strong.guard = 50000;
+		strong.gift.once[Res::Gold] = 5000;
+		st.places.push_back(strong);
+	}
+
+	PlaceSpec safe;
+	safe.id = 200;
+	safe.tile = {4, 2, 0};
+	safe.seen = true;
+	safe.guard = 0;
+	safe.gift.once[Res::Gold] = 500;
+	st.places.push_back(safe);
+
+	Atlas atlas(st);
+	FlowOptions opts;
+	opts.maxTargets = 4;
+	FlowPlanner planner([&]() { return st; }, std::make_shared<RatioOdds>(), opts);
+	const auto orders = planner.planDayWithAtlas(st, atlas);
+	bool tookSafe = false;
+	for(const Order & o : orders)
+	{
+		if(const auto * leg = std::get_if<Leg>(&o))
+		{
+			if(leg->to != NoNode && atlas.node(leg->to).tile == safe.tile)
+				tookSafe = true;
+		}
+	}
+	EXPECT_TRUE(tookSafe);
+}
+
 }

@@ -487,6 +487,14 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 		}
 	}
 
+	int64_t maxActiveHeroPower = 0;
+	for(const HeroSpec & hero : start.heroes)
+	{
+		if(haltedToday_.count(hero.id) > 0)
+			continue;
+		maxActiveHeroPower = std::max(maxActiveHeroPower, static_cast<int64_t>(heroForceOf(hero)));
+	}
+
 	std::vector<FlowTarget> targets;
 	for(size_t pi = 0; pi < start.places.size(); ++pi)
 	{
@@ -501,6 +509,12 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 			continue;
 		if(stuckTiles_.count(p.tile) > 0)
 			continue;
+		if(p.guard > 0 && maxActiveHeroPower > 0)
+		{
+			const double minProb = (p.owner == Owner::Other) ? options_.strikeBar : options_.caution;
+			if(odds_->chance(maxActiveHeroPower, p.guard) < minProb)
+				continue;
+		}
 		const Node n = atlas.placeNode(static_cast<int>(pi));
 		if(n == NoNode)
 			continue;
