@@ -230,6 +230,8 @@ private:
 	std::set<std::tuple<int, int, int, bool>> completedStationKitToday_;
 	std::set<std::pair<int, Tile>> stuckHeroTilesToday_;
 	std::set<Tile> claimedTilesToday_;
+	std::map<int, Tile> prevHeroPositions_;
+	int heroLossCooldownUntilDay_ = -1;
 };
 
 }

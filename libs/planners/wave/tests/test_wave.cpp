@@ -314,7 +314,7 @@ TEST(WavePlannerTest, SpanningTreeCohortWaveRelaysDistantRearGarrisonToFrontierH
 	for(const Order & ord : orders)
 	{
 		if(const auto * kit = std::get_if<Kit>(&ord))
-			if(kit->captain == 1 && kit->seat == 0 && kit->fullMobilize)
+			if(kit->captain == 1 && kit->seat == 0 && !kit->fullMobilize)
 				kittedRear = true;
 		if(const auto * leg = std::get_if<Leg>(&ord))
 			if(leg->captain == 1)
@@ -1041,6 +1041,19 @@ TEST(WavePlannerTest, MageGuild2To5RanksPositiveOnceCityHallIncomeIsOnlineAndSta
 	mg1.built = true;
 	mg1.guild = 1;
 	s.towns[0].buildings.push_back(mg1);
+
+	for(int d = 0; d < 4; ++d)
+	{
+		BuildingSpec dw;
+		dw.id = 30 + d;
+		dw.name = "Dwelling " + std::to_string(d + 1);
+		dw.built = true;
+		dw.level = d;
+		dw.growth = 6;
+		dw.unitStrength = 100 * (d + 1);
+		dw.unitCost[Res::Gold] = 100 * (d + 1);
+		s.towns[0].buildings.push_back(dw);
+	}
 
 	for(int lvl = 2; lvl <= 4; ++lvl)
 	{
@@ -1962,6 +1975,279 @@ TEST(WavePlannerTest, TakeTurnFiltersFailedKitAndStationSameDay)
 	planner.takeTurn(stage);
 	EXPECT_LE(stage.kitCalls, 1);
 	EXPECT_LE(stage.stationCalls, 1);
+}
+
+TEST(WavePlannerTest, ScoutSkipsThreatenedUnguardedTarget)
+{
+	Start s = makeBaseStart(32, 16);
+	s.day = 16;
+	s.purse = Resources{};
+	s.heroes[0].tile = Tile{2, 2, 0};
+	s.heroes[0].army = Army(20000);
+	s.heroes[0].level = 6;
+
+	HeroSpec secHero;
+	secHero.id = 200;
+	secHero.tile = Tile{2, 12, 0};
+	secHero.daily = 1600;
+	secHero.points = 1600;
+	secHero.army = Army(12000);
+	secHero.level = 4;
+	s.heroes.push_back(secHero);
+
+	HeroSpec scout;
+	scout.id = 201;
+	scout.tile = Tile{10, 8, 0};
+	scout.daily = 2000;
+	scout.points = 2000;
+	scout.army = Army(500);
+	s.heroes.push_back(scout);
+
+	PlaceSpec dangerMine;
+	dangerMine.id = 901;
+	dangerMine.tile = Tile{13, 8, 0};
+	dangerMine.kind = "mine";
+	dangerMine.seen = true;
+	dangerMine.gift.daily[Res::Gold] = 1000;
+	s.places.push_back(dangerMine);
+
+	PlaceSpec rival;
+	rival.id = 902;
+	rival.tile = Tile{20, 8, 0};
+	rival.kind = "rival";
+	rival.owner = Owner::Other;
+	rival.seen = true;
+	rival.guard = 50000;
+	rival.reach = 500;
+	s.places.push_back(rival);
+
+	s.ground.seen.assign(s.ground.seen.size(), 1);
+
+	WavePlanner planner([s]() { return s; }, std::make_shared<RatioOdds>());
+	const std::vector<Order> orders = planner.planDay(s);
+
+	for(const Order & ord : orders)
+	{
+		if(const auto * leg = std::get_if<Leg>(&ord))
+		{
+			if(leg->captain == 2)
+			{
+				Atlas atlas(s);
+				EXPECT_NE(atlas.node(leg->to).tile, dangerMine.tile);
+			}
+		}
+	}
+}
+
+TEST(WavePlannerTest, KitFullMobilizeBlockedForScoutAndThreatenedHome)
+{
+	Start s = makeBaseStart(28, 12);
+	s.day = 18;
+	s.purse = Resources{};
+	s.purse[Res::Gold] = 6000;
+	s.towns[0].garrison = Army(9000);
+	s.heroes[0].tile = Tile{18, 2, 0};
+	s.heroes[0].army = Army(20000);
+	s.heroes[0].level = 6;
+
+	HeroSpec secHero;
+	secHero.id = 200;
+	secHero.tile = Tile{12, 8, 0};
+	secHero.daily = 1600;
+	secHero.points = 1600;
+	secHero.army = Army(12000);
+	secHero.level = 4;
+	s.heroes.push_back(secHero);
+
+	HeroSpec scout;
+	scout.id = 201;
+	scout.tile = s.towns[0].tile;
+	scout.daily = 2000;
+	scout.points = 2000;
+	scout.army = Army(500);
+	s.heroes.push_back(scout);
+
+	WavePlanner planner([s]() { return s; }, std::make_shared<RatioOdds>());
+	const std::vector<Order> orders = planner.planDay(s);
+	for(const Order & ord : orders)
+	{
+		if(const auto * k = std::get_if<Kit>(&ord))
+		{
+			if(k->captain == 2)
+			{
+				EXPECT_FALSE(k->fullMobilize);
+			}
+		}
+	}
+
+	Start threatened = makeBaseStart(28, 12);
+	threatened.day = 18;
+	threatened.purse = Resources{};
+	threatened.towns[0].garrison = Army(9000);
+	threatened.heroes[0].tile = threatened.towns[0].tile;
+	threatened.heroes[0].army = Army(15000);
+	threatened.heroes[0].level = 6;
+
+	PlaceSpec rp;
+	rp.id = 950;
+	rp.tile = Tile{threatened.towns[0].tile.x + 12, threatened.towns[0].tile.y, 0};
+	rp.kind = "rival";
+	rp.owner = Owner::Other;
+	rp.seen = true;
+	rp.guard = 10000;
+	rp.reach = 800;
+	threatened.places.push_back(rp);
+
+	WavePlanner planner2([threatened]() { return threatened; }, std::make_shared<RatioOdds>());
+	const std::vector<Order> orders2 = planner2.planDay(threatened);
+	for(const Order & ord : orders2)
+	{
+		if(const auto * k = std::get_if<Kit>(&ord))
+		{
+			if(k->captain == 0 && k->seat == 0)
+			{
+				EXPECT_FALSE(k->fullMobilize);
+			}
+		}
+	}
+}
+
+TEST(WavePlannerTest, HeroHireCooldownAfterLossNearHome)
+{
+	Start day1 = makeBaseStart(32, 16);
+	day1.day = 20;
+	day1.purse = Resources{};
+	day1.purse[Res::Gold] = 10000;
+	day1.heroes[0].tile = Tile{2, 8, 0};
+	day1.heroes[0].army = Army(20000);
+
+	BuildingSpec capitol;
+	capitol.id = 13;
+	capitol.name = "Capitol";
+	capitol.built = true;
+	capitol.daily[Res::Gold] = 4000;
+	day1.towns[0].buildings.push_back(capitol);
+
+	BuildingSpec tavern;
+	tavern.id = 5;
+	tavern.name = "Tavern";
+	tavern.built = true;
+	day1.towns[0].buildings.push_back(tavern);
+	day1.towns[0].tavernEmpty = false;
+
+	HeroSpec doomedScout;
+	doomedScout.id = 301;
+	doomedScout.tile = Tile{day1.towns[0].tile.x + 5, day1.towns[0].tile.y, 0};
+	doomedScout.daily = 1600;
+	doomedScout.points = 1600;
+	doomedScout.army = Army(500);
+	day1.heroes.push_back(doomedScout);
+
+	PlaceSpec enemy;
+	enemy.id = 960;
+	enemy.tile = Tile{day1.towns[0].tile.x + 12, day1.towns[0].tile.y, 0};
+	enemy.kind = "rival";
+	enemy.owner = Owner::Other;
+	enemy.seen = true;
+	enemy.guard = 50000;
+	enemy.reach = 500;
+	day1.places.push_back(enemy);
+
+	WavePlanner planner([day1]() { return day1; }, std::make_shared<RatioOdds>());
+	(void)planner.planDay(day1);
+
+	Start day2 = day1;
+	day2.day = 21;
+	day2.heroes.pop_back();
+	const std::vector<Order> ordersDay2 = planner.planDay(day2);
+
+	bool hiredReplacement = false;
+	for(const Order & ord : ordersDay2)
+	{
+		if(std::holds_alternative<Call>(ord))
+			hiredReplacement = true;
+	}
+	EXPECT_FALSE(hiredReplacement);
+
+	Start day5 = day2;
+	day5.day = 24;
+	const std::vector<Order> ordersDay5 = planner.planDay(day5);
+	bool hiredAfterCooldown = false;
+	for(const Order & ord : ordersDay5)
+	{
+		if(std::holds_alternative<Call>(ord))
+			hiredAfterCooldown = true;
+	}
+	EXPECT_TRUE(hiredAfterCooldown);
+}
+
+TEST(WavePlannerTest, DwellingOutranksMageGuild2WhenPostCapitolUnderFourDwellings)
+{
+	Start s = makeBaseStart(20, 8);
+	s.day = 25;
+	s.purse = Resources{};
+	s.purse[Res::Gold] = 10000;
+
+	BuildingSpec capitol;
+	capitol.id = 13;
+	capitol.name = "Capitol";
+	capitol.built = true;
+	capitol.daily[Res::Gold] = 4000;
+	s.towns[0].buildings.push_back(capitol);
+	s.purse[Res::Wood] = 20;
+	s.purse[Res::Ore] = 20;
+	s.purse[Res::Mercury] = 10;
+	s.purse[Res::Sulfur] = 10;
+	s.purse[Res::Crystal] = 10;
+	s.purse[Res::Gems] = 10;
+
+	BuildingSpec mg1;
+	mg1.id = 0;
+	mg1.name = "Mage Guild 1";
+	mg1.built = true;
+	mg1.guild = 1;
+	s.towns[0].buildings.push_back(mg1);
+
+	BuildingSpec mg2;
+	mg2.id = 1;
+	mg2.name = "Mage Guild 2";
+	mg2.guild = 2;
+	mg2.replaces = 0;
+	mg2.cost[Res::Gold] = 1000;
+	mg2.cost[Res::Wood] = 5;
+	mg2.cost[Res::Ore] = 5;
+	s.towns[0].buildings.push_back(mg2);
+
+	BuildingSpec dw1;
+	dw1.id = 30;
+	dw1.name = "Level 1 Dwelling";
+	dw1.built = true;
+	dw1.level = 0;
+	dw1.growth = 14;
+	dw1.unitStrength = 60;
+	dw1.unitCost[Res::Gold] = 60;
+	s.towns[0].buildings.push_back(dw1);
+
+	BuildingSpec dw4;
+	dw4.id = 33;
+	dw4.name = "Level 4 Dwelling";
+	dw4.built = false;
+	dw4.level = 3;
+	dw4.growth = 4;
+	dw4.unitStrength = 700;
+	dw4.unitCost[Res::Gold] = 400;
+	dw4.cost[Res::Gold] = 2000;
+	dw4.cost[Res::Wood] = 5;
+	dw4.cost[Res::Ore] = 5;
+	s.towns[0].buildings.push_back(dw4);
+
+	Atlas atlas(s);
+	RatioOdds odds;
+	Rulebook rules(atlas, odds);
+	const Position pos = first(atlas, 1);
+	const auto options = WavePlanner::rankBuildingChains(s, pos, rules, 21.0, 0);
+	ASSERT_FALSE(options.empty());
+	EXPECT_EQ(options.front().goalBuilding, 33);
 }
 
 }

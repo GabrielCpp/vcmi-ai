@@ -1396,6 +1396,7 @@ std::vector<BuildingChainOption> WavePlanner::rankBuildingChains(
 	double totalDailyGold = static_cast<double>(std::max<int64_t>(0, position.income[Res::Gold]));
 	double currentWeeklyBill = 0.0;
 	std::vector<double> seatBaseWeeklyStrength(seatCount, 0.0);
+	std::vector<int> seatCoreDwellingsBuilt(seatCount, 0);
 
 	for(int s = 0; s < seatCount; ++s)
 	{
@@ -1424,6 +1425,8 @@ std::vector<BuildingChainOption> WavePlanner::rankBuildingChains(
 			const int dw = rulebook.dwellingOf(position, s, lvl);
 			if(dw >= 0 && dw < static_cast<int>(town.buildings.size()))
 			{
+				if(lvl < 7)
+					++seatCoreDwellingsBuilt[s];
 				const BuildingSpec & b = town.buildings[dw];
 				const double wkGrowth = std::max(1.0, std::floor(static_cast<double>(b.growth) * fortGrowthMult));
 				seatBaseWeeklyStrength[s] += static_cast<double>(b.growth) * static_cast<double>(b.unitStrength);
@@ -1738,7 +1741,7 @@ std::vector<BuildingChainOption> WavePlanner::rankBuildingChains(
 				{
 					const double lvlWorth = (lvl == 1) ? 5200.0 : (lvl == 2 ? 8200.0 : (lvl == 3 ? 10800.0 : (lvl == 4 ? 14800.0 : 16800.0)));
 					const double noveltyMult = (lvl > maxGuildBuilt) ? 1.25 : 0.62;
-					const double econGate = (lvl >= 2 && totalDailyGold < 2500.0) ? 0.18 : 1.0;
+					const double econGate = (lvl >= 2 && (totalDailyGold < 2500.0 || seatCoreDwellingsBuilt[s] < 4)) ? 0.18 : 1.0;
 					guildSum += lvlWorth * noveltyMult * econGate;
 				}
 				benefit += guildSum * heroManaFactor * incomeReadyFactor;
@@ -2428,6 +2431,64 @@ std::vector<Order> WavePlanner::planDayWithAtlas(const Start & start, const Atla
 	Position pos = first(atlas, 1);
 	ThreatMap threat = ThreatMap::build(rulebook, pos);
 
+	if(!prevHeroPositions_.empty())
+	{
+		for(const auto & [prevHeroId, prevTile] : prevHeroPositions_)
+		{
+			bool stillAlive = false;
+			for(const HeroSpec & h : start.heroes)
+			{
+				if(h.id == prevHeroId)
+				{
+					stillAlive = true;
+					break;
+				}
+			}
+			if(stillAlive)
+				continue;
+			int minHomeDist = 1000000;
+			for(int s = 0; s < static_cast<int>(start.towns.size()); ++s)
+			{
+				if(rulebook.holds(pos, s))
+					minHomeDist = std::min(minHomeDist, chebyshevTiles(prevTile, start.towns[s].tile));
+			}
+			if(minHomeDist <= 20)
+			{
+				bool enemyNear = false;
+				for(Node rNode : atlas.rivals())
+				{
+					const PlaceSpec * rp = atlas.place(rNode);
+					if(!rp || (pos.marks[rNode] & Fallen) != 0)
+						continue;
+					if(chebyshevTiles(rp->tile, prevTile) <= 20)
+					{
+						enemyNear = true;
+						break;
+					}
+				}
+				if(!enemyNear)
+				{
+					for(int s = 0; s < static_cast<int>(start.towns.size()); ++s)
+					{
+						if(!rulebook.holds(pos, s))
+							continue;
+						const Node sn = atlas.seatNode(s);
+						if(sn != NoNode && threat.danger(sn, 2) > 0 && chebyshevTiles(start.towns[s].tile, prevTile) <= 20)
+						{
+							enemyNear = true;
+							break;
+						}
+					}
+				}
+				if(enemyNear)
+					heroLossCooldownUntilDay_ = std::max(heroLossCooldownUntilDay_, start.day + 3);
+			}
+		}
+	}
+	prevHeroPositions_.clear();
+	for(const HeroSpec & h : start.heroes)
+		prevHeroPositions_[h.id] = h.tile;
+
 	std::vector<Order> orders;
 
 	if(emitScoutingCasts)
@@ -2519,14 +2580,16 @@ std::vector<Order> WavePlanner::planDayWithAtlas(const Start & start, const Atla
 			livePurse[Res::Gold] = std::max<int64_t>(0, livePurse[Res::Gold] - waitSum.affordableGoldCost);
 			emitSeatRefits(pos, rulebook, reconSeat, 0, livePurse, orders);
 			const int newCap = nextSummonedCaptain++;
-			orders.push_back(Call{reconSeat});
-			orders.push_back(Kit{newCap, reconSeat, 0, -1, true});
 			const Node sNode = atlas.seatNode(reconSeat);
 			const int64_t immDanger = (sNode != NoNode) ? threat.danger(sNode, 1) : 0;
+			const bool homeThreatened2 = (sNode != NoNode && threat.danger(sNode, 2) > 0);
 			const int fort = wallFortTier(start, pos, reconSeat);
 			const double estForce = static_cast<double>(seatStoredCohortMass(atlas, pos, reconSeat) + waitSum.affordableStrength + start.rules.hireArmy)
 				* start.rules.hireMight * wallMultiplier(fort) + wallFlatBonus(fort);
-			if(immDanger > 0 && stationedHolderAtSeat(atlas, pos, reconSeat) < 0 && estForce < static_cast<double>(immDanger) * 1.05)
+			const bool willStation = immDanger > 0 && stationedHolderAtSeat(atlas, pos, reconSeat) < 0 && estForce < static_cast<double>(immDanger) * 1.05;
+			orders.push_back(Call{reconSeat});
+			orders.push_back(Kit{newCap, reconSeat, 0, -1, willStation || !homeThreatened2});
+			if(willStation)
 				orders.push_back(Station{newCap, reconSeat, true});
 			lastDiag_ = diag;
 			return orders;
@@ -3880,9 +3943,12 @@ std::vector<Order> WavePlanner::planDayWithAtlas(const Start & start, const Atla
 		const bool hasTroopsToMerge = (waitSum.affordableStrength > 0
 			|| pos.seats[seatIdx].garrison.total() > 0
 			|| stationedHolderAtSeat(atlas, pos, seatIdx) >= 0);
+		const Node seatNode = atlas.seatNode(seatIdx);
+		const bool homeThreatened = (seatNode != NoNode && threat.danger(seatNode, 2) > 0);
+		const bool allowFullMob = fullMob && (captainIdx == leadIdx) && !homeThreatened;
 		if(captainIdx >= 0 && hasTroopsToMerge)
 		{
-			orders.push_back(Kit{captainIdx, seatIdx, 0, -1, fullMob});
+			orders.push_back(Kit{captainIdx, seatIdx, 0, -1, allowFullMob});
 			seatQueuedLevyMass[seatIdx] = 0;
 		}
 	};
@@ -3907,7 +3973,7 @@ std::vector<Order> WavePlanner::planDayWithAtlas(const Start & start, const Atla
 
 	auto tryHireFieldHero = [&](int maxCountTarget, int64_t goldFloor, int64_t extraKeepGold) -> bool
 	{
-		if(pos.hiredToday || activeFieldCount >= maxCountTarget)
+		if(pos.hiredToday || activeFieldCount >= maxCountTarget || start.day < heroLossCooldownUntilDay_)
 			return false;
 		const int64_t hireGold = start.rules.hireCost[Res::Gold];
 		const int64_t lowIncomeHallReserve = (pos.income[Res::Gold] < 1000 && activeFieldCount >= 2) ? 2500 : 0;
@@ -3937,9 +4003,10 @@ std::vector<Order> WavePlanner::planDayWithAtlas(const Start & start, const Atla
 		++activeFieldCount;
 		const int hiredCap = nextSummonedCaptain++;
 		orders.push_back(Call{hireSeat});
-		if(hireSeat != frontierHubSeat && availableSeatCohort(hireSeat) >= 4000)
+		const Node hireNode = atlas.seatNode(hireSeat);
+		if(hireSeat != frontierHubSeat && availableSeatCohort(hireSeat) >= 4000 && hireNode != NoNode && threat.danger(hireNode, 2) == 0)
 		{
-			orders.push_back(Kit{hiredCap, hireSeat, 0, -1, true});
+			orders.push_back(Kit{hiredCap, hireSeat, 0, -1, false});
 			seatQueuedLevyMass[hireSeat] = 0;
 		}
 		return true;
@@ -4459,7 +4526,7 @@ std::vector<Order> WavePlanner::planDayWithAtlas(const Start & start, const Atla
 			continue;
 		if(isStockedOwnedOutsideDwelling(atlas, pos, u))
 			continue;
-		if(threat.danger(u, 1) > 0)
+		if(threat.danger(u, 2) > 0)
 			continue;
 		unguardedScoutCandidates.push_back(u);
 	}
@@ -4513,7 +4580,7 @@ std::vector<Order> WavePlanner::planDayWithAtlas(const Start & start, const Atla
 								orders.push_back(Station{i, standingSeat, false});
 								if(canKit)
 								{
-									orders.push_back(Kit{i, standingSeat, 0, -1, true});
+									orders.push_back(Kit{i, standingSeat, 0, -1, false});
 									seatQueuedLevyMass[standingSeat] = 0;
 								}
 								orders.push_back(Carry{i, leadIdx});
@@ -4526,7 +4593,7 @@ std::vector<Order> WavePlanner::planDayWithAtlas(const Start & start, const Atla
 							orders.push_back(Station{i, standingSeat, false});
 							if(canKit)
 							{
-								orders.push_back(Kit{i, standingSeat, 0, -1, true});
+								orders.push_back(Kit{i, standingSeat, 0, -1, false});
 								seatQueuedLevyMass[standingSeat] = 0;
 							}
 							auto pIt = diag.townSpanningParent.find(standingSeat);
@@ -4570,7 +4637,7 @@ std::vector<Order> WavePlanner::planDayWithAtlas(const Start & start, const Atla
 		if(standingSeat >= 0 && rulebook.holds(pos, standingSeat) && diag.doomedTownIds.count(standingSeat) == 0)
 		{
 			const bool bastionHere = std::find(diag.bastionTownIds.begin(), diag.bastionTownIds.end(), start.towns[standingSeat].id) != diag.bastionTownIds.end();
-			if(!bastionHere && threat.danger(cap.at, 1) == 0)
+			if(!bastionHere && threat.danger(cap.at, 2) == 0)
 			{
 				if(standingSeat != frontierHubSeat)
 				{
@@ -4579,7 +4646,7 @@ std::vector<Order> WavePlanner::planDayWithAtlas(const Start & start, const Atla
 					if(stored >= pickupFloor)
 					{
 						emitSeatRefits(pos, rulebook, standingSeat, hallReserveGold, livePurse, orders);
-						orders.push_back(Kit{i, standingSeat, 0, -1, true});
+						orders.push_back(Kit{i, standingSeat, 0, -1, false});
 						seatQueuedLevyMass[standingSeat] = 0;
 						carriedMass += stored;
 					}
@@ -4596,7 +4663,7 @@ std::vector<Order> WavePlanner::planDayWithAtlas(const Start & start, const Atla
 							orders.push_back(lv);
 						livePurse[Res::Gold] = std::max<int64_t>(0, livePurse[Res::Gold] - fWait.affordableGoldCost);
 						emitSeatRefits(pos, rulebook, standingSeat, hallReserveGold, livePurse, orders);
-						orders.push_back(Kit{i, standingSeat, 0, -1, true});
+						orders.push_back(Kit{i, standingSeat, 0, -1, false});
 						seatQueuedLevyMass[standingSeat] = 0;
 						carriedMass += storedPlusWait;
 					}
@@ -4745,6 +4812,14 @@ std::vector<Order> WavePlanner::planDayWithAtlas(const Start & start, const Atla
 				continue;
 			if(visitedHeroTilesToday_.count({heroId, atlas.node(u).tile}) != 0)
 				continue;
+			if(threat.danger(u, 2) > 0)
+				continue;
+			if(u < static_cast<int>(scoutTree.firstHop.size()))
+			{
+				const Node hop = scoutTree.firstHop[u];
+				if(hop != NoNode && hop != cap.at && threat.danger(hop, 2) > 0)
+					continue;
+			}
 
 			const NodeValuation nv = evaluateNodeForVector(atlas, pos, rulebook, i, static_cast<double>(cap.army.total()), u, visitedRenewables_, stuckTiles_, huntingHiddenEnemy, true);
 			if(!nv.actionable || nv.isRivalHero)
@@ -4787,7 +4862,7 @@ std::vector<Order> WavePlanner::planDayWithAtlas(const Start & start, const Atla
 				if(s == frontierHubSeat && !courierMayDrainFrontierHub)
 					continue;
 				const Node sn = atlas.seatNode(s);
-				if(sn == NoNode || sn == cap.at || claimedScoutTargets.count(sn) != 0 || scoutTree.dist[sn] >= MaxGraphMp || threat.danger(sn, 1) > 0)
+				if(sn == NoNode || sn == cap.at || claimedScoutTargets.count(sn) != 0 || scoutTree.dist[sn] >= MaxGraphMp || threat.danger(sn, 2) > 0)
 					continue;
 				const int64_t stored = availableSeatCohort(s);
 				if(stored < 3500)
