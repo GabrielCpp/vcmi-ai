@@ -1,6 +1,7 @@
 #include "vanguard/kingdom/intent.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <map>
 #include <tuple>
 
@@ -70,6 +71,21 @@ std::vector<Aim> CollectSource::propose(const Hero & hero, const Situation & sit
 		aim.tile = prize.tile;
 		aim.days = *days;
 		aim.worth = situation.yield.prize(prize, *days);
+		if(prize.kind == PrizeKind::Hero && prize.owner == Owner::Other)
+		{
+			const double townWorth = static_cast<double>(situation.yield.horizonDays) * 1000.0 * 2.0;
+			double threat = 0.0;
+			for(const Town & town : situation.towns)
+			{
+				if(town.tile.z != prize.tile.z)
+					continue;
+				if(!situation.forecast.meet(prize.ownGuard, town.garrisonStrength).win)
+					continue;
+				const int dist = std::max(std::abs(prize.tile.x - town.tile.x), std::abs(prize.tile.y - town.tile.y));
+				threat = std::max(threat, townWorth / (1.0 + static_cast<double>(dist)));
+			}
+			aim.worth += threat;
+		}
 		aim.losses = fight.lossShare * static_cast<double>(hero.strength) * GoldPerStrength;
 		aims.push_back(aim);
 	}

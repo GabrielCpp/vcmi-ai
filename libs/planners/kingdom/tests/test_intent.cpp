@@ -924,3 +924,48 @@ TEST(ExploreSource, CapsInflatedStartingDensity)
 	EXPECT_LE(aims[0].worth, yield.unseenPerTile * 2.0 * 121.0);
 	EXPECT_LT(aims[0].worth, yield.density(land, prizes) * 10.0);
 }
+
+TEST(CollectSource, ValuesEnemyHeroThreateningUnguardedTown)
+{
+	ScriptedOptions options;
+	options.tilesPerDay = 8;
+	ScriptedGame game({
+		"##########",
+		"#H...T...#",
+		"#........#",
+		"##########",
+	}, options);
+	const std::vector<Hero> heroes = game.heroes();
+	ASSERT_EQ(heroes.size(), 1u);
+	const std::vector<Town> towns = game.towns();
+	ASSERT_EQ(towns.size(), 1u);
+	Land land = survey(game);
+	Prize nearEnemy;
+	nearEnemy.id = 9001;
+	nearEnemy.kind = PrizeKind::Hero;
+	nearEnemy.owner = Owner::Other;
+	nearEnemy.tile = Tile{towns[0].tile.x + 1, towns[0].tile.y, towns[0].tile.z};
+	nearEnemy.ownGuard = 100;
+	nearEnemy.once[Res::Gold] = 50;
+	Prize farEnemy = nearEnemy;
+	farEnemy.id = 9002;
+	farEnemy.tile = Tile{towns[0].tile.x + 3, towns[0].tile.y, towns[0].tile.z};
+	land.placed.push_back(9001);
+	land.placed.push_back(9002);
+	std::sort(land.placed.begin(), land.placed.end());
+	const std::vector<Prize> prizes{nearEnemy, farEnemy};
+	const std::vector<Guard> guards;
+	Yield yield;
+	const StrengthForecast forecast;
+	const std::set<Ban> banned;
+	const Situation situation{game, land, prizes, guards, towns, NoDwellings, heroes, gold(0), forecast, yield, banned};
+	const std::vector<Aim> aims = CollectSource().propose(heroes[0], situation);
+	auto findWorth = [&](ObjectId id) {
+		for(const Aim & a : aims)
+			if(a.target == id)
+				return a.worth;
+		return 0.0;
+	};
+	EXPECT_GT(findWorth(9001), 10000.0);
+	EXPECT_GT(findWorth(9001), findWorth(9002));
+}
