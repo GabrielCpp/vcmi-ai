@@ -547,9 +547,12 @@ std::vector<Purchase> Outlay::hires(const std::vector<Town> & towns, int heroes,
 {
 	const int cap = heroCap(towns);
 	int count = heroes;
+	Purse spare{purse.free, {}};
+	for(const Town & town : towns)
+		enlist(town, spare);
 	std::vector<Purchase> purchases;
 	for(const Town * town : bySafe(towns, prizes))
-		if(town->canHire && count < cap && purse.pay(town->hireCost))
+		if(town->canHire && count < cap && (count == 0 || spare.pay(town->hireCost)) && purse.pay(town->hireCost))
 		{
 			purchases.push_back(Hire{town->id});
 			++count;
@@ -605,7 +608,7 @@ std::vector<Purchase> Outlay::garrisons(const std::vector<Town> & towns, int her
 	const auto hiring = std::find_if(order.begin(), order.end(), [](const Town * town) {
 		return town->canHire;
 	});
-	if(heroes < heroCap(towns) && hiring != order.end())
+	if(heroes == 0 && hiring != order.end())
 		purse.hold((*hiring)->hireCost);
 
 	std::vector<Purchase> purchases;

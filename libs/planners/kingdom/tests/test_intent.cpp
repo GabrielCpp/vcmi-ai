@@ -723,24 +723,32 @@ TEST(Outlay, GarrisonsBuyTheTroopsInTownAndLeaveAHerosUpgrade)
 	EXPECT_EQ(purse.free[Res::Gold], 0);
 }
 
-TEST(Outlay, GarrisonsLeaveTheHirePriceWhileUnderTheHeroCap)
+TEST(Outlay, GarrisonsLeaveTheHirePriceOnlyWhenNoHeroesRemain)
 {
 	Town town = townWith(3);
 	town.recruits = {pikes(10)};
 	town.canHire = true;
 	town.hireCost = gold(2500);
-	Purse purse;
-	purse.free = gold(3000);
+	Purse empty;
+	empty.free = gold(3000);
 
-	const std::vector<Purchase> bought = Outlay::garrisons({town}, 1, purse);
+	const std::vector<Purchase> saved = Outlay::garrisons({town}, 0, empty);
 
-	ASSERT_EQ(bought.size(), 1u);
-	EXPECT_EQ(bought[0], Purchase(Recruit{3, 1, 5}));
-	EXPECT_EQ(purse.held[Res::Gold], 2500);
+	ASSERT_EQ(saved.size(), 1u);
+	EXPECT_EQ(saved[0], Purchase(Recruit{3, 1, 5}));
+	EXPECT_EQ(empty.held[Res::Gold], 2500);
 
-	Purse full;
-	full.free = gold(3000);
-	EXPECT_EQ(Outlay::garrisons({town}, 4, full), (std::vector<Purchase>{Recruit{3, 1, 10}}));
+	Purse active;
+	active.free = gold(3000);
+	EXPECT_EQ(Outlay::garrisons({town}, 1, active), (std::vector<Purchase>{Recruit{3, 1, 10}}));
+
+	Purse hireSpare;
+	hireSpare.free = gold(3000);
+	EXPECT_TRUE(Outlay::hires({town}, 1, hireSpare).empty());
+
+	Purse hireEnough;
+	hireEnough.free = gold(3500);
+	EXPECT_EQ(Outlay::hires({town}, 1, hireEnough), (std::vector<Purchase>{Hire{3}}));
 }
 
 TEST(Outlay, GarrisonsFrontlineAndHiresSafestTownFirst)
@@ -765,7 +773,7 @@ TEST(Outlay, GarrisonsFrontlineAndHiresSafestTownFirst)
 	enemy.ownGuard = 5000;
 
 	Purse hirePurse;
-	hirePurse.free = gold(2500);
+	hirePurse.free = gold(4500);
 	EXPECT_EQ(Outlay::hires({safe, front}, 1, hirePurse, {enemy}), (std::vector<Purchase>{Hire{1}}));
 
 	Purse garrisonPurse;
