@@ -108,7 +108,9 @@ double rawPlaceReward(const PlaceSpec & p, const FlowOptions & opts)
 	const double art = p.gift.might > 1.0 ? 1200.0 * (p.gift.might - 1.0) * opts.weights.artifactWeight : 0.0;
 	const double own = (p.renewal == Renewal::Owned && p.owner != Owner::Us) ? 950.0 : 0.0;
 	const double rival = (p.owner == Owner::Other) ? 2000.0 : 0.0;
-	const double fog = (!p.seen ? 550.0 : (p.zone ? 350.0 : 0.0));
+	const double fog = !p.seen
+		? 550.0
+		: (p.zone ? (550.0 + 0.45 * static_cast<double>(std::max<int64_t>(0, p.guard))) * (0.7 + 0.3 * opts.weights.logisticsWeight) : 0.0);
 	const double necro = (p.guard > 0) ? 0.05 * static_cast<double>(p.guard) * opts.weights.necromancyWeight : 0.0;
 	return once + daily + growth + army + learn + art + own + rival + fog + necro;
 }

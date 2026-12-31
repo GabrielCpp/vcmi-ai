@@ -724,4 +724,50 @@ TEST(FlowPlannerTest, PrefersCityHallOverCastleWhenBothAffordable)
 	EXPECT_EQ(builtIndex, 2);
 }
 
+TEST(FlowPlannerTest, BreaksZoneGuardWhenWinIsSafeEvenIfCasualtiesExceedFlatFogValue)
+{
+	Start st;
+	st.day = 30;
+	st.ground.size = {12, 12, 1};
+	const size_t n = 12 * 12;
+	st.ground.step.assign(n, 100);
+	st.ground.road.assign(n, 100);
+	st.ground.seen.assign(n, 1);
+	st.ground.sides.assign(n, 0xFF);
+
+	HeroSpec lead;
+	lead.id = 1;
+	lead.tile = {3, 3, 0};
+	lead.daily = 1500;
+	lead.might = 1.0;
+	lead.army = Army(60000);
+	st.heroes.push_back(lead);
+
+	PlaceSpec zoneGuard;
+	zoneGuard.id = 500;
+	zoneGuard.kind = "monster";
+	zoneGuard.tile = {5, 3, 0};
+	zoneGuard.seen = true;
+	zoneGuard.zone = true;
+	zoneGuard.guard = 10000;
+	st.places.push_back(zoneGuard);
+
+	Atlas atlas(st);
+	FlowPlanner planner([&]() { return st; }, std::make_shared<RatioOdds>(), {});
+	const auto orders = planner.planDayWithAtlas(st, atlas);
+	bool attacksZoneGuard = false;
+	for(const Order & o : orders)
+	{
+		if(const auto * leg = std::get_if<Leg>(&o))
+		{
+			if(const PlaceSpec * p = atlas.place(leg->to))
+			{
+				if(p->id == 500)
+					attacksZoneGuard = true;
+			}
+		}
+	}
+	EXPECT_TRUE(attacksZoneGuard);
+}
+
 }
