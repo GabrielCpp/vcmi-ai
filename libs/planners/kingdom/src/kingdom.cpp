@@ -20,7 +20,7 @@ bool permitted(const Aim & aim, const Hero & hero, const Game & game, const std:
 	return true;
 }
 
-double enemyDanger(const Hero & hero, const Tile & tile, const std::vector<Prize> & prizes, const Forecast & forecast)
+double enemyDanger(const Hero & hero, const Tile & tile, const std::vector<Prize> & prizes)
 {
 	double danger = 0.0;
 	const double heroValue = static_cast<double>(hero.strength) * GoldPerStrength;
@@ -32,7 +32,7 @@ double enemyDanger(const Hero & hero, const Tile & tile, const std::vector<Prize
 			continue;
 		if(prize.tile.z != tile.z)
 			continue;
-		if(forecast.meet(hero.strength, prize.ownGuard).win)
+		if(prize.ownGuard <= hero.strength)
 			continue;
 		const int dist = std::max(std::abs(tile.x - prize.tile.x), std::abs(tile.y - prize.tile.y));
 		danger = std::max(danger, heroValue / (1.0 + static_cast<double>(dist)));
@@ -140,13 +140,13 @@ void Kingdom::march(Game & game, TurnReport & report) const
 		{
 			if(hero.movePoints <= 0 || excluded.count(hero.id))
 				continue;
-			const double here = enemyDanger(hero, hero.tile, prizes, *forecast);
+			const double here = enemyDanger(hero, hero.tile, prizes);
 			for(const auto & source : sources)
 			{
 				std::vector<Aim> proposed = source->propose(hero, situation);
 				for(Aim & aim : proposed)
 				{
-					const double there = enemyDanger(hero, aim.tile, prizes, *forecast);
+					const double there = enemyDanger(hero, aim.tile, prizes);
 					if(there > here)
 						aim.losses += (there - here);
 				}
@@ -238,7 +238,7 @@ Kingdom makeKingdom()
 	sources.push_back(std::make_unique<CarrySource>());
 	Yield yield;
 	yield.horizonDays = 28;
-	return Kingdom(std::make_unique<StrengthForecast>(2.0), yield, std::move(sources));
+	return Kingdom(std::make_unique<StrengthForecast>(1.3), yield, std::move(sources));
 }
 
 }
