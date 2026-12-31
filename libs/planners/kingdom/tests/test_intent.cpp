@@ -743,6 +743,36 @@ TEST(Outlay, GarrisonsLeaveTheHirePriceWhileUnderTheHeroCap)
 	EXPECT_EQ(Outlay::garrisons({town}, 4, full), (std::vector<Purchase>{Recruit{3, 1, 10}}));
 }
 
+TEST(Outlay, GarrisonsAndHiresMostThreatenedTownFirst)
+{
+	Town safe = townWith(1);
+	safe.tile = {0, 0, 0};
+	safe.canHire = true;
+	safe.hireCost = gold(2500);
+	safe.recruits = {pikes(10)};
+
+	Town front = townWith(2);
+	front.tile = {10, 0, 0};
+	front.canHire = true;
+	front.hireCost = gold(2500);
+	front.recruits = {pikes(10)};
+
+	Prize enemy;
+	enemy.id = 99;
+	enemy.kind = PrizeKind::Hero;
+	enemy.owner = Owner::Other;
+	enemy.tile = {11, 0, 0};
+	enemy.ownGuard = 5000;
+
+	Purse hirePurse;
+	hirePurse.free = gold(2500);
+	EXPECT_EQ(Outlay::hires({safe, front}, 1, hirePurse, {enemy}), (std::vector<Purchase>{Hire{2}}));
+
+	Purse garrisonPurse;
+	garrisonPurse.free = gold(1000);
+	EXPECT_EQ(Outlay::garrisons({safe, front}, 8, garrisonPurse, {enemy}), (std::vector<Purchase>{Recruit{2, 1, 10}}));
+}
+
 TEST(CarrySource, CarriesFromWeakerHeroToStrongestLeaderOnly)
 {
 	ScriptedOptions options;

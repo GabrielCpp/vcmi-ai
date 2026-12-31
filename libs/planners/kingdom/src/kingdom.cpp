@@ -81,7 +81,7 @@ TurnReport Kingdom::takeTurn(Game & game)
 	for(int pass = 0; pass < MaxPasses; ++pass)
 	{
 		Purse purse{game.purse(), {}};
-		const bool hired = spend(game, Outlay::hires(game.towns(), static_cast<int>(game.heroes().size()), purse), report);
+		const bool hired = spend(game, Outlay::hires(game.towns(), static_cast<int>(game.heroes().size()), purse, game.prizes()), report);
 		if(pass > 0 && !hired)
 			break;
 		march(game, report);
@@ -89,7 +89,7 @@ TurnReport Kingdom::takeTurn(Game & game)
 	trade(game, report);
 	Purse purse{game.purse(), {}};
 	spend(game, Outlay::builds(game.towns(), purse, yield), report);
-	spend(game, Outlay::garrisons(game.towns(), static_cast<int>(game.heroes().size()), purse), report);
+	spend(game, Outlay::garrisons(game.towns(), static_cast<int>(game.heroes().size()), purse, game.prizes()), report);
 	return report;
 }
 

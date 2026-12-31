@@ -474,6 +474,34 @@ const BuildOption * chooseBuild(const Town & town, const std::vector<const Town 
 namespace
 {
 
+double townThreat(const Town & town, const std::vector<Prize> & prizes)
+{
+	double best = 0.0;
+	for(const Prize & prize : prizes)
+	{
+		if(prize.kind != PrizeKind::Hero || prize.owner != Owner::Other || prize.tile.z != town.tile.z)
+			continue;
+		const int dist = std::max(std::abs(town.tile.x - prize.tile.x), std::abs(town.tile.y - prize.tile.y));
+		best = std::max(best, static_cast<double>(prize.ownGuard) / (1.0 + static_cast<double>(dist)));
+	}
+	return best;
+}
+
+std::vector<const Town *> byThreat(const std::vector<Town> & towns, const std::vector<Prize> & prizes)
+{
+	std::vector<const Town *> order;
+	for(const Town & t : towns)
+		order.push_back(&t);
+	std::sort(order.begin(), order.end(), [&](const Town * a, const Town * b) {
+		const double ta = townThreat(*a, prizes);
+		const double tb = townThreat(*b, prizes);
+		if(ta != tb)
+			return ta > tb;
+		return a->id < b->id;
+	});
+	return order;
+}
+
 std::vector<const Town *> byId(const std::vector<Town> & towns)
 {
 	std::vector<const Town *> order;
@@ -500,12 +528,12 @@ std::vector<Purchase> Outlay::plan(const std::vector<Town> & towns, int heroes, 
 	return purchases;
 }
 
-std::vector<Purchase> Outlay::hires(const std::vector<Town> & towns, int heroes, Purse & purse)
+std::vector<Purchase> Outlay::hires(const std::vector<Town> & towns, int heroes, Purse & purse, const std::vector<Prize> & prizes)
 {
 	const int cap = heroCap(towns);
 	int count = heroes;
 	std::vector<Purchase> purchases;
-	for(const Town * town : byId(towns))
+	for(const Town * town : byThreat(towns, prizes))
 		if(town->canHire && count < cap && purse.pay(town->hireCost))
 		{
 			purchases.push_back(Hire{town->id});
@@ -556,9 +584,9 @@ Muster Outlay::muster(const Town & town, ObjectId hero, Purse & purse)
 	return muster;
 }
 
-std::vector<Purchase> Outlay::garrisons(const std::vector<Town> & towns, int heroes, Purse & purse)
+std::vector<Purchase> Outlay::garrisons(const std::vector<Town> & towns, int heroes, Purse & purse, const std::vector<Prize> & prizes)
 {
-	const std::vector<const Town *> order = byId(towns);
+	const std::vector<const Town *> order = byThreat(towns, prizes);
 	const auto hiring = std::find_if(order.begin(), order.end(), [](const Town * town) {
 		return town->canHire;
 	});
