@@ -758,6 +758,7 @@ TEST(Outlay, GarrisonsFrontlineAndHiresSafestTownFirst)
 	safe.canHire = true;
 	safe.hireCost = gold(2500);
 	safe.recruits = {pikes(10)};
+	safe.garrisonStrength = 6000;
 
 	Town front = townWith(2);
 	front.tile = {10, 0, 0};
@@ -779,6 +780,14 @@ TEST(Outlay, GarrisonsFrontlineAndHiresSafestTownFirst)
 	Purse garrisonPurse;
 	garrisonPurse.free = gold(1000);
 	EXPECT_EQ(Outlay::garrisons({safe, front}, 8, garrisonPurse, {enemy}), (std::vector<Purchase>{Recruit{2, 1, 10}}));
+
+	Purse onlyFrontPurse;
+	onlyFrontPurse.free = gold(4500);
+	EXPECT_TRUE(Outlay::hires({front}, 1, onlyFrontPurse, {enemy}).empty());
+
+	Purse zeroHeroPurse;
+	zeroHeroPurse.free = gold(4500);
+	EXPECT_EQ(Outlay::hires({front}, 0, zeroHeroPurse, {enemy}), (std::vector<Purchase>{Hire{2}}));
 }
 
 TEST(CarrySource, CarriesFromWeakerHeroToStrongestLeaderOnly)

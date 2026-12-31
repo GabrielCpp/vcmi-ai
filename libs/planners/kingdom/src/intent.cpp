@@ -487,6 +487,14 @@ double townThreat(const Town & town, const std::vector<Prize> & prizes)
 	return best;
 }
 
+bool townExposed(const Town & town, const std::vector<Prize> & prizes)
+{
+	for(const Prize & prize : prizes)
+		if(prize.kind == PrizeKind::Hero && prize.owner == Owner::Other && prize.tile.z == town.tile.z && prize.ownGuard > town.garrisonStrength)
+			return true;
+	return false;
+}
+
 std::vector<const Town *> byThreat(const std::vector<Town> & towns, const std::vector<Prize> & prizes)
 {
 	std::vector<const Town *> order;
@@ -552,7 +560,7 @@ std::vector<Purchase> Outlay::hires(const std::vector<Town> & towns, int heroes,
 		enlist(town, spare);
 	std::vector<Purchase> purchases;
 	for(const Town * town : bySafe(towns, prizes))
-		if(town->canHire && count < cap && (count == 0 || spare.pay(town->hireCost)) && purse.pay(town->hireCost))
+		if(town->canHire && count < cap && (count == 0 || (!townExposed(*town, prizes) && spare.pay(town->hireCost))) && purse.pay(town->hireCost))
 		{
 			purchases.push_back(Hire{town->id});
 			++count;
