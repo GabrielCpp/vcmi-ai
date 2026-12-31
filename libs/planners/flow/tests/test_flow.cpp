@@ -1096,4 +1096,48 @@ TEST(FlowPlannerTest, ActiveTargetInertiaKeepsHeroOnSameDayRoute)
 	EXPECT_TRUE(choseB);
 }
 
+TEST(FlowPlannerTest, SkipsFullySeenNonFrontierLookoutsAndPrefersFogFrontier)
+{
+	Start st;
+	st.day = 5;
+	st.ground.size = {28, 10, 1};
+	const size_t n = 28 * 10;
+	st.ground.step.assign(n, 100);
+	st.ground.road.assign(n, 100);
+	st.ground.seen.assign(n, 1);
+	st.ground.sides.assign(n, 0xFF);
+	for(int x = 20; x < 28; ++x)
+	{
+		for(int y = 0; y < 10; ++y)
+			st.ground.seen[static_cast<size_t>(y * 28 + x)] = 0;
+	}
+
+	HeroSpec hero;
+	hero.id = 1;
+	hero.tile = {10, 5, 0};
+	hero.daily = 2000;
+	hero.might = 1.0;
+	hero.army = Army(5000);
+	st.heroes.push_back(hero);
+
+	Atlas atlas(st);
+	FlowPlanner planner([&]() { return st; }, std::make_shared<RatioOdds>(), {});
+	const auto orders = planner.planDayWithAtlas(st, atlas);
+	bool choseFrontierOrFog = false;
+	for(const Order & o : orders)
+	{
+		if(const auto * leg = std::get_if<Leg>(&o))
+		{
+			if(leg->to != NoNode)
+			{
+				const NodeInfo & info = atlas.node(leg->to);
+				EXPECT_TRUE(info.frontier || info.unseen > 0);
+				if(info.frontier || info.fog || info.unseen > 0)
+					choseFrontierOrFog = true;
+			}
+		}
+	}
+	EXPECT_TRUE(choseFrontierOrFog);
+}
+
 }

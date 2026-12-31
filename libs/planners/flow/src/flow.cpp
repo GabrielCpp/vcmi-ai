@@ -540,7 +540,7 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 	for(Node n = 0; n < atlas.size(); ++n)
 	{
 		const NodeInfo & info = atlas.node(n);
-		if(info.kind != NodeKind::Lookout && !info.frontier && info.unseen <= 0)
+		if(!info.frontier && info.unseen <= 0)
 			continue;
 		if(visitedToday_.count(info.tile) > 0)
 			continue;
@@ -557,8 +557,9 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 		}
 		if(blockedForAll)
 			continue;
-		const double reward = (static_cast<double>(std::max(1, info.unseen)) * 130.0 + (info.frontier ? 300.0 : 0.0))
-			* (0.7 + 0.3 * options_.weights.logisticsWeight);
+		const double fogScale = info.fog ? 1.25 : (info.frontier ? 1.0 : 0.75);
+		const double reward = (static_cast<double>(std::max(0, info.unseen)) * 130.0 + (info.frontier ? 900.0 : 0.0))
+			* fogScale * (0.7 + 0.3 * options_.weights.logisticsWeight);
 		allLookouts.push_back(FlowTarget{TargetKind::Lookout, n, info.tile, -1, -1, -1, 0, 0, false, reward});
 	}
 	std::sort(allLookouts.begin(), allLookouts.end(), [](const FlowTarget & a, const FlowTarget & b)
