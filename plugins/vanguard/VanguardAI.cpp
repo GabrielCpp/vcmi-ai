@@ -852,7 +852,6 @@ void VanguardAI::showBlockingDialog(const std::string & text, const std::vector<
 				const CGHeroInstance * hero = visitorId.hasValue() ? cb->getHero(visitorId) : nullptr;
 				if(hero && hero->getOwner() == playerID)
 				{
-					const int day = cb->getDate(Date::DAY);
 					const int64_t gold = cb->getResourceAmount(EGameResID::GOLD);
 					const std::vector<const CGHeroInstance *> allHeroes = cb->getHeroesInfo();
 					const auto scoreHero = [](const CGHeroInstance & h)
@@ -865,7 +864,7 @@ void VanguardAI::showBlockingDialog(const std::string & text, const std::vector<
 						if(other && scoreHero(*other) > scoreHero(*strongest))
 							strongest = other;
 					const bool isGeneral = allHeroes.size() <= 1 || strongest == hero;
-					if(isGeneral && (day >= 15 || (day >= 8 && gold >= 5000)))
+					if(isGeneral && gold >= 1500)
 						choice = 2;
 					logAi->info("Vanguard %s: hero %d picks %s from chest", playerID.toString(), hero->id.getNum(), choice == 2 ? "experience" : "gold");
 				}

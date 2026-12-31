@@ -861,3 +861,33 @@ TEST(CarrySource, SkipsEmptyCargoAndValuesTransferableStrength)
 	ASSERT_EQ(partialAims.size(), 1u);
 	EXPECT_NEAR(partialAims[0].worth, 2000.0 * GoldPerStrength * 0.2, 1e-6);
 }
+
+TEST(ExploreSource, CapsInflatedStartingDensity)
+{
+	ScriptedOptions options;
+	options.tilesPerDay = 4;
+	options.sight = 3;
+	ScriptedGame game({
+		"##########",
+		"#H..M....#",
+		"#........#",
+		"##########",
+	}, options);
+	const std::vector<Hero> heroes = game.heroes();
+	ASSERT_EQ(heroes.size(), 1u);
+	const Land land = survey(game);
+	const std::vector<Prize> prizes = game.prizes();
+	ASSERT_FALSE(prizes.empty());
+	Yield yield;
+	yield.unseenPerTile = 25.0;
+	const std::vector<Guard> guards;
+	const std::vector<Town> towns;
+	const StrengthForecast forecast;
+	const std::set<Ban> banned;
+	const Situation situation{game, land, prizes, guards, towns, NoDwellings, heroes, gold(0), forecast, yield, banned};
+	const auto aims = ExploreSource().propose(heroes[0], situation);
+	ASSERT_FALSE(aims.empty());
+	EXPECT_GT(yield.density(land, prizes), yield.unseenPerTile * 2.0);
+	EXPECT_LE(aims[0].worth, yield.unseenPerTile * 2.0 * 121.0);
+	EXPECT_LT(aims[0].worth, yield.density(land, prizes) * 10.0);
+}

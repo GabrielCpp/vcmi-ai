@@ -207,7 +207,7 @@ std::vector<Aim> EnlistSource::propose(const Hero & hero, const Situation & situ
 std::vector<Aim> ExploreSource::propose(const Hero & hero, const Situation & situation) const
 {
 	std::vector<Aim> aims;
-	const double perTile = situation.yield.density(situation.land, situation.prizes);
+	const double perTile = std::min(situation.yield.density(situation.land, situation.prizes), situation.yield.unseenPerTile * 2.0);
 	for(int id : reachableTerritories(hero, situation))
 	{
 		const Territory & territory = situation.land.territory(id);

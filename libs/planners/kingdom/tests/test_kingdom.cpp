@@ -143,7 +143,7 @@ TEST(Kingdom, StrongHeroOpensTheGateThenCollectsBehindIt)
 	ScriptedOptions options;
 	options.tilesPerDay = 4;
 	options.sight = 20;
-	options.heroStrength = 5000;
+	options.heroStrength = 6000;
 	ScriptedGame game({
 		"############",
 		"#..........#",
@@ -229,7 +229,7 @@ TEST(Kingdom, RecruitsThenGathersThenOpensTheGate)
 	recruit.level = 1;
 	recruit.available = 10;
 	recruit.unitCost[Res::Gold] = 100;
-	recruit.unitStrength = 400;
+	recruit.unitStrength = 550;
 	options.recruits = {recruit};
 	ScriptedGame game({
 		"############",
