@@ -336,6 +336,36 @@ std::vector<Order> RheaPlanner::planDayWithAtlas(const Start & start, const Atla
 			}
 		}
 
+		int64_t goldReserve = 0;
+		for(const BuildingSpec & b : town.buildings)
+		{
+			if(b.built || failedBuildsToday_.count({town.id, b.id}))
+				continue;
+			bool prereqs = true;
+			for(int req : b.needs)
+			{
+				bool met = false;
+				for(const BuildingSpec & other : town.buildings)
+				{
+					if(other.id == req && other.built)
+					{
+						met = true;
+						break;
+					}
+				}
+				if(!met)
+				{
+					prereqs = false;
+					break;
+				}
+			}
+			if(!prereqs)
+				continue;
+			const int64_t gDaily = goldValue(b.daily);
+			if(gDaily > 0 && b.cost[Res::Gold] > purse[Res::Gold])
+				goldReserve = std::max(goldReserve, b.cost[Res::Gold]);
+		}
+
 		for(size_t lvl = 0; lvl < town.waiting.size(); ++lvl)
 		{
 			const int avail = town.waiting[lvl];
@@ -353,7 +383,9 @@ std::vector<Order> RheaPlanner::planDayWithAtlas(const Start & start, const Atla
 			}
 			if(!found)
 				continue;
-			const int canBuy = maxAffordable(purse, unitCost, avail);
+			Resources spendable = purse;
+			spendable[Res::Gold] = std::max<int64_t>(0, spendable[Res::Gold] - goldReserve);
+			const int canBuy = maxAffordable(spendable, unitCost, avail);
 			if(canBuy <= 0)
 				continue;
 			Resources total;
@@ -384,9 +416,15 @@ std::vector<Order> RheaPlanner::planDayWithAtlas(const Start & start, const Atla
 		{
 			orders.emplace_back(Carry{static_cast<int>(hIdx), e.targetHero});
 		}
-		else if(e.kind == MacroKind::Regroup && e.seatIndex >= 0)
+		else if(e.kind == MacroKind::Regroup && e.seatIndex >= 0 && e.seatIndex < static_cast<int>(start.towns.size()))
 		{
-			orders.emplace_back(Station{static_cast<int>(hIdx), e.seatIndex});
+			if(start.heroes[hIdx].tile == start.towns[e.seatIndex].tile)
+				orders.emplace_back(Station{static_cast<int>(hIdx), e.seatIndex});
+			else if(e.node != NoNode && !claimedNodes.count(e.node))
+			{
+				claimedNodes.insert(e.node);
+				orders.emplace_back(Leg{static_cast<int>(hIdx), e.node, false});
+			}
 		}
 		else if(e.node != NoNode && !claimedNodes.count(e.node))
 		{
@@ -435,19 +473,10 @@ TurnReport RheaPlanner::takeTurn(Game & game)
 		{
 			if(const auto * stp = std::get_if<Step>(&ev))
 			{
-				Tile heroOrigin = stp->aim.tile;
-				for(const HeroSpec & h : st.heroes)
-				{
-					if(h.id == stp->aim.hero)
-					{
-						heroOrigin = h.tile;
-						break;
-					}
-				}
 				if(stp->result == MoveResult::Stuck)
 				{
-					const auto legKey = std::make_tuple(stp->aim.hero, heroOrigin.x, heroOrigin.y, heroOrigin.z, stp->aim.tile.x, stp->aim.tile.y, stp->aim.tile.z);
-					if(blockedLegs_.insert(legKey).second)
+					const auto targetKey = std::make_tuple(stp->aim.hero, -1, -1, -1, stp->aim.tile.x, stp->aim.tile.y, stp->aim.tile.z);
+					if(blockedLegs_.insert(targetKey).second)
 						++blockedCount;
 				}
 				else if(stp->result == MoveResult::Halted)

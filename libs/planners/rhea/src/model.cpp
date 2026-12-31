@@ -141,7 +141,8 @@ CandidateSet buildCandidateSet(
 			if(p.owner == Owner::Us || p.spent || visitedToday.count(p.tile))
 				continue;
 			const auto legKey = std::make_tuple(h.id, h.tile.x, h.tile.y, h.tile.z, p.tile.x, p.tile.y, p.tile.z);
-			if(blockedLegs.count(legKey))
+			const auto targetKey = std::make_tuple(h.id, -1, -1, -1, p.tile.x, p.tile.y, p.tile.z);
+			if(blockedLegs.count(legKey) || blockedLegs.count(targetKey))
 				continue;
 			const Node target = atlas.placeNode(static_cast<int>(pIdx));
 			if(target == NoNode || target == table.origin)
@@ -174,7 +175,11 @@ CandidateSet buildCandidateSet(
 		for(size_t s = 0; s < start.towns.size(); ++s)
 		{
 			const TownSpec & town = start.towns[s];
-			if(!town.held || town.garrison.total() <= 0)
+			if(!town.held || town.garrison.total() <= 0 || visitedToday.count(town.tile))
+				continue;
+			const auto legKey = std::make_tuple(h.id, h.tile.x, h.tile.y, h.tile.z, town.tile.x, town.tile.y, town.tile.z);
+			const auto targetKey = std::make_tuple(h.id, -1, -1, -1, town.tile.x, town.tile.y, town.tile.z);
+			if(blockedLegs.count(legKey) || blockedLegs.count(targetKey))
 				continue;
 			const Node tNode = atlas.seatNode(static_cast<int>(s));
 			if(tNode == NoNode || tNode == table.origin)
@@ -193,10 +198,11 @@ CandidateSet buildCandidateSet(
 			all.push_back(e);
 		}
 
-		if(static_cast<int>(hIdx) != set.leadHero && table.armyForce > 0)
+		if(static_cast<int>(hIdx) != set.leadHero)
 		{
+			const int64_t transferable = static_cast<int64_t>(std::max(0.0, static_cast<double>(h.army.total() - h.army.weakest().strength) * std::max(0.1, h.might)));
 			const Node leadNode = atlas.campNode(set.leadHero);
-			if(leadNode != NoNode && leadNode != table.origin)
+			if(transferable > 0 && leadNode != NoNode && leadNode != table.origin)
 			{
 				const double days = estimateDays(h, atlas, table.origin, leadNode, table.profile);
 				if(days >= 0.0)
@@ -206,7 +212,7 @@ CandidateSet buildCandidateSet(
 					e.targetHero = set.leadHero;
 					e.node = leadNode;
 					e.days = days;
-					e.rawValue = static_cast<double>(table.armyForce) * 1.25;
+					e.rawValue = static_cast<double>(transferable) * 1.25;
 					e.winChance = 1.0;
 					e.priorWeight = std::max(0.2, e.rawValue / std::max(0.3, e.days));
 					all.push_back(e);
