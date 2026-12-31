@@ -82,6 +82,7 @@ void Kingdom::march(Game & game, TurnReport & report) const
 {
 	std::set<ObjectId> excluded;
 	std::set<Ban> banned;
+	std::set<std::tuple<int, ObjectId, Tile>> reserved;
 	for(int round = 0; round < MaxRounds; ++round)
 	{
 		++report.rounds;
@@ -124,6 +125,10 @@ void Kingdom::march(Game & game, TurnReport & report) const
 				aims.insert(aims.end(), proposed.begin(), proposed.end());
 			}
 		}
+
+		aims.erase(std::remove_if(aims.begin(), aims.end(), [&](const Aim & a) {
+			return a.kind != AimKind::Carry && reserved.count(std::make_tuple(static_cast<int>(a.kind), a.target, a.tile)) > 0;
+		}), aims.end());
 
 		const std::vector<Aim> posted = post(rank(std::move(aims)));
 		if(posted.empty())
@@ -172,6 +177,10 @@ void Kingdom::march(Game & game, TurnReport & report) const
 					banned.insert(Ban{aim.hero, aim.target, aim.tile});
 				break;
 			case MoveResult::OnTheWay:
+				if(aim.kind != AimKind::Carry)
+					reserved.insert(std::make_tuple(static_cast<int>(aim.kind), aim.target, aim.tile));
+				excluded.insert(aim.hero);
+				break;
 			case MoveResult::HeroLost:
 				excluded.insert(aim.hero);
 				break;

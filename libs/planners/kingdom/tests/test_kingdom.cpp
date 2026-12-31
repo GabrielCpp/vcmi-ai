@@ -760,3 +760,26 @@ TEST(Kingdom, KeepsTheGoldAnIncomeBuildingWaitsFor)
 	EXPECT_EQ(game.garrisonOf(town), 0);
 	EXPECT_EQ(game.purse()[Res::Gold], 700);
 }
+
+TEST(Kingdom, DoesNotSendTwoHeroesToTheSameTargetAcrossRounds)
+{
+	ScriptedOptions options;
+	options.tilesPerDay = 2;
+	options.sight = 20;
+	ScriptedGame game({
+		"###############",
+		"#H.....c......#",
+		"#H............#",
+		"###############",
+	}, options);
+	const ObjectId chest = game.idAt({7, 1, 0});
+
+	Kingdom kingdom = makeKingdom();
+	const std::vector<TurnReport> reports = play(kingdom, game, 1);
+
+	int chestSteps = 0;
+	for(const Step & step : stepsOf(reports))
+		if(step.aim.kind == AimKind::Collect && step.aim.target == chest)
+			++chestSteps;
+	EXPECT_EQ(chestSteps, 1);
+}
