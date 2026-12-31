@@ -347,7 +347,7 @@ TEST(Sources, GatherProposesSmallGarrisonForAStrongHero)
 	EXPECT_EQ(GatherSource().propose(hero, situation).size(), 1u);
 }
 
-TEST(Sources, CourierGathersWithinReachInsteadOfStrongestHero)
+TEST(Sources, OnlyTheStrongestHeroGathers)
 {
 	ScriptedOptions options;
 	options.sight = 20;
@@ -365,36 +365,6 @@ TEST(Sources, CourierGathersWithinReachInsteadOfStrongestHero)
 	std::vector<Hero> heroes = game.heroes();
 	ASSERT_EQ(heroes.size(), 2u);
 	heroes[0].strength = 1000;
-	heroes[1].strength = 800;
-	const Resources liquid;
-	const StrengthForecast forecast;
-	const Yield yield;
-	const std::set<Ban> banned;
-	const Situation situation{game, land, prizes, guards, towns, NoDwellings, heroes, liquid, forecast, yield, banned};
-	EXPECT_TRUE(GatherSource().propose(heroes[0], situation).empty());
-	EXPECT_EQ(GatherSource().propose(heroes[1], situation).size(), 1u);
-}
-
-TEST(Sources, HeroStandingAtTownGathersImmediately)
-{
-	ScriptedOptions options;
-	options.sight = 20;
-	options.heroStrength = 1000;
-	options.garrison = 900;
-	ScriptedGame game({
-		"#######",
-		"#HT..H#",
-		"#######",
-	}, options);
-	const Land land = survey(game);
-	const std::vector<Prize> prizes = game.prizes();
-	const std::vector<Guard> guards = game.guards();
-	const std::vector<Town> towns = game.towns();
-	std::vector<Hero> heroes = game.heroes();
-	ASSERT_EQ(heroes.size(), 2u);
-	heroes[0].tile = towns[0].tile;
-	heroes[0].strength = 5000;
-	heroes[0].level = 10;
 	heroes[1].strength = 800;
 	const Resources liquid;
 	const StrengthForecast forecast;

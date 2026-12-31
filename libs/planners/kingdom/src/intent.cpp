@@ -160,24 +160,17 @@ bool outranks(const Hero & hero, const Hero * other)
 
 const Hero * gatherer(const Town & town, const Situation & situation)
 {
-	const Hero * atTown = nullptr;
-	const Hero * nearCourier = nullptr;
-	const Hero * anyCourier = nullptr;
+	const Hero * near = nullptr;
+	const Hero * any = nullptr;
 	for(const Hero & h : situation.heroes)
 	{
+		if(outranks(h, any))
+			any = &h;
 		const auto days = situation.view.daysTo(h.id, town.tile);
-		if(!days)
-			continue;
-		if(h.tile == town.tile && outranks(h, atTown))
-			atTown = &h;
-		if(*days <= GatherReachDays && (!nearCourier || !outranks(h, nearCourier)))
-			nearCourier = &h;
-		if(!anyCourier || !outranks(h, anyCourier))
-			anyCourier = &h;
+		if(days && *days <= GatherReachDays && outranks(h, near))
+			near = &h;
 	}
-	if(atTown)
-		return atTown;
-	return nearCourier ? nearCourier : anyCourier;
+	return near ? near : any;
 }
 
 }
