@@ -53,6 +53,7 @@ if(VANGUARD_LIBS_STANDALONE AND DEFINED GTEST_DIR)
 		planners/kingdom/tests/test_judgement.cpp
 		planners/kingdom/tests/test_intent.cpp
 		planners/kingdom/tests/test_kingdom.cpp
+		planners/kingdom/tests/test_kingdom_generality.cpp
 		planners/kingdom/tests/test_foresight.cpp
 		sim/tests/test_army.cpp
 		sim/tests/test_start.cpp
