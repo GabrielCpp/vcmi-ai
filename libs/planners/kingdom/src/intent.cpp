@@ -49,6 +49,23 @@ int unseenAround(const View & view, Tile at)
 	return count;
 }
 
+double enemyHeroWorth(const Prize & prize, const Situation & situation)
+{
+	double worth = static_cast<double>(prize.ownGuard) * GoldPerStrength;
+	const double townWorth = static_cast<double>(situation.yield.horizonDays) * 1000.0 * 2.0;
+	double threat = 0.0;
+	for(const Town & town : situation.towns)
+	{
+		if(town.tile.z != prize.tile.z)
+			continue;
+		if(!situation.forecast.meet(prize.ownGuard, town.garrisonStrength).win)
+			continue;
+		const int dist = std::max(std::abs(prize.tile.x - town.tile.x), std::abs(prize.tile.y - town.tile.y));
+		threat = std::max(threat, townWorth / (1.0 + static_cast<double>(dist)));
+	}
+	return worth + threat;
+}
+
 }
 
 std::vector<Aim> CollectSource::propose(const Hero & hero, const Situation & situation) const
@@ -72,21 +89,7 @@ std::vector<Aim> CollectSource::propose(const Hero & hero, const Situation & sit
 		aim.days = *days;
 		aim.worth = situation.yield.prize(prize, *days);
 		if(prize.kind == PrizeKind::Hero && prize.owner == Owner::Other)
-		{
-			aim.worth += static_cast<double>(prize.ownGuard) * GoldPerStrength;
-			const double townWorth = static_cast<double>(situation.yield.horizonDays) * 1000.0 * 2.0;
-			double threat = 0.0;
-			for(const Town & town : situation.towns)
-			{
-				if(town.tile.z != prize.tile.z)
-					continue;
-				if(!situation.forecast.meet(prize.ownGuard, town.garrisonStrength).win)
-					continue;
-				const int dist = std::max(std::abs(prize.tile.x - town.tile.x), std::abs(prize.tile.y - town.tile.y));
-				threat = std::max(threat, townWorth / (1.0 + static_cast<double>(dist)));
-			}
-			aim.worth += threat;
-		}
+			aim.worth += enemyHeroWorth(prize, situation);
 		aim.losses = fight.lossShare * static_cast<double>(hero.strength) * GoldPerStrength;
 		aims.push_back(aim);
 	}
@@ -338,6 +341,18 @@ std::vector<Aim> CarrySource::propose(const Hero & hero, const Situation & situa
 			if(!situation.forecast.meet(candidate->strength + candidateCargo, gate.strength).win)
 				continue;
 			worth += situation.yield.behind(gate, from, situation.land, situation.prizes, *days, reachable);
+		}
+		for(const Prize & prize : situation.prizes)
+		{
+			if(prize.kind != PrizeKind::Hero || prize.owner != Owner::Other || prize.ownGuard <= 0)
+				continue;
+			if(!situation.view.daysTo(candidate->id, prize.tile))
+				continue;
+			if(situation.forecast.meet(candidate->strength, prize.ownGuard).win)
+				continue;
+			if(!situation.forecast.meet(candidate->strength + candidateCargo, prize.ownGuard).win)
+				continue;
+			worth += situation.yield.prize(prize, *days) + enemyHeroWorth(prize, situation);
 		}
 		Aim aim;
 		aim.kind = AimKind::Carry;

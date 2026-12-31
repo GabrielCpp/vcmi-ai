@@ -996,3 +996,56 @@ TEST(Kingdom, ExecutesCarryBeforeReceiverMovesAndReplansReceiver)
 	EXPECT_EQ(game.leader.strength, 6500);
 	EXPECT_GE(report.rounds, 2);
 }
+
+TEST(CarrySource, CreditsUnlockingEnemyHeroFight)
+{
+	ScriptedOptions options;
+	options.tilesPerDay = 4;
+	options.sight = 20;
+	ScriptedGame game({
+		"##########",
+		"#..H.H...#",
+		"##########",
+	}, options);
+
+	const std::vector<Hero> base = game.heroes();
+	ASSERT_EQ(base.size(), 2u);
+	std::vector<Hero> heroes = base;
+	heroes[0].strength = 4000;
+	heroes[0].cargoStrength = 4000;
+	heroes[0].level = 1;
+	heroes[1].strength = 10000;
+	heroes[1].level = 5;
+
+	Prize enemy;
+	enemy.id = 301;
+	enemy.kind = PrizeKind::Hero;
+	enemy.owner = Owner::Other;
+	enemy.tile = {7, 1, 0};
+	enemy.ownGuard = 8000;
+
+	Town town;
+	town.id = 401;
+	town.tile = {2, 1, 0};
+	town.garrisonStrength = 1000;
+
+	const Land land = survey(game);
+	const StrengthForecast forecast(1.5);
+	Yield yield;
+	yield.horizonDays = 28;
+	std::vector<Guard> guards;
+	std::vector<Town> towns{town};
+	std::vector<Dwelling> dwellings;
+	std::set<Ban> banned;
+
+	CarrySource source;
+	const Situation withoutEnemy{game, land, {}, guards, towns, dwellings, heroes, {}, forecast, yield, banned};
+	const Situation withEnemy{game, land, {enemy}, guards, towns, dwellings, heroes, {}, forecast, yield, banned};
+
+	const auto aimsWithout = source.propose(heroes[0], withoutEnemy);
+	const auto aimsWith = source.propose(heroes[0], withEnemy);
+
+	ASSERT_EQ(aimsWithout.size(), 1u);
+	ASSERT_EQ(aimsWith.size(), 1u);
+	EXPECT_GT(aimsWith[0].worth, aimsWithout[0].worth);
+}
