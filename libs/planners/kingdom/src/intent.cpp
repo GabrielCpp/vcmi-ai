@@ -515,11 +515,18 @@ double townThreat(const Town & town, const std::vector<Prize> & prizes)
 	return best;
 }
 
-bool townExposed(const Town & town, const std::vector<Prize> & prizes)
+bool townExposed(const Town & town, const std::vector<Prize> & prizes, double enemyReach)
 {
 	for(const Prize & prize : prizes)
-		if(prize.kind == PrizeKind::Hero && prize.owner == Owner::Other && prize.tile.z == town.tile.z && prize.ownGuard > town.garrisonStrength)
+	{
+		if(prize.kind != PrizeKind::Hero || prize.owner != Owner::Other || prize.tile.z != town.tile.z)
+			continue;
+		if(prize.ownGuard <= town.garrisonStrength)
+			continue;
+		const int dist = std::max(std::abs(town.tile.x - prize.tile.x), std::abs(town.tile.y - prize.tile.y));
+		if(static_cast<double>(dist) <= enemyReach)
 			return true;
+	}
 	return false;
 }
 
@@ -579,7 +586,7 @@ std::vector<Purchase> Outlay::plan(const std::vector<Town> & towns, int heroes, 
 	return purchases;
 }
 
-std::vector<Purchase> Outlay::hires(const std::vector<Town> & towns, int heroes, Purse & purse, const std::vector<Prize> & prizes)
+std::vector<Purchase> Outlay::hires(const std::vector<Town> & towns, int heroes, Purse & purse, const std::vector<Prize> & prizes, double enemyReach)
 {
 	const int cap = heroCap(towns);
 	int count = heroes;
@@ -588,7 +595,7 @@ std::vector<Purchase> Outlay::hires(const std::vector<Town> & towns, int heroes,
 		enlist(town, spare);
 	std::vector<Purchase> purchases;
 	for(const Town * town : bySafe(towns, prizes))
-		if(town->canHire && count < cap && (count == 0 || (!townExposed(*town, prizes) && spare.pay(town->hireCost))) && purse.pay(town->hireCost))
+		if(town->canHire && count < cap && (count == 0 || (!townExposed(*town, prizes, enemyReach) && spare.pay(town->hireCost))) && purse.pay(town->hireCost))
 		{
 			purchases.push_back(Hire{town->id});
 			++count;

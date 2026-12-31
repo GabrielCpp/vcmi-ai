@@ -94,7 +94,7 @@ struct Muster
 struct Outlay
 {
 	static std::vector<Purchase> plan(const std::vector<Town> & towns, int heroes, Purse & purse, const Yield & yield);
-	static std::vector<Purchase> hires(const std::vector<Town> & towns, int heroes, Purse & purse, const std::vector<Prize> & prizes = {});
+	static std::vector<Purchase> hires(const std::vector<Town> & towns, int heroes, Purse & purse, const std::vector<Prize> & prizes = {}, double enemyReach = 1.0);
 	static std::vector<Purchase> builds(const std::vector<Town> & towns, Purse & purse, const Yield & yield);
 	static Enlistment enlist(const Town & town, Purse & purse);
 	static Muster muster(const Town & town, ObjectId hero, Purse & purse);

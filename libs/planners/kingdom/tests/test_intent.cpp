@@ -790,6 +790,30 @@ TEST(Outlay, GarrisonsFrontlineAndHiresSafestTownFirst)
 	EXPECT_EQ(Outlay::hires({front}, 0, zeroHeroPurse, {enemy}), (std::vector<Purchase>{Hire{2}}));
 }
 
+TEST(Outlay, HiresAtTownWhenStrongEnemyIsBeyondReach)
+{
+	Town back = townWith(1);
+	back.tile = {0, 0, 0};
+	back.canHire = true;
+	back.hireCost = gold(2500);
+	back.recruits = {pikes(10)};
+
+	Prize farEnemy;
+	farEnemy.id = 99;
+	farEnemy.kind = PrizeKind::Hero;
+	farEnemy.owner = Owner::Other;
+	farEnemy.tile = {20, 0, 0};
+	farEnemy.ownGuard = 50000;
+
+	Purse farPurse;
+	farPurse.free = gold(4500);
+	EXPECT_EQ(Outlay::hires({back}, 1, farPurse, {farEnemy}, 10.0), (std::vector<Purchase>{Hire{1}}));
+
+	Purse nearPurse;
+	nearPurse.free = gold(4500);
+	EXPECT_TRUE(Outlay::hires({back}, 1, nearPurse, {farEnemy}, 25.0).empty());
+}
+
 TEST(CarrySource, CarriesFromWeakerHeroToStrongestLeaderOnly)
 {
 	ScriptedOptions options;

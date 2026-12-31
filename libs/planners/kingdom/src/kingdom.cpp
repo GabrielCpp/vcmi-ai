@@ -129,7 +129,11 @@ TurnReport Kingdom::takeTurn(Game & game)
 	for(int pass = 0; pass < MaxPasses; ++pass)
 	{
 		Purse purse{game.purse(), {}};
-		const bool hired = spend(game, Outlay::hires(game.towns(), static_cast<int>(game.heroes().size()), purse, game.prizes()), report);
+		const std::vector<Hero> currentHeroes = game.heroes();
+		double enemyReach = 1.0;
+		for(const Hero & hero : currentHeroes)
+			enemyReach = std::max(enemyReach, hero.traits.pace);
+		const bool hired = spend(game, Outlay::hires(game.towns(), static_cast<int>(currentHeroes.size()), purse, game.prizes(), enemyReach), report);
 		if(pass > 0 && !hired)
 			break;
 		march(game, report);
