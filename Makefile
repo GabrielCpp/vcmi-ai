@@ -9,7 +9,7 @@ test-core: ## Build libs + sim-cli (Debug) and run GoogleTest
 	$(DOCKER_RUN) sh -c 'cmake -S /work -B /work/build/core-debug -G Ninja -DCMAKE_BUILD_TYPE=Debug -DGTEST_DIR=/vcmi/test/googletest && cmake --build /work/build/core-debug && /work/build/core-debug/libs/vanguard_core_tests --gtest_brief=1'
 
 test-generality: ## Run falsifiable generality checks (beat random + parameter sensitivity)
-	$(DOCKER_RUN) sh -c 'cmake -S /work -B /work/build/core-debug -G Ninja -DCMAKE_BUILD_TYPE=Debug -DGTEST_DIR=/vcmi/test/googletest && cmake --build /work/build/core-debug --target vanguard_core_tests && /work/build/core-debug/libs/vanguard_core_tests --gtest_filter="WaveGeneralityTest.*:UtilityGeneralityTest.*:RheaGeneralityTest.*"'
+	$(DOCKER_RUN) sh -c 'cmake -S /work -B /work/build/core-debug -G Ninja -DCMAKE_BUILD_TYPE=Debug -DGTEST_DIR=/vcmi/test/googletest && cmake --build /work/build/core-debug --target vanguard_core_tests && /work/build/core-debug/libs/vanguard_core_tests --gtest_filter="WaveGeneralityTest.*:UtilityGeneralityTest.*:RheaGeneralityTest.*:HtnGeneralityTest.*"'
 
 build-sim: ## Build vanguard_sim CLI (Release)
 	$(DOCKER_RUN) sh -c 'cmake -S /work -B /work/build/core-release -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build /work/build/core-release --target vanguard_sim_cli'

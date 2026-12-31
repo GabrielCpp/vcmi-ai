@@ -43,6 +43,7 @@ target_link_libraries(Vanguard PRIVATE
 	vanguard_planner_random
 	vanguard_planner_utility
 	vanguard_planner_rhea
+	vanguard_planner_htn
 	TBB::tbb
 )
 

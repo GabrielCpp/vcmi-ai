@@ -27,6 +27,7 @@ add_subdirectory(planners/wave)
 add_subdirectory(planners/random)
 add_subdirectory(planners/utility)
 add_subdirectory(planners/rhea)
+add_subdirectory(planners/htn)
 
 if(VANGUARD_LIBS_STANDALONE AND DEFINED GTEST_DIR)
 	set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
@@ -89,6 +90,8 @@ if(VANGUARD_LIBS_STANDALONE AND DEFINED GTEST_DIR)
 		planners/utility/tests/test_utility_generality.cpp
 		planners/rhea/tests/test_rhea.cpp
 		planners/rhea/tests/test_rhea_generality.cpp
+		planners/htn/tests/test_htn.cpp
+		planners/htn/tests/test_htn_generality.cpp
 	)
 	target_include_directories(vanguard_core_tests PRIVATE
 		${CMAKE_CURRENT_SOURCE_DIR}/sim/tests
@@ -107,6 +110,7 @@ if(VANGUARD_LIBS_STANDALONE AND DEFINED GTEST_DIR)
 		vanguard_planner_random
 		vanguard_planner_utility
 		vanguard_planner_rhea
+		vanguard_planner_htn
 		gtest
 		gtest_main
 	)
