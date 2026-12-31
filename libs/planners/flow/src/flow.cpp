@@ -159,7 +159,7 @@ double buildingDiscountedNpv(const TownSpec & town, const BuildingSpec & b, cons
 		if(other.built && other.fort > maxFort)
 			maxFort = other.fort;
 	}
-	const double fortMult = 1.0 + 0.5 * static_cast<double>(std::min(2, maxFort));
+	const double fortMult = 1.0 + static_cast<double>(std::clamp(maxFort, 0, 100)) / 100.0;
 	const auto directValue = [&](const BuildingSpec & spec)
 	{
 		const double daily = static_cast<double>(goldValue(spec.daily)) * stratAnnuity;
@@ -168,7 +168,9 @@ double buildingDiscountedNpv(const TownSpec & town, const BuildingSpec & b, cons
 		const double dwelling = (spec.growth > 0 && spec.level >= 0)
 			? static_cast<double>(spec.growth) * fortMult * std::max(140.0 + 100.0 * static_cast<double>(spec.level), unitGold * 0.65) * weeks
 			: 0.0;
-		const double fort = spec.fort > 0 ? 1800.0 * static_cast<double>(spec.fort) * weeks : 0.0;
+		const double fort = spec.fort > maxFort
+			? 1800.0 * (static_cast<double>(std::clamp(spec.fort, 0, 100) - std::clamp(maxFort, 0, 100)) / 50.0) * weeks
+			: 0.0;
 		const double guild = spec.guild > 0 ? 350.0 * (0.5 + 0.5 * opts.weights.townPortalValue + 0.5 * opts.weights.earthMagicWeight) : 0.0;
 		const double cost = static_cast<double>(goldValue(spec.cost));
 		return daily + dwelling + fort + guild - cost;

@@ -357,7 +357,7 @@ TEST(FlowPlannerTest, BuildsHighTierDwellingWithSurplusGoldAndFort)
 	BuildingSpec castle;
 	castle.id = 1;
 	castle.built = true;
-	castle.fort = 2;
+	castle.fort = 100;
 	town.buildings.push_back(castle);
 	BuildingSpec highDwelling;
 	highDwelling.id = 2;
@@ -671,6 +671,57 @@ TEST(FlowPlannerTest, RetainsStuckTilesAcrossWeekRolloverUntilGuardCleared)
 		}
 	}
 	EXPECT_TRUE(retriedBlocked);
+}
+
+TEST(FlowPlannerTest, PrefersCityHallOverCastleWhenBothAffordable)
+{
+	Start st;
+	st.day = 11;
+	st.ground.size = {10, 10, 1};
+	const size_t n = 10 * 10;
+	st.ground.step.assign(n, 100);
+	st.ground.road.assign(n, 100);
+	st.ground.seen.assign(n, 1);
+	st.ground.sides.assign(n, 0xFF);
+	st.purse[Res::Gold] = 6115;
+
+	TownSpec town;
+	town.id = 1;
+	town.held = true;
+	town.tile = {5, 5, 0};
+
+	BuildingSpec citadel;
+	citadel.id = 8;
+	citadel.built = true;
+	citadel.fort = 50;
+	town.buildings.push_back(citadel);
+
+	BuildingSpec castle;
+	castle.id = 9;
+	castle.fort = 100;
+	castle.cost[Res::Gold] = 5000;
+	town.buildings.push_back(castle);
+
+	BuildingSpec cityHall;
+	cityHall.id = 12;
+	cityHall.daily[Res::Gold] = 1000;
+	cityHall.cost[Res::Gold] = 5000;
+	town.buildings.push_back(cityHall);
+
+	st.towns.push_back(town);
+
+	Atlas atlas(st);
+	FlowPlanner planner([&]() { return st; }, std::make_shared<RatioOdds>(), {});
+	const auto orders = planner.planDayWithAtlas(st, atlas);
+	int builtIndex = -1;
+	for(const Order & o : orders)
+	{
+		if(const auto * raise = std::get_if<Raise>(&o))
+		{
+			builtIndex = raise->building;
+		}
+	}
+	EXPECT_EQ(builtIndex, 2);
 }
 
 }
