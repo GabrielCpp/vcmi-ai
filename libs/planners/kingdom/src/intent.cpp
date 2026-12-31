@@ -288,7 +288,9 @@ std::vector<Aim> CarrySource::propose(const Hero & hero, const Situation & situa
 	std::sort(receivers.begin(), receivers.end(), [](const Hero * a, const Hero * b) {
 		return outranks(*a, b);
 	});
-	const Hero * leader = nullptr;
+	const Hero * bestLeader = nullptr;
+	bool found = false;
+	Aim best;
 	for(const Hero * candidate : receivers)
 	{
 		if(isBanned(hero, candidate->id, candidate->tile, situation))
@@ -319,38 +321,41 @@ std::vector<Aim> CarrySource::propose(const Hero & hero, const Situation & situa
 				continue;
 			candidateCargo = std::max<int64_t>(0, netGain);
 		}
-		leader = candidate;
-		cargo = candidateCargo;
-		break;
+		const auto days = situation.view.daysTo(hero.id, candidate->tile);
+		if(!days)
+			continue;
+		double worth = static_cast<double>(candidateCargo) * GoldPerStrength;
+		if(worth <= 0.0 && hero.carriesArtifacts)
+			worth = GoldPerStrength;
+		const std::set<int> reachable = reachableTerritories(*candidate, situation);
+		const int from = situation.land.territoryAt(candidate->tile);
+		for(const Gate & gate : situation.land.gates)
+		{
+			if(!situation.view.daysTo(candidate->id, gate.tile))
+				continue;
+			if(situation.forecast.meet(candidate->strength, gate.strength).win)
+				continue;
+			if(!situation.forecast.meet(candidate->strength + candidateCargo, gate.strength).win)
+				continue;
+			worth += situation.yield.behind(gate, from, situation.land, situation.prizes, *days, reachable);
+		}
+		Aim aim;
+		aim.kind = AimKind::Carry;
+		aim.hero = hero.id;
+		aim.target = candidate->id;
+		aim.tile = candidate->tile;
+		aim.days = *days;
+		aim.worth = worth;
+		if(!found || aim.rate() > best.rate() || (aim.rate() == best.rate() && outranks(*candidate, bestLeader)))
+		{
+			found = true;
+			best = aim;
+			bestLeader = candidate;
+		}
 	}
-	if(!leader)
+	if(!found)
 		return {};
-	const auto days = situation.view.daysTo(hero.id, leader->tile);
-	if(!days)
-		return {};
-	double worth = static_cast<double>(cargo) * GoldPerStrength;
-	if(worth <= 0.0 && hero.carriesArtifacts)
-		worth = GoldPerStrength;
-	const std::set<int> reachable = reachableTerritories(*leader, situation);
-	const int from = situation.land.territoryAt(leader->tile);
-	for(const Gate & gate : situation.land.gates)
-	{
-		if(!situation.view.daysTo(leader->id, gate.tile))
-			continue;
-		if(situation.forecast.meet(leader->strength, gate.strength).win)
-			continue;
-		if(!situation.forecast.meet(leader->strength + cargo, gate.strength).win)
-			continue;
-		worth += situation.yield.behind(gate, from, situation.land, situation.prizes, *days, reachable);
-	}
-	Aim aim;
-	aim.kind = AimKind::Carry;
-	aim.hero = hero.id;
-	aim.target = leader->id;
-	aim.tile = leader->tile;
-	aim.days = *days;
-	aim.worth = worth;
-	return {aim};
+	return {best};
 }
 
 std::vector<Aim> rank(std::vector<Aim> aims)
