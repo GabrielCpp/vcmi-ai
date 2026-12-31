@@ -273,8 +273,7 @@ std::vector<Aim> CarrySource::propose(const Hero & hero, const Situation & situa
 	const auto days = situation.view.daysTo(hero.id, leader->tile);
 	if(!days)
 		return {};
-	const double share = static_cast<double>(cargo) / static_cast<double>(std::max<int64_t>(1, leader->strength));
-	double worth = static_cast<double>(cargo) * GoldPerStrength * share;
+	double worth = static_cast<double>(cargo) * GoldPerStrength;
 	if(worth <= 0.0 && hero.carriesArtifacts)
 		worth = GoldPerStrength;
 	const std::set<int> reachable = reachableTerritories(*leader, situation);

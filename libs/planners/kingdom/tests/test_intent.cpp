@@ -773,7 +773,7 @@ TEST(CarrySource, CarriesFromWeakerHeroToStrongestLeaderOnly)
 	EXPECT_EQ(aims[0].kind, AimKind::Carry);
 	EXPECT_EQ(aims[0].hero, heroes[1].id);
 	EXPECT_EQ(aims[0].target, heroes[0].id);
-	EXPECT_NEAR(aims[0].worth, 4000.0 * GoldPerStrength * 0.4, 1e-6);
+	EXPECT_NEAR(aims[0].worth, 4000.0 * GoldPerStrength, 1e-6);
 
 	banned.insert(Ban{heroes[1].id, heroes[0].id, heroes[0].tile});
 	EXPECT_TRUE(CarrySource().propose(heroes[1], situation).empty());
@@ -813,8 +813,8 @@ TEST(CarrySource, ScalesWorthContinuouslyWithStrengthShare)
 	const auto courierAims = CarrySource().propose(courier[1], courierSit);
 	ASSERT_EQ(courierAims.size(), 1u);
 
-	EXPECT_LT(scoutAims[0].worth, 5.0);
-	EXPECT_GT(courierAims[0].worth, 1000.0);
+	EXPECT_LT(scoutAims[0].worth, 200.0);
+	EXPECT_GT(courierAims[0].worth, 2000.0);
 }
 
 TEST(CarrySource, SkipsEmptyCargoAndValuesTransferableStrength)
@@ -859,7 +859,7 @@ TEST(CarrySource, SkipsEmptyCargoAndValuesTransferableStrength)
 	const Situation partialSit{game, land, prizes, guards, towns, NoDwellings, partial, gold(0), forecast, yield, banned};
 	const auto partialAims = CarrySource().propose(partial[1], partialSit);
 	ASSERT_EQ(partialAims.size(), 1u);
-	EXPECT_NEAR(partialAims[0].worth, 2000.0 * GoldPerStrength * 0.2, 1e-6);
+	EXPECT_NEAR(partialAims[0].worth, 2000.0 * GoldPerStrength, 1e-6);
 }
 
 TEST(ExploreSource, CapsInflatedStartingDensity)
