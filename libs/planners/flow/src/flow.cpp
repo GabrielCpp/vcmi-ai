@@ -155,7 +155,7 @@ double buildingDiscountedNpv(const TownSpec & town, const BuildingSpec & b, cons
 {
 	const double r = std::max(0.01, opts.discountRate);
 	const double annuity = (1.0 - std::pow(1.0 + r, -std::max(1, opts.flowHorizon) * 3.0)) / r;
-	const double stratAnnuity = std::max(annuity, 42.0);
+	const double stratAnnuity = std::max(annuity, 28.0);
 	int maxFort = 0;
 	for(const BuildingSpec & other : town.buildings)
 	{
