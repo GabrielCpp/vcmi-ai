@@ -48,6 +48,7 @@
 #include "vanguard/utility/utility.h"
 #include "vanguard/rhea/rhea.h"
 #include "vanguard/htn/htn.h"
+#include "vanguard/flow/flow.h"
 #include "vanguard/sim/loan.h"
 #include "vanguard/sim/sightings.h"
 #include "vanguard/sim/start.h"
@@ -240,6 +241,23 @@ void VanguardAI::choosePlanner()
 			opts.strikeBar = std::clamp(*strike, 0.50, 1.0);
 		planner = std::make_unique<vanguard::sim::HtnPlanner>(makeScout(), std::make_shared<vanguard::sim::RatioOdds>(), opts);
 		logAi->info("Vanguard %s: htn planner, %d rounds, maxDepth %d, maxNodes %d, budget %d ms", playerID.toString(), opts.rounds, opts.maxDepth, opts.maxNodes, opts.turnBudgetMs);
+		return;
+	}
+	if(choice == "flow")
+	{
+		vanguard::sim::FlowOptions opts;
+		if(const auto r = config.integer("rounds"))
+			opts.rounds = std::clamp(*r, 1, 16);
+		if(const auto h = config.integer("flow_horizon"))
+			opts.flowHorizon = std::clamp(*h, 1, 14);
+		if(const auto b = config.integer("turn_ms"))
+			opts.turnBudgetMs = std::clamp(*b, 100, 12000);
+		if(const auto caution = config.real("caution"))
+			opts.caution = std::clamp(*caution, 0.35, 0.99);
+		if(const auto strike = config.real("strike"))
+			opts.strikeBar = std::clamp(*strike, 0.50, 1.0);
+		planner = std::make_unique<vanguard::sim::FlowPlanner>(makeScout(), std::make_shared<vanguard::sim::RatioOdds>(), opts);
+		logAi->info("Vanguard %s: flow planner, %d rounds, horizon %d, budget %d ms", playerID.toString(), opts.rounds, opts.flowHorizon, opts.turnBudgetMs);
 		return;
 	}
 	if(choice == "rhea")

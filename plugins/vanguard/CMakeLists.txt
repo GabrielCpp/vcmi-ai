@@ -44,6 +44,7 @@ target_link_libraries(Vanguard PRIVATE
 	vanguard_planner_utility
 	vanguard_planner_rhea
 	vanguard_planner_htn
+	vanguard_planner_flow
 	TBB::tbb
 )
 

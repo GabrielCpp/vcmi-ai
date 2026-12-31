@@ -1,0 +1,587 @@
+#include "vanguard/flow/flow.h"
+
+#include "vanguard/bridge/herald.h"
+#include "vanguard/flow/knapsack.h"
+#include "vanguard/flow/network_flow.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <sstream>
+
+namespace vanguard::sim
+{
+namespace
+{
+
+double heroForceOf(const HeroSpec & h)
+{
+	return static_cast<double>(std::max<int64_t>(0, h.army.total())) * std::max(0.1, h.might);
+}
+
+int findLeadHero(const Start & start)
+{
+	int lead = -1;
+	double best = -1.0;
+	for(size_t i = 0; i < start.heroes.size(); ++i)
+	{
+		const double f = heroForceOf(start.heroes[i]);
+		if(f > best)
+		{
+			best = f;
+			lead = static_cast<int>(i);
+		}
+	}
+	return lead;
+}
+
+int64_t giftWaiting(const PlaceSpec & p)
+{
+	int64_t total = 0;
+	for(const Units & u : p.gift.units)
+		total += u.available + u.growth;
+	return total;
+}
+
+bool prerequisitesMet(const TownSpec & town, const BuildingSpec & b)
+{
+	for(int req : b.needs)
+	{
+		bool found = false;
+		for(const BuildingSpec & other : town.buildings)
+		{
+			if(other.id == req && other.built)
+			{
+				found = true;
+				break;
+			}
+		}
+		if(!found)
+			return false;
+	}
+	return true;
+}
+
+double effectiveHeroMp(const HeroSpec & h, const FlowHeroProfileWeights & w)
+{
+	double mult = 1.0 + 0.04 * (w.logisticsWeight - 1.0) * (h.daily > 1500 ? 1.0 : 0.2);
+	if(h.artifacts > 0)
+		mult += 0.03 * w.artifactWeight * static_cast<double>(std::min(h.artifacts, 8));
+	return std::max(500.0, static_cast<double>(h.daily) * std::max(0.5, mult));
+}
+
+double rawPlaceReward(const PlaceSpec & p, const FlowOptions & opts)
+{
+	const double horizonFactor = 1.0 / std::max(0.01, opts.discountRate);
+	const double once = static_cast<double>(goldValue(p.gift.once));
+	const double daily = static_cast<double>(goldValue(p.gift.daily)) * std::min(horizonFactor, static_cast<double>(opts.flowHorizon) * 2.5);
+	const double growth = static_cast<double>(giftWaiting(p)) * 180.0;
+	const double army = static_cast<double>(p.gift.army.total()) * 1.2;
+	const double learn = static_cast<double>(std::max<int64_t>(0, p.gift.experience)) * 0.45 * (0.7 + 0.3 * opts.weights.earthMagicWeight);
+	const double art = p.gift.might > 1.0 ? 1200.0 * (p.gift.might - 1.0) * opts.weights.artifactWeight : 0.0;
+	const double own = (p.renewal == Renewal::Owned && p.owner != Owner::Us) ? 950.0 : 0.0;
+	const double rival = (p.owner == Owner::Other) ? 2000.0 : 0.0;
+	const double fog = (!p.seen ? 550.0 : (p.zone ? 350.0 : 120.0));
+	const double necro = (p.guard > 0) ? 0.05 * static_cast<double>(p.guard) * opts.weights.necromancyWeight : 0.0;
+	return once + daily + growth + army + learn + art + own + rival + fog + necro;
+}
+
+enum class TargetKind
+{
+	Place,
+	Lookout,
+	Carry,
+	Station
+};
+
+struct FlowTarget
+{
+	TargetKind kind = TargetKind::Place;
+	Node node = NoNode;
+	Tile tile;
+	int specIdx = -1;
+	int targetHero = -1;
+	int seatIdx = -1;
+	int64_t guard = 0;
+	bool isRival = false;
+	double baseReward = 0.0;
+};
+
+struct EconomyOrderRef
+{
+	enum class Kind
+	{
+		Build,
+		Levy,
+		Call,
+		Study
+	} kind = Kind::Build;
+	int seat = -1;
+	int arg = -1;
+	int count = 0;
+};
+
+double buildingDiscountedNpv(const TownSpec & town, const BuildingSpec & b, const FlowOptions & opts)
+{
+	const double annuity = (1.0 - std::pow(1.0 + std::max(0.005, opts.discountRate), -std::max(1, opts.flowHorizon) * 2.0))
+		/ std::max(0.005, opts.discountRate);
+	const double daily = static_cast<double>(goldValue(b.daily)) * annuity;
+	const double dwelling = (b.growth > 0 && b.level >= 0)
+		? static_cast<double>(b.growth) * (140.0 + 100.0 * static_cast<double>(b.level))
+		: 0.0;
+	const double fort = b.fort > 0 ? 3200.0 * static_cast<double>(b.fort) : 0.0;
+	const double guild = b.guild > 0 ? 1500.0 * static_cast<double>(b.guild) * (0.5 + 0.5 * opts.weights.townPortalValue + 0.5 * opts.weights.earthMagicWeight) : 0.0;
+	double unlock = 0.0;
+	for(const BuildingSpec & other : town.buildings)
+	{
+		if(other.built)
+			continue;
+		if(std::find(other.needs.begin(), other.needs.end(), b.id) != other.needs.end())
+		{
+			unlock += static_cast<double>(goldValue(other.daily)) * 0.45 * annuity;
+			if(other.growth > 0 && other.level >= 0)
+				unlock += static_cast<double>(other.growth) * 45.0;
+		}
+	}
+	return daily + dwelling + fort + guild + unlock;
+}
+
+}
+
+std::string FlowDiagnostics::signature() const
+{
+	std::ostringstream oss;
+	for(const Order & o : lastOrders)
+	{
+		if(const auto * leg = std::get_if<Leg>(&o))
+			oss << "L" << leg->captain << ":" << leg->to << ";";
+		else if(const auto * raise = std::get_if<Raise>(&o))
+			oss << "R" << raise->seat << ":" << raise->building << ";";
+		else if(const auto * levy = std::get_if<Levy>(&o))
+			oss << "V" << levy->seat << ":" << levy->level << ":" << levy->count << ";";
+		else if(const auto * carry = std::get_if<Carry>(&o))
+			oss << "C" << carry->captain << ":" << carry->with << ";";
+		else if(const auto * call = std::get_if<Call>(&o))
+			oss << "K" << call->seat << ";";
+		else if(const auto * stn = std::get_if<Station>(&o))
+			oss << "S" << stn->captain << ":" << stn->seat << ";";
+		else if(const auto * stdy = std::get_if<Study>(&o))
+			oss << "T" << stdy->captain << ":" << stdy->seat << ";";
+	}
+	return oss.str();
+}
+
+FlowPlanner::FlowPlanner(Scout scout, std::shared_ptr<Meeting> odds, FlowOptions options)
+	: scout_(std::move(scout))
+	, odds_(std::move(odds))
+	, options_(std::move(options))
+{
+}
+
+std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atlas & atlas)
+{
+	const auto t0 = std::chrono::steady_clock::now();
+	const auto deadline = t0 + std::chrono::milliseconds(std::max(10, options_.turnBudgetMs));
+	diagnostics_ = {};
+
+	if(start.day != lastDay_)
+	{
+		haltedToday_.clear();
+		visitedToday_.clear();
+		failedBuildsToday_.clear();
+		lastDay_ = start.day;
+	}
+
+	for(const HeroSpec & h : start.heroes)
+	{
+		const int64_t armyNow = h.army.total();
+		auto it = lastHeroArmy_.find(h.id);
+		if(it != lastHeroArmy_.end() && armyNow > it->second)
+		{
+			for(auto bt = blockedTargets_.begin(); bt != blockedTargets_.end(); )
+			{
+				if(bt->first == h.id)
+					bt = blockedTargets_.erase(bt);
+				else
+					++bt;
+			}
+		}
+		lastHeroArmy_[h.id] = armyNow;
+	}
+
+	const int leadIdx = findLeadHero(start);
+
+	std::vector<KnapsackItem> econItems;
+	std::vector<EconomyOrderRef> econRefs;
+	int mutexId = 0;
+
+	for(size_t seatIdx = 0; seatIdx < start.towns.size(); ++seatIdx)
+	{
+		const TownSpec & town = start.towns[seatIdx];
+		if(!town.held)
+			continue;
+		const int seat = static_cast<int>(seatIdx);
+
+		if(!town.builtToday)
+		{
+			const int buildGroup = mutexId++;
+			for(size_t bi = 0; bi < town.buildings.size(); ++bi)
+			{
+				const BuildingSpec & b = town.buildings[bi];
+				if(b.built || !prerequisitesMet(town, b))
+					continue;
+				if(failedBuildsToday_.count({town.id, b.id}) > 0)
+					continue;
+				if(!start.purse.covers(b.cost))
+					continue;
+				const double val = buildingDiscountedNpv(town, b, options_);
+				if(val <= 0.0)
+					continue;
+				KnapsackItem item;
+				item.id = static_cast<int>(econItems.size());
+				item.mutexGroup = buildGroup;
+				item.cost = b.cost;
+				item.value = val;
+				item.armyPowerDelta = static_cast<double>(std::max(0, b.growth) * (100 + 50 * std::max(0, b.level)));
+				econItems.push_back(item);
+				econRefs.push_back(EconomyOrderRef{EconomyOrderRef::Kind::Build, seat, static_cast<int>(bi), 0});
+			}
+		}
+
+		for(size_t lvl = 0; lvl < town.waiting.size(); ++lvl)
+		{
+			const int avail = town.waiting[lvl];
+			if(avail <= 0)
+				continue;
+			Resources unitCost;
+			bool found = false;
+			for(const BuildingSpec & b : town.buildings)
+			{
+				if(b.built && b.level == static_cast<int>(lvl))
+				{
+					unitCost = b.unitCost;
+					found = true;
+				}
+			}
+			if(!found)
+				continue;
+			int maxBuy = avail;
+			for(int r = 0; r < ResCount; ++r)
+			{
+				if(unitCost.amount[r] > 0)
+					maxBuy = std::min(maxBuy, static_cast<int>(std::max<int64_t>(0, start.purse.amount[r]) / unitCost.amount[r]));
+			}
+			if(maxBuy <= 0)
+				continue;
+			Resources totalCost;
+			for(int r = 0; r < ResCount; ++r)
+				totalCost.amount[r] = unitCost.amount[r] * maxBuy;
+			const double goldC = std::max(1.0, static_cast<double>(goldValue(totalCost)));
+			const double armyVal = goldC * 1.15;
+			KnapsackItem item;
+			item.id = static_cast<int>(econItems.size());
+			item.cost = totalCost;
+			item.value = armyVal;
+			item.armyPowerDelta = goldC * 0.5;
+			econItems.push_back(item);
+			econRefs.push_back(EconomyOrderRef{EconomyOrderRef::Kind::Levy, seat, static_cast<int>(lvl), maxBuy});
+		}
+
+		if(!town.tavernEmpty && static_cast<int>(start.heroes.size()) < options_.maxHeroes && start.purse.covers(start.rules.hireCost))
+		{
+			KnapsackItem item;
+			item.id = static_cast<int>(econItems.size());
+			item.cost = start.rules.hireCost;
+			item.value = 3200.0 * (0.6 + 0.4 * options_.weights.logisticsWeight);
+			econItems.push_back(item);
+			econRefs.push_back(EconomyOrderRef{EconomyOrderRef::Kind::Call, seat, 0, 0});
+		}
+
+		if(leadIdx >= 0 && !start.heroes[static_cast<size_t>(leadIdx)].book
+			&& start.heroes[static_cast<size_t>(leadIdx)].tile == town.tile
+			&& start.rules.bookCost > 0 && start.purse[Res::Gold] >= start.rules.bookCost)
+		{
+			bool hasGuild = town.guild > 0;
+			for(const BuildingSpec & b : town.buildings)
+			{
+				if(b.built && b.guild > 0)
+					hasGuild = true;
+			}
+			if(hasGuild)
+			{
+				Resources cost;
+				cost[Res::Gold] = start.rules.bookCost;
+				KnapsackItem item;
+				item.id = static_cast<int>(econItems.size());
+				item.cost = cost;
+				item.value = 1800.0 * (0.5 + 0.5 * options_.weights.earthMagicWeight);
+				econItems.push_back(item);
+				econRefs.push_back(EconomyOrderRef{EconomyOrderRef::Kind::Study, seat, leadIdx, 0});
+			}
+		}
+	}
+
+	std::vector<FlowTarget> targets;
+	for(size_t pi = 0; pi < start.places.size(); ++pi)
+	{
+		const PlaceSpec & p = start.places[pi];
+		if(p.spent)
+			continue;
+		if(p.owner == Owner::Us && p.renewal == Renewal::Owned)
+			continue;
+		if(visitedToday_.count(p.tile) > 0)
+			continue;
+		const Node n = atlas.placeNode(static_cast<int>(pi));
+		if(n == NoNode)
+			continue;
+		const double reward = rawPlaceReward(p, options_);
+		if(reward <= 0.0)
+			continue;
+		targets.push_back(FlowTarget{TargetKind::Place, n, p.tile, static_cast<int>(pi), -1, -1, p.guard, p.owner == Owner::Other, reward});
+	}
+
+	std::sort(targets.begin(), targets.end(), [](const FlowTarget & a, const FlowTarget & b)
+	{
+		if(a.isRival != b.isRival)
+			return a.isRival;
+		return a.baseReward > b.baseReward;
+	});
+	const size_t maxPlaceTargets = static_cast<size_t>(std::max(4, options_.maxTargets));
+	if(targets.size() > maxPlaceTargets)
+		targets.resize(maxPlaceTargets);
+
+	int lookoutsAdded = 0;
+	for(Node n = 0; n < atlas.size() && lookoutsAdded < 12; ++n)
+	{
+		const NodeInfo & info = atlas.node(n);
+		if(info.kind != NodeKind::Lookout && !info.frontier && info.unseen <= 0)
+			continue;
+		if(visitedToday_.count(info.tile) > 0)
+			continue;
+		const double reward = (static_cast<double>(std::max(1, info.unseen)) * 130.0 + (info.frontier ? 300.0 : 0.0))
+			* (0.7 + 0.3 * options_.weights.logisticsWeight);
+		targets.push_back(FlowTarget{TargetKind::Lookout, n, info.tile, -1, -1, -1, 0, false, reward});
+		++lookoutsAdded;
+	}
+
+	if(leadIdx >= 0)
+	{
+		const HeroSpec & lead = start.heroes[static_cast<size_t>(leadIdx)];
+		const Node leadNode = atlas.campNode(leadIdx);
+		if(leadNode != NoNode)
+		{
+			targets.push_back(FlowTarget{TargetKind::Carry, leadNode, lead.tile, -1, leadIdx, -1, 0, false, 0.0});
+		}
+	}
+
+	diagnostics_.candidateTargets = static_cast<int>(targets.size());
+
+	double goldShadow = 0.0;
+	KnapsackSolution bestKnap;
+	NetworkFlowSolution bestFlow;
+	double bestObj = -1e18;
+
+	const int iters = std::max(1, options_.maxLagrangianIters);
+	for(int iter = 0; iter < iters; ++iter)
+	{
+		if(std::chrono::steady_clock::now() >= deadline)
+		{
+			diagnostics_.deadlineHit = true;
+			break;
+		}
+		++diagnostics_.lagrangianIters;
+
+		const KnapsackSolution knap = solveEconomyKnapsack(econItems, start.purse, options_.maxKnapsackNodes, deadline, goldShadow);
+		diagnostics_.knapsackNodes += knap.nodesVisited;
+		if(knap.deadlineHit)
+			diagnostics_.deadlineHit = true;
+
+		std::vector<FlowEdgeSpec> edges;
+		for(size_t hIdx = 0; hIdx < start.heroes.size(); ++hIdx)
+		{
+			const HeroSpec & hero = start.heroes[hIdx];
+			if(haltedToday_.count(hero.id) > 0)
+				continue;
+			const Node origin = atlas.campNode(static_cast<int>(hIdx));
+			if(origin == NoNode)
+				continue;
+			const double mp = effectiveHeroMp(hero, options_.weights);
+			const int64_t heroPower = static_cast<int64_t>(heroForceOf(hero));
+
+			for(size_t ti = 0; ti < targets.size(); ++ti)
+			{
+				const FlowTarget & tgt = targets[ti];
+				if(blockedTargets_.count({hero.id, tgt.tile}) > 0)
+					continue;
+				if(tgt.node == origin)
+					continue;
+
+				const Way * direct = atlas.way(origin, tgt.node);
+				const int distCost = direct ? direct->cost : atlas.far(origin, tgt.node);
+				if(distCost < 0)
+					continue;
+
+				const double days = static_cast<double>(distCost) / mp;
+				if(days > static_cast<double>(std::max(1, options_.flowHorizon)) * 2.0)
+					continue;
+				const int dayBucket = std::max(0, static_cast<int>(std::ceil(days)));
+
+				double reward = tgt.baseReward;
+				if(tgt.kind == TargetKind::Carry)
+				{
+					if(static_cast<int>(hIdx) == tgt.targetHero)
+						continue;
+					const int64_t transferable = hero.army.total() - hero.army.weakest().strength;
+					if(transferable <= 0)
+						continue;
+					reward = static_cast<double>(transferable) * 1.15;
+				}
+				else if(tgt.guard > 0)
+				{
+					const double winChance = odds_->chance(heroPower, tgt.guard);
+					const double minProb = tgt.isRival ? options_.strikeBar : options_.caution;
+					if(winChance < minProb)
+						continue;
+					const double riskPenalty = options_.riskAversion * (1.0 - winChance) * static_cast<double>(heroPower) * 0.5;
+					reward = reward * winChance - riskPenalty;
+				}
+
+				const double discounted = reward * std::pow(1.0 - std::clamp(options_.discountRate, 0.0, 0.5), days);
+				const double travelCost = options_.travelCostPerDay * std::max(0.25, days);
+				const double netCost = travelCost - discounted;
+				if(netCost < 0.0)
+					edges.push_back(FlowEdgeSpec{static_cast<int>(hIdx), static_cast<int>(ti), dayBucket, netCost});
+			}
+		}
+
+		const NetworkFlowSolution flow = solveLogisticsMinCostFlow(
+			static_cast<int>(start.heroes.size()),
+			static_cast<int>(targets.size()),
+			edges,
+			deadline);
+		if(flow.deadlineHit)
+			diagnostics_.deadlineHit = true;
+
+		const double totalObj = knap.totalValue - flow.totalCost;
+		if(totalObj > bestObj)
+		{
+			bestObj = totalObj;
+			bestKnap = knap;
+			bestFlow = flow;
+		}
+
+		const double goldUsedFrac = start.purse[Res::Gold] > 0
+			? static_cast<double>(knap.spent[Res::Gold]) / static_cast<double>(start.purse[Res::Gold])
+			: 0.0;
+		const double step = 0.08 / std::sqrt(static_cast<double>(iter + 1));
+		goldShadow = std::clamp(goldShadow + step * (goldUsedFrac - 0.75), 0.0, 0.6);
+	}
+
+	std::vector<Order> orders;
+	for(int idx : bestKnap.chosenIndices)
+	{
+		if(idx < 0 || idx >= static_cast<int>(econRefs.size()))
+			continue;
+		const EconomyOrderRef & ref = econRefs[static_cast<size_t>(idx)];
+		switch(ref.kind)
+		{
+		case EconomyOrderRef::Kind::Build:
+			orders.emplace_back(Raise{ref.seat, ref.arg});
+			break;
+		case EconomyOrderRef::Kind::Levy:
+			orders.emplace_back(Levy{ref.seat, ref.arg, ref.count});
+			break;
+		case EconomyOrderRef::Kind::Call:
+			orders.emplace_back(Call{ref.seat});
+			break;
+		case EconomyOrderRef::Kind::Study:
+			orders.emplace_back(Study{ref.arg, ref.seat});
+			break;
+		}
+	}
+
+	for(const FlowAssignment & a : bestFlow.assignments)
+	{
+		if(a.heroIdx < 0 || a.heroIdx >= static_cast<int>(start.heroes.size()))
+			continue;
+		if(a.targetIdx < 0 || a.targetIdx >= static_cast<int>(targets.size()))
+			continue;
+		const FlowTarget & tgt = targets[static_cast<size_t>(a.targetIdx)];
+		if(tgt.kind == TargetKind::Carry && tgt.targetHero >= 0)
+		{
+			orders.emplace_back(Carry{a.heroIdx, tgt.targetHero});
+		}
+		else
+		{
+			const Node origin = atlas.campNode(a.heroIdx);
+			const Way * direct = (origin != NoNode) ? atlas.way(origin, tgt.node) : nullptr;
+			const Node hop = direct ? tgt.node : (origin != NoNode ? atlas.next(origin, tgt.node) : NoNode);
+			if(hop != NoNode && hop != origin)
+				orders.emplace_back(Leg{a.heroIdx, hop, false});
+		}
+	}
+
+	diagnostics_.totalObjective = bestObj;
+	diagnostics_.lastOrders = orders;
+	const auto t1 = std::chrono::steady_clock::now();
+	diagnostics_.evalMs = std::chrono::duration<double, std::milli>(t1 - t0).count();
+	return orders;
+}
+
+TurnReport FlowPlanner::takeTurn(Game & game)
+{
+	TurnReport total;
+	for(int round = 0; round < std::max(1, options_.rounds); ++round)
+	{
+		const Start st = scout_();
+		const Atlas atlas(st);
+		const auto orders = planDayWithAtlas(st, atlas);
+		if(orders.empty())
+			break;
+
+		const int leadIdx = std::max(0, findLeadHero(st));
+		Herald herald(atlas, game, *odds_, options_.caution, options_.strikeBar, leadIdx, false, leadIdx, true);
+		const TurnReport stepReport = herald.carryOut(orders);
+		total.events.insert(total.events.end(), stepReport.events.begin(), stepReport.events.end());
+		total.rounds += 1;
+		total.roundEnds.push_back(total.events.size());
+
+		int arrivedCount = 0;
+		int blockedCount = 0;
+		for(const Event & ev : stepReport.events)
+		{
+			if(const auto * stp = std::get_if<Step>(&ev))
+			{
+				if(stp->result == MoveResult::Stuck)
+				{
+					if(blockedTargets_.insert({stp->aim.hero, stp->aim.tile}).second)
+						++blockedCount;
+				}
+				else if(stp->result == MoveResult::Halted)
+				{
+					if(haltedToday_.insert(stp->aim.hero).second)
+						++blockedCount;
+				}
+				else if(stp->result == MoveResult::Arrived)
+				{
+					visitedToday_.insert(stp->aim.tile);
+					++arrivedCount;
+				}
+			}
+			else if(const auto * sp = std::get_if<Spent>(&ev))
+			{
+				if(const auto * b = std::get_if<Build>(&sp->purchase); b && sp->done == 0)
+				{
+					if(failedBuildsToday_.insert({b->town, b->building}).second)
+						++blockedCount;
+				}
+			}
+		}
+
+		if(!herald.sawMore() && arrivedCount == 0 && blockedCount == 0)
+			break;
+	}
+	return total;
+}
+
+}

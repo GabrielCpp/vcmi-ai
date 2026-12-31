@@ -26,7 +26,7 @@ PACK_KEYS: dict[str, str] = {
 WORTH_CHOICES = ("army", "lead", "prospect", "muster", "output", "potential", "tail", "war")
 BEYOND_CHOICES = ("bare", "likeness", "truth")
 BREEDER_CHOICES = ("neighbourhood", "flow", "sweep")
-PLANNER_CHOICES = ("kingdom", "bred", "chooser", "marshal", "wave", "utility", "rhea", "htn", "random", "nullkiller")
+PLANNER_CHOICES = ("kingdom", "bred", "chooser", "marshal", "wave", "utility", "rhea", "htn", "flow", "random", "nullkiller")
 PROFILE_CHOICES = ("pawn", "knight", "rook", "queen", "king")
 
 

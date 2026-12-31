@@ -1,0 +1,182 @@
+#include <gtest/gtest.h>
+
+#include "vanguard/flow/flow.h"
+#include "vanguard/flow/knapsack.h"
+#include "vanguard/flow/network_flow.h"
+#include "vanguard/sim/atlas.h"
+#include "vanguard/sim/odds.h"
+#include "vanguard/sim/start.h"
+
+#include <chrono>
+#include <memory>
+#include <set>
+#include <vector>
+
+namespace vanguard::sim
+{
+
+TEST(FlowKnapsackTest, MatchesBruteForceWithMutexAndPrecedence)
+{
+	std::vector<KnapsackItem> items;
+	{
+		KnapsackItem a;
+		a.id = 0;
+		a.mutexGroup = 0;
+		a.cost[Res::Gold] = 1000;
+		a.value = 500.0;
+		items.push_back(a);
+
+		KnapsackItem b;
+		b.id = 1;
+		b.mutexGroup = 0;
+		b.cost[Res::Gold] = 1200;
+		b.value = 600.0;
+		items.push_back(b);
+
+		KnapsackItem c;
+		c.id = 2;
+		c.prerequisites = {0};
+		c.cost[Res::Gold] = 500;
+		c.value = 400.0;
+		items.push_back(c);
+
+		KnapsackItem d;
+		d.id = 3;
+		d.cost[Res::Gold] = 700;
+		d.value = 350.0;
+		items.push_back(d);
+	}
+
+	Resources budget;
+	budget[Res::Gold] = 1600;
+	const KnapsackSolution sol = solveEconomyKnapsack(items, budget);
+	EXPECT_NEAR(sol.totalValue, 900.0, 1e-6);
+	EXPECT_EQ(sol.chosenIndices.size(), 2u);
+	std::set<int> s(sol.chosenIndices.begin(), sol.chosenIndices.end());
+	EXPECT_TRUE(s.count(0) == 1 && s.count(2) == 1);
+}
+
+TEST(FlowNetworkTest, AvoidsDoubleClaimAndBeatsGreedy)
+{
+	std::vector<FlowEdgeSpec> edges = {
+		{0, 0, 1, -1000.0},
+		{0, 1, 1, -900.0},
+		{1, 0, 1, -950.0},
+		{1, 1, 1, -100.0}
+	};
+	const NetworkFlowSolution sol = solveLogisticsMinCostFlow(2, 2, edges);
+	EXPECT_EQ(sol.assignments.size(), 2u);
+	EXPECT_NEAR(sol.totalCost, -1850.0, 1e-6);
+
+	std::set<int> targets;
+	for(const FlowAssignment & a : sol.assignments)
+		targets.insert(a.targetIdx);
+	EXPECT_EQ(targets.size(), 2u);
+}
+
+TEST(FlowPlannerTest, EmitsRaiseVectorIndexAndRespectsBudget)
+{
+	Start st;
+	st.day = 1;
+	st.ground.size = {16, 16, 1};
+	const size_t n = 16 * 16;
+	st.ground.step.assign(n, 100);
+	st.ground.road.assign(n, 100);
+	st.ground.seen.assign(n, 1);
+	st.ground.sides.assign(n, 0xFF);
+	st.purse[Res::Gold] = 5000;
+	st.purse[Res::Wood] = 20;
+	st.purse[Res::Ore] = 20;
+
+	TownSpec town;
+	town.id = 1;
+	town.held = true;
+	town.tile = {5, 5, 0};
+
+	BuildingSpec built;
+	built.id = 10;
+	built.built = true;
+	town.buildings.push_back(built);
+
+	BuildingSpec hall;
+	hall.id = 11;
+	hall.built = false;
+	hall.cost[Res::Gold] = 2000;
+	hall.daily[Res::Gold] = 500;
+	town.buildings.push_back(hall);
+	st.towns.push_back(town);
+
+	HeroSpec hero;
+	hero.id = 100;
+	hero.tile = {5, 5, 0};
+	hero.daily = 1500;
+	hero.might = 1.0;
+	hero.army = Army(1000);
+	st.heroes.push_back(hero);
+
+	PlaceSpec mine;
+	mine.id = 200;
+	mine.tile = {8, 5, 0};
+	mine.renewal = Renewal::Owned;
+	mine.owner = Owner::None;
+	mine.gift.daily[Res::Gold] = 1000;
+	mine.guard = 100;
+	st.places.push_back(mine);
+
+	Atlas atlas(st);
+	FlowOptions opts;
+	opts.turnBudgetMs = 1500;
+	FlowPlanner planner([&]() { return st; }, std::make_shared<RatioOdds>(), opts);
+	const auto orders = planner.planDayWithAtlas(st, atlas);
+	EXPECT_FALSE(orders.empty());
+	EXPECT_LT(planner.lastDiagnostics().evalMs, 2000.0);
+
+	bool sawRaiseIdx1 = false;
+	bool sawLeg = false;
+	for(const Order & o : orders)
+	{
+		if(const auto * r = std::get_if<Raise>(&o))
+			sawRaiseIdx1 = (r->seat == 0 && r->building == 1);
+		if(std::get_if<Leg>(&o))
+			sawLeg = true;
+	}
+	EXPECT_TRUE(sawRaiseIdx1);
+	EXPECT_TRUE(sawLeg);
+}
+
+TEST(FlowPlannerTest, GatesCarryOnPositiveTransferableStrength)
+{
+	Start st;
+	st.day = 1;
+	st.ground.size = {16, 16, 1};
+	const size_t n = 16 * 16;
+	st.ground.step.assign(n, 100);
+	st.ground.road.assign(n, 100);
+	st.ground.seen.assign(n, 1);
+	st.ground.sides.assign(n, 0xFF);
+	HeroSpec lead;
+	lead.id = 1;
+	lead.tile = {5, 5, 0};
+	lead.daily = 1500;
+	lead.might = 1.0;
+	lead.army = Army(5000);
+	st.heroes.push_back(lead);
+
+	HeroSpec weak;
+	weak.id = 2;
+	weak.tile = {6, 5, 0};
+	weak.daily = 1500;
+	weak.might = 1.0;
+	weak.army = Army(100);
+	st.heroes.push_back(weak);
+
+	Atlas atlas(st);
+	FlowPlanner planner([&]() { return st; }, std::make_shared<RatioOdds>(), {});
+	const auto orders = planner.planDayWithAtlas(st, atlas);
+	for(const Order & o : orders)
+	{
+		EXPECT_EQ(std::get_if<Carry>(&o), nullptr);
+	}
+}
+
+}
