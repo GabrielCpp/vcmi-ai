@@ -79,6 +79,7 @@ private:
 	FlowDiagnostics diagnostics_;
 	int lastDay_ = -1;
 	int lastWeek_ = -1;
+	bool blockedOutLastTurn_ = false;
 	std::set<ObjectId> haltedToday_;
 	std::set<Tile> visitedToday_;
 	std::set<Tile> visitedThisWeek_;

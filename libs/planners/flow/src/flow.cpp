@@ -379,7 +379,8 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 				break;
 			}
 		}
-		const int64_t levyGoldCap = std::max<int64_t>(0, start.purse[Res::Gold] - reserveIncomeGold);
+		const int64_t levyReserve = blockedOutLastTurn_ ? 0 : reserveIncomeGold;
+		const int64_t levyGoldCap = std::max<int64_t>(0, start.purse[Res::Gold] - levyReserve);
 
 		for(size_t lvl = 0; lvl < town.waiting.size(); ++lvl)
 		{
@@ -797,6 +798,8 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 				orders.emplace_back(Leg{a.heroIdx, hop, false});
 		}
 	}
+
+	blockedOutLastTurn_ = (bestFlow.assignments.empty() && !start.heroes.empty());
 
 	diagnostics_.totalObjective = bestObj;
 	diagnostics_.lastOrders = orders;
