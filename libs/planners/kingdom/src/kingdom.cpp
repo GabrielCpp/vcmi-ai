@@ -138,6 +138,7 @@ void Kingdom::march(Game & game, TurnReport & report) const
 		const Situation situation{game, land, prizes, guards, towns, dwellings, heroes, liquid.free, *forecast, yield, banned};
 
 		std::vector<Aim> aims;
+		std::vector<Aim> fallback;
 		for(const Hero & hero : heroes)
 		{
 			if(hero.movePoints <= 0 || excluded.count(hero.id))
@@ -148,19 +149,52 @@ void Kingdom::march(Game & game, TurnReport & report) const
 				std::vector<Aim> proposed = source->propose(hero, situation);
 				for(Aim & aim : proposed)
 				{
+					const bool profitable = aim.rate() > 0.0;
 					const double there = enemyDanger(hero, aim.tile, prizes);
 					if(there > here)
 						aim.losses += (there - here);
+					if(profitable && aim.rate() <= 0.0)
+						fallback.push_back(aim);
 				}
 				aims.insert(aims.end(), proposed.begin(), proposed.end());
 			}
 		}
 
+		auto unreserved = [&](const Aim & a) {
+			return a.kind == AimKind::Carry || reserved.count(std::make_tuple(static_cast<int>(a.kind), a.target, a.tile)) == 0;
+		};
 		aims.erase(std::remove_if(aims.begin(), aims.end(), [&](const Aim & a) {
-			return a.kind != AimKind::Carry && reserved.count(std::make_tuple(static_cast<int>(a.kind), a.target, a.tile)) > 0;
+			return !unreserved(a);
 		}), aims.end());
+		fallback.erase(std::remove_if(fallback.begin(), fallback.end(), [&](const Aim & a) {
+			return !unreserved(a);
+		}), fallback.end());
 
-		const std::vector<Aim> posted = post(rank(std::move(aims)));
+		std::vector<Aim> posted = post(rank(std::move(aims)));
+		if(!fallback.empty())
+		{
+			std::set<ObjectId> busy;
+			std::set<std::tuple<int, ObjectId, Tile>> claimed;
+			for(const Aim & aim : posted)
+			{
+				busy.insert(aim.hero);
+				claimed.insert(std::make_tuple(static_cast<int>(aim.kind), aim.target, aim.tile));
+			}
+			std::sort(fallback.begin(), fallback.end(), [](const Aim & a, const Aim & b) {
+				if(a.rate() != b.rate())
+					return a.rate() > b.rate();
+				return std::tie(a.target, a.tile, a.hero, a.kind) < std::tie(b.target, b.tile, b.hero, b.kind);
+			});
+			for(const Aim & aim : fallback)
+			{
+				const auto key = std::make_tuple(static_cast<int>(aim.kind), aim.target, aim.tile);
+				if(busy.count(aim.hero) || claimed.count(key))
+					continue;
+				busy.insert(aim.hero);
+				claimed.insert(key);
+				posted.push_back(aim);
+			}
+		}
 		if(posted.empty())
 			break;
 

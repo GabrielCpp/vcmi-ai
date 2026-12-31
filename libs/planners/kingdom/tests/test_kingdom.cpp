@@ -835,3 +835,55 @@ TEST(Kingdom, EvadesStrongerEnemyHeroInsteadOfWalkingCloser)
 	EXPECT_TRUE(pickedSafe);
 	EXPECT_FALSE(pickedDanger);
 }
+
+TEST(Kingdom, MovesToSafestProfitableTargetWhenAllAimsIncurDanger)
+{
+	struct EnemyGame : ScriptedGame
+	{
+		Prize enemy;
+		EnemyGame(const std::vector<std::string> & rows, const ScriptedOptions & options, Prize foe)
+			: ScriptedGame(rows, options)
+			, enemy(foe)
+		{
+		}
+		std::vector<Prize> prizes() const override
+		{
+			auto list = ScriptedGame::prizes();
+			list.push_back(enemy);
+			return list;
+		}
+	};
+
+	ScriptedOptions options;
+	options.heroStrength = 5000;
+	options.tilesPerDay = 2;
+	options.sight = 20;
+	Prize foe;
+	foe.id = 9002;
+	foe.tile = {12, 1, 0};
+	foe.kind = PrizeKind::Hero;
+	foe.owner = Owner::Other;
+	foe.ownGuard = 20000;
+	EnemyGame game({
+		"###############",
+		"#H..c..c......#",
+		"###############",
+	}, options, foe);
+	const ObjectId saferChest = game.idAt({4, 1, 0});
+	const ObjectId closerChest = game.idAt({7, 1, 0});
+
+	Kingdom kingdom = makeKingdom();
+	const std::vector<TurnReport> reports = play(kingdom, game, 1);
+
+	bool pickedSafer = false;
+	bool pickedCloser = false;
+	for(const Step & step : stepsOf(reports))
+	{
+		if(step.aim.target == saferChest)
+			pickedSafer = true;
+		if(step.aim.target == closerChest)
+			pickedCloser = true;
+	}
+	EXPECT_TRUE(pickedSafer);
+	EXPECT_FALSE(pickedCloser);
+}
