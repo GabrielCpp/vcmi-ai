@@ -40,7 +40,7 @@ struct FlowOptions
 	double discountRate = 0.08;
 	double riskAversion = 1.0;
 	double travelCostPerDay = 250.0;
-	double caution = 0.68;
+	double caution = 0.50;
 	double strikeBar = 0.72;
 	FlowHeroProfileWeights weights;
 };
