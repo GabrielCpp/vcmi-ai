@@ -87,7 +87,7 @@ double placeValue(const PlaceSpec & p, const HtnProfileWeights & w)
 	return onceVal + dailyVal + growthVal + armyVal + learnVal + sightVal + ownBonus + rivalBonus;
 }
 
-double buildingNpv(const BuildingSpec & b, const HtnProfileWeights & w)
+double buildingNpv(const TownSpec & town, const BuildingSpec & b, const HtnProfileWeights & w)
 {
 	const double cost = std::max(1.0, static_cast<double>(goldValue(b.cost)));
 	const double daily = static_cast<double>(goldValue(b.daily)) * 20.0 * w.wEconomy;
@@ -96,7 +96,19 @@ double buildingNpv(const BuildingSpec & b, const HtnProfileWeights & w)
 		: 0.0;
 	const double fort = b.fort > 0 ? 3500.0 * static_cast<double>(b.fort) * (0.6 * w.wGrowth + 0.4 * w.wArmy) : 0.0;
 	const double spell = b.guild > 0 ? 1800.0 * static_cast<double>(b.guild) * w.wSpell : 0.0;
-	return (daily + dwelling + fort + spell) / cost;
+	double unlockBonus = 0.0;
+	for(const BuildingSpec & other : town.buildings)
+	{
+		if(other.built)
+			continue;
+		if(std::find(other.needs.begin(), other.needs.end(), b.id) != other.needs.end())
+		{
+			unlockBonus += static_cast<double>(goldValue(other.daily)) * 8.0 * w.wEconomy;
+			if(other.growth > 0 && other.level >= 0)
+				unlockBonus += static_cast<double>(other.growth) * 40.0 * w.wGrowth;
+		}
+	}
+	return (daily + dwelling + fort + spell + unlockBonus) / cost;
 }
 
 struct TaskState
@@ -108,7 +120,7 @@ struct TaskState
 	const std::set<ObjectId> & haltedToday;
 	const std::set<Tile> & visitedToday;
 	const std::set<std::pair<ObjectId, int>> & failedBuildsToday;
-	const std::set<std::tuple<ObjectId, int, int, int>> & blockedTargets;
+	const std::set<std::tuple<ObjectId, int, int, int, int, int, int>> & blockedTargets;
 	std::chrono::steady_clock::time_point deadline;
 	HtnDiagnostics & diag;
 
@@ -125,9 +137,9 @@ struct TaskState
 			|| diag.expandedNodes >= options.maxNodes;
 	}
 
-	bool isBlocked(ObjectId heroId, const Tile & tile) const
+	bool isBlocked(ObjectId heroId, const Tile & fromTile, const Tile & targetTile) const
 	{
-		return blockedTargets.count(std::make_tuple(heroId, tile.x, tile.y, tile.z)) > 0;
+		return blockedTargets.count(std::make_tuple(heroId, fromTile.x, fromTile.y, fromTile.z, targetTile.x, targetTile.y, targetTile.z)) > 0;
 	}
 
 	void pushFrame()
@@ -185,7 +197,7 @@ std::vector<ScoredTarget> scoreHeroTargets(TaskState & st, size_t heroIdx, const
 			continue;
 		if(st.visitedToday.count(p.tile) > 0)
 			continue;
-		if(st.isBlocked(hero.id, p.tile))
+		if(st.isBlocked(hero.id, hero.tile, p.tile))
 			continue;
 		const bool isRival = (p.owner == Owner::Other);
 		if(rivalOnly && !isRival)
@@ -266,7 +278,7 @@ bool decomposeStabilizeEconomy(TaskState & st)
 					continue;
 				if(!st.purse.covers(b.cost))
 					continue;
-				const double npv = buildingNpv(b, st.options.weights);
+				const double npv = buildingNpv(town, b, st.options.weights);
 				if(npv > bestScore)
 				{
 					bestScore = npv;
@@ -322,9 +334,11 @@ bool decomposeStabilizeEconomy(TaskState & st)
 			acted = true;
 		}
 
+		Resources hirePurse = st.purse;
+		hirePurse[Res::Gold] = std::max<int64_t>(0, hirePurse[Res::Gold] - goldReserve);
 		if(!town.tavernEmpty
 			&& static_cast<int>(st.start.heroes.size()) < st.options.maxHeroes
-			&& st.purse.covers(st.start.rules.hireCost))
+			&& hirePurse.covers(st.start.rules.hireCost))
 		{
 			st.orders.emplace_back(Call{seat});
 			st.purse -= st.start.rules.hireCost;
@@ -463,7 +477,7 @@ bool decomposeConsolidateFleet(TaskState & st, int leadIdx)
 		if(st.haltedToday.count(h.id) > 0)
 			continue;
 		const int64_t transferable = h.army.total() - h.army.weakest().strength;
-		if(transferable > 0 && !st.isBlocked(h.id, lead.tile))
+		if(transferable > 0 && !st.isBlocked(h.id, h.tile, lead.tile))
 		{
 			st.orders.emplace_back(Carry{static_cast<int>(hIdx), leadIdx});
 			st.heroAssigned.insert(hIdx);
@@ -489,7 +503,7 @@ bool decomposeConsolidateFleet(TaskState & st, int leadIdx)
 				break;
 			}
 			const Node tn = st.atlas.seatNode(static_cast<int>(seatIdx));
-			if(tn != NoNode && st.visitedToday.count(town.tile) == 0 && !st.isBlocked(h.id, town.tile) && st.claimedNodes.count(tn) == 0)
+			if(tn != NoNode && st.visitedToday.count(town.tile) == 0 && !st.isBlocked(h.id, h.tile, town.tile) && st.claimedNodes.count(tn) == 0)
 			{
 				st.orders.emplace_back(Leg{static_cast<int>(hIdx), tn, false});
 				st.claimedNodes.insert(tn);
@@ -533,6 +547,41 @@ bool decomposeScoutFrontier(TaskState & st)
 		{
 			st.orders.emplace_back(Leg{static_cast<int>(hIdx), targets.front().node, false});
 			st.claimedNodes.insert(targets.front().node);
+			st.heroAssigned.insert(hIdx);
+			acted = true;
+			continue;
+		}
+		const HeroSpec & hero = st.start.heroes[hIdx];
+		if(st.haltedToday.count(hero.id) > 0)
+			continue;
+		const Node origin = st.atlas.campNode(static_cast<int>(hIdx));
+		if(origin == NoNode)
+			continue;
+		const double dailyMp = std::max(500.0, static_cast<double>(hero.daily));
+		Node bestLookout = NoNode;
+		double bestScore = 0.0;
+		for(const Way & way : st.atlas.ways(origin))
+		{
+			if(st.claimedNodes.count(way.to) > 0)
+				continue;
+			const NodeInfo & info = st.atlas.node(way.to);
+			if(info.kind != NodeKind::Lookout && !info.frontier && info.unseen <= 0)
+				continue;
+			if(st.visitedToday.count(info.tile) > 0 || st.isBlocked(hero.id, hero.tile, info.tile))
+				continue;
+			const double days = std::max(0.25, static_cast<double>(way.cost) / dailyMp);
+			const double val = (static_cast<double>(std::max(1, info.unseen)) * 120.0 + (info.frontier ? 250.0 : 0.0)) * prof.effective.wExplore;
+			const double score = val / std::pow(1.0 + 0.18 * prof.effective.wTempo, days);
+			if(score > bestScore)
+			{
+				bestScore = score;
+				bestLookout = way.to;
+			}
+		}
+		if(bestLookout != NoNode)
+		{
+			st.orders.emplace_back(Leg{static_cast<int>(hIdx), bestLookout, false});
+			st.claimedNodes.insert(bestLookout);
 			st.heroAssigned.insert(hIdx);
 			acted = true;
 		}
@@ -620,7 +669,6 @@ std::vector<Order> HtnPlanner::planDayWithAtlas(const Start & start, const Atlas
 		haltedToday_.clear();
 		visitedToday_.clear();
 		failedBuildsToday_.clear();
-		blockedTargets_.clear();
 		lastDay_ = start.day;
 	}
 
@@ -697,7 +745,16 @@ TurnReport HtnPlanner::takeTurn(Game & game)
 			{
 				if(stp->result == MoveResult::Stuck)
 				{
-					if(blockedTargets_.insert(std::make_tuple(stp->aim.hero, stp->aim.tile.x, stp->aim.tile.y, stp->aim.tile.z)).second)
+					Tile fromTile = stp->aim.tile;
+					for(const HeroSpec & h : st.heroes)
+					{
+						if(h.id == stp->aim.hero)
+						{
+							fromTile = h.tile;
+							break;
+						}
+					}
+					if(blockedTargets_.insert(std::make_tuple(stp->aim.hero, fromTile.x, fromTile.y, fromTile.z, stp->aim.tile.x, stp->aim.tile.y, stp->aim.tile.z)).second)
 						++blockedCount;
 				}
 				else if(stp->result == MoveResult::Halted)

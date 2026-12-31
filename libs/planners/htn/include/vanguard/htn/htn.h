@@ -85,7 +85,7 @@ private:
 	std::set<ObjectId> haltedToday_;
 	std::set<Tile> visitedToday_;
 	std::set<std::pair<ObjectId, int>> failedBuildsToday_;
-	std::set<std::tuple<ObjectId, int, int, int>> blockedTargets_;
+	std::set<std::tuple<ObjectId, int, int, int, int, int, int>> blockedTargets_;
 };
 
 }
