@@ -19,13 +19,20 @@ double heroForceOf(const HeroSpec & h)
 	return static_cast<double>(std::max<int64_t>(0, h.army.total())) * std::max(0.1, h.might);
 }
 
+double heroLeadScore(const HeroSpec & h)
+{
+	const int extraLevels = std::max(0, h.level - 1);
+	return heroForceOf(h) * (1.0 + 0.15 * static_cast<double>(extraLevels))
+		+ 18000.0 * static_cast<double>(extraLevels);
+}
+
 int findLeadHero(const Start & start)
 {
 	int lead = -1;
 	double best = -1.0;
 	for(size_t i = 0; i < start.heroes.size(); ++i)
 	{
-		const double f = heroForceOf(start.heroes[i]);
+		const double f = heroLeadScore(start.heroes[i]);
 		if(f > best)
 		{
 			best = f;

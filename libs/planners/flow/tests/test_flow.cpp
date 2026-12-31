@@ -1614,4 +1614,52 @@ TEST(FlowPlannerTest, HiresFourthHeroWithOneTownAndCapitolIncome)
 	EXPECT_EQ(callCount, 1);
 }
 
+TEST(FlowPlannerTest, KeepsExperiencedHeroAsLeadAndCarryReceiverOverFreshLevelOneCourier)
+{
+	Start st;
+	st.day = 18;
+	st.purse[Res::Gold] = 2000;
+	st.ground.size = {10, 10, 1};
+	st.ground.step.assign(100, 100);
+	st.ground.road.assign(100, 100);
+	st.ground.seen.assign(100, 1);
+	st.ground.sides.assign(100, 0xFF);
+
+	HeroSpec mainHero;
+	mainHero.id = 401;
+	mainHero.tile = {5, 5, 0};
+	mainHero.daily = 1500;
+	mainHero.level = 5;
+	mainHero.might = 1.2;
+	mainHero.army = Army(6000);
+	st.heroes.push_back(mainHero);
+
+	HeroSpec courier;
+	courier.id = 402;
+	courier.tile = {4, 5, 0};
+	courier.daily = 1500;
+	courier.level = 1;
+	courier.might = 1.0;
+	courier.army.troops[0] = Troop{1, 11800};
+	courier.army.troops[1] = Troop{2, 200};
+	st.heroes.push_back(courier);
+
+	FlowOptions opts;
+	opts.rounds = 1;
+	FlowPlanner planner([&]() { return st; }, std::make_shared<RatioOdds>(), opts);
+	const Atlas atlas(st);
+	const auto orders = planner.planDayWithAtlas(st, atlas);
+
+	bool carriedToMain = false;
+	for(const Order & o : orders)
+	{
+		if(const auto * c = std::get_if<Carry>(&o))
+		{
+			if(c->captain == 1 && c->with == 0)
+				carriedToMain = true;
+		}
+	}
+	EXPECT_TRUE(carriedToMain);
+}
+
 }
