@@ -272,6 +272,8 @@ std::string FlowDiagnostics::signature() const
 			oss << "S" << stn->captain << ":" << stn->seat << ";";
 		else if(const auto * stdy = std::get_if<Study>(&o))
 			oss << "T" << stdy->captain << ":" << stdy->seat << ";";
+		else if(const auto * sell = std::get_if<Sell>(&o))
+			oss << "X" << static_cast<int>(sell->resource) << ":" << sell->amount << ";";
 	}
 	return oss.str();
 }
@@ -309,6 +311,10 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 	std::vector<KnapsackItem> econItems;
 	std::vector<EconomyOrderRef> econRefs;
 	int mutexId = 0;
+	bool hasMarket = false;
+	Resources maxUnbuiltCost;
+	double bestGoldBlockedNpv = 0.0;
+	int64_t bestGoldBlockedGold = 0;
 
 	for(size_t seatIdx = 0; seatIdx < start.towns.size(); ++seatIdx)
 	{
@@ -316,6 +322,20 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 		if(!town.held)
 			continue;
 		const int seat = static_cast<int>(seatIdx);
+
+		for(const BuildingSpec & b : town.buildings)
+		{
+			if(b.built)
+			{
+				if(b.market)
+					hasMarket = true;
+			}
+			else
+			{
+				for(int r = 0; r < ResCount; ++r)
+					maxUnbuiltCost.amount[r] = std::max(maxUnbuiltCost.amount[r], b.cost.amount[r]);
+			}
+		}
 
 		int64_t reserveIncomeGold = 0;
 		if(!town.builtToday)
@@ -344,6 +364,11 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 							onlyGoldMissing = false;
 							break;
 						}
+					}
+					if(onlyGoldMissing && val > bestGoldBlockedNpv)
+					{
+						bestGoldBlockedNpv = val;
+						bestGoldBlockedGold = b.cost[Res::Gold];
 					}
 					if(goldValue(b.daily) > 0 && onlyGoldMissing && val > bestSaveNpv)
 					{
@@ -734,6 +759,8 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 	}
 
 	std::vector<Order> orders;
+	bool builtSomething = false;
+	std::set<std::pair<int, int>> boughtLevyKeys;
 	for(int idx : bestKnap.chosenIndices)
 	{
 		if(idx < 0 || idx >= static_cast<int>(econRefs.size()))
@@ -743,9 +770,11 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 		{
 		case EconomyOrderRef::Kind::Build:
 			orders.emplace_back(Raise{ref.seat, ref.arg});
+			builtSomething = true;
 			break;
 		case EconomyOrderRef::Kind::Levy:
 			orders.emplace_back(Levy{ref.seat, ref.arg, ref.count});
+			boughtLevyKeys.insert({ref.seat, ref.arg});
 			break;
 		case EconomyOrderRef::Kind::Call:
 			orders.emplace_back(Call{ref.seat});
@@ -753,6 +782,72 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 		case EconomyOrderRef::Kind::Study:
 			orders.emplace_back(Study{ref.arg, ref.seat});
 			break;
+		}
+	}
+
+	if(hasMarket)
+	{
+		int64_t unboughtLevyGold = 0;
+		for(size_t seatIdx = 0; seatIdx < start.towns.size(); ++seatIdx)
+		{
+			const TownSpec & town = start.towns[seatIdx];
+			if(!town.held)
+				continue;
+			for(size_t lvl = 0; lvl < town.waiting.size(); ++lvl)
+			{
+				const int avail = town.waiting[lvl];
+				if(avail <= 0 || boughtLevyKeys.count({static_cast<int>(seatIdx), static_cast<int>(lvl)}) > 0)
+					continue;
+				for(const BuildingSpec & b : town.buildings)
+				{
+					if(b.built && b.level == static_cast<int>(lvl) && b.unitCost[Res::Gold] > 0)
+					{
+						unboughtLevyGold += b.unitCost[Res::Gold] * avail;
+						break;
+					}
+				}
+			}
+		}
+		const int64_t postKnapGold = std::max<int64_t>(0, start.purse[Res::Gold] - bestKnap.spent[Res::Gold]);
+		const int64_t buildGoldNeed = builtSomething ? 0 : bestGoldBlockedGold;
+		int64_t goldNeed = std::max<int64_t>(0, buildGoldNeed + unboughtLevyGold - postKnapGold);
+		if(goldNeed > 0)
+		{
+			struct Surplus
+			{
+				int r;
+				int64_t avail;
+				int64_t price;
+			};
+			std::vector<Surplus> pool;
+			for(int r = 0; r < ResCount; ++r)
+			{
+				if(r == static_cast<int>(Res::Gold))
+					continue;
+				const int64_t price = start.rules.sale.amount[r];
+				if(price <= 0)
+					continue;
+				const int64_t reserve = bestKnap.spent.amount[r] + maxUnbuiltCost.amount[r];
+				const int64_t avail = start.purse.amount[r] - reserve;
+				if(avail > 0)
+					pool.push_back(Surplus{r, avail, price});
+			}
+			std::sort(pool.begin(), pool.end(), [](const Surplus & a, const Surplus & b)
+			{
+				return a.avail > b.avail;
+			});
+			for(const Surplus & s : pool)
+			{
+				if(goldNeed <= 0)
+					break;
+				const int64_t needUnits = (goldNeed + s.price - 1) / s.price;
+				const int64_t sellAmt = std::min(s.avail, needUnits);
+				if(sellAmt > 0)
+				{
+					orders.emplace_back(Sell{static_cast<Res>(s.r), sellAmt});
+					goldNeed -= sellAmt * s.price;
+				}
+			}
 		}
 	}
 
@@ -831,6 +926,7 @@ TurnReport FlowPlanner::takeTurn(Game & game)
 
 		int arrivedCount = 0;
 		int blockedCount = 0;
+		int soldCount = 0;
 		for(const Event & ev : stepReport.events)
 		{
 			if(const auto * stp = std::get_if<Step>(&ev))
@@ -877,9 +973,14 @@ TurnReport FlowPlanner::takeTurn(Game & game)
 						++blockedCount;
 				}
 			}
+			else if(const auto * sold = std::get_if<Sold>(&ev))
+			{
+				if(sold->done)
+					++soldCount;
+			}
 		}
 
-		if(!herald.sawMore() && arrivedCount == 0 && blockedCount == 0)
+		if(!herald.sawMore() && arrivedCount == 0 && blockedCount == 0 && soldCount == 0)
 			break;
 	}
 	return total;

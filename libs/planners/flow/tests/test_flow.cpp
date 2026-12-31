@@ -770,4 +770,62 @@ TEST(FlowPlannerTest, BreaksZoneGuardWhenWinIsSafeEvenIfCasualtiesExceedFlatFogV
 	EXPECT_TRUE(attacksZoneGuard);
 }
 
+TEST(FlowPlannerTest, SellsSurplusResourcesAtMarketWhenGoldShortForLevyOrBuild)
+{
+	Start st;
+	st.day = 25;
+	st.ground.size = {8, 8, 1};
+	const size_t n = 8 * 8;
+	st.ground.step.assign(n, 100);
+	st.ground.road.assign(n, 100);
+	st.ground.seen.assign(n, 1);
+	st.ground.sides.assign(n, 0xFF);
+	st.purse[Res::Gold] = 100;
+	st.purse[Res::Wood] = 80;
+	st.purse[Res::Gems] = 60;
+	st.rules.sale[Res::Wood] = 50;
+	st.rules.sale[Res::Gems] = 100;
+
+	TownSpec town;
+	town.id = 1;
+	town.held = true;
+	town.tile = {3, 3, 0};
+
+	BuildingSpec market;
+	market.id = 14;
+	market.built = true;
+	market.market = true;
+	town.buildings.push_back(market);
+
+	BuildingSpec cityHall;
+	cityHall.id = 12;
+	cityHall.daily[Res::Gold] = 1000;
+	cityHall.cost[Res::Gold] = 5000;
+	cityHall.cost[Res::Wood] = 20;
+	cityHall.cost[Res::Gems] = 10;
+	town.buildings.push_back(cityHall);
+
+	st.towns.push_back(town);
+
+	Atlas atlas(st);
+	FlowPlanner planner([&]() { return st; }, std::make_shared<RatioOdds>(), {});
+	const auto orders = planner.planDayWithAtlas(st, atlas);
+	int64_t soldWood = 0;
+	int64_t soldGems = 0;
+	for(const Order & o : orders)
+	{
+		if(const auto * sell = std::get_if<Sell>(&o))
+		{
+			if(sell->resource == Res::Wood)
+				soldWood += sell->amount;
+			if(sell->resource == Res::Gems)
+				soldGems += sell->amount;
+		}
+	}
+	EXPECT_GT(soldWood, 0);
+	EXPECT_LE(soldWood, 60);
+	EXPECT_LE(soldGems, 50);
+	EXPECT_GE(soldWood * 50 + soldGems * 100, 4900);
+}
+
 }
