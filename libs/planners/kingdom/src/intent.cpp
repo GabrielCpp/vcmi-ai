@@ -167,8 +167,6 @@ std::vector<Aim> GatherSource::propose(const Hero & hero, const Situation & situ
 		const int64_t gain = town.garrisonStrength + Outlay::muster(town, hero.id, copy).strength;
 		if(gain <= 0)
 			continue;
-		if(hero.strength != 0 && gain * 4 < hero.strength)
-			continue;
 		const auto days = situation.view.daysTo(hero.id, town.tile);
 		if(!days)
 			continue;

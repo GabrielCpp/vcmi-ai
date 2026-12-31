@@ -318,7 +318,7 @@ TEST(Sources, OpenSkipsAGuardTheHeroLoses)
 	EXPECT_TRUE(CollectSource().propose(hero, situation).empty());
 }
 
-TEST(Sources, GatherSkipsATinyGarrisonForAStrongHero)
+TEST(Sources, GatherProposesSmallGarrisonForAStrongHero)
 {
 	ScriptedOptions options;
 	options.sight = 20;
@@ -340,7 +340,7 @@ TEST(Sources, GatherSkipsATinyGarrisonForAStrongHero)
 	const std::set<Ban> banned;
 	const Situation situation{game, land, prizes, guards, towns, NoDwellings, heroes, liquid, forecast, yield, banned};
 	Hero hero = game.heroes().front();
-	EXPECT_TRUE(GatherSource().propose(hero, situation).empty());
+	EXPECT_EQ(GatherSource().propose(hero, situation).size(), 1u);
 	hero.strength = 3600;
 	EXPECT_EQ(GatherSource().propose(hero, situation).size(), 1u);
 	hero.strength = 0;

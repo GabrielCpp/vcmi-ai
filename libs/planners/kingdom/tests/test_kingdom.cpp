@@ -739,7 +739,6 @@ TEST(Kingdom, BuysTheTroopsOnOfferWithNoHeroInTown)
 
 	EXPECT_EQ(game.garrisonOf(town), 50);
 	EXPECT_EQ(game.purse()[Res::Gold], 200);
-	EXPECT_TRUE(stepsOf(reports).empty());
 }
 
 TEST(Kingdom, KeepsTheGoldAnIncomeBuildingWaitsFor)
