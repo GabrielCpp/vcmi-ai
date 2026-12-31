@@ -502,6 +502,21 @@ std::vector<const Town *> byThreat(const std::vector<Town> & towns, const std::v
 	return order;
 }
 
+std::vector<const Town *> bySafe(const std::vector<Town> & towns, const std::vector<Prize> & prizes)
+{
+	std::vector<const Town *> order;
+	for(const Town & t : towns)
+		order.push_back(&t);
+	std::sort(order.begin(), order.end(), [&](const Town * a, const Town * b) {
+		const double ta = townThreat(*a, prizes);
+		const double tb = townThreat(*b, prizes);
+		if(ta != tb)
+			return ta < tb;
+		return a->id < b->id;
+	});
+	return order;
+}
+
 std::vector<const Town *> byId(const std::vector<Town> & towns)
 {
 	std::vector<const Town *> order;
@@ -533,7 +548,7 @@ std::vector<Purchase> Outlay::hires(const std::vector<Town> & towns, int heroes,
 	const int cap = heroCap(towns);
 	int count = heroes;
 	std::vector<Purchase> purchases;
-	for(const Town * town : byThreat(towns, prizes))
+	for(const Town * town : bySafe(towns, prizes))
 		if(town->canHire && count < cap && purse.pay(town->hireCost))
 		{
 			purchases.push_back(Hire{town->id});

@@ -32,10 +32,12 @@ double enemyDanger(const Hero & hero, const Tile & tile, const std::vector<Prize
 			continue;
 		if(prize.tile.z != tile.z)
 			continue;
-		if(prize.ownGuard <= hero.strength)
+		if(prize.ownGuard <= 0)
 			continue;
+		const double ratio = static_cast<double>(prize.ownGuard) / static_cast<double>(hero.strength);
+		const double risk = std::min(1.0, ratio * ratio);
 		const int dist = std::max(std::abs(tile.x - prize.tile.x), std::abs(tile.y - prize.tile.y));
-		danger = std::max(danger, heroValue / (1.0 + static_cast<double>(dist)));
+		danger = std::max(danger, heroValue * risk / (1.0 + static_cast<double>(dist)));
 	}
 	return danger;
 }

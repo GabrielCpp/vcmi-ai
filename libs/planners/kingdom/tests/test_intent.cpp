@@ -743,7 +743,7 @@ TEST(Outlay, GarrisonsLeaveTheHirePriceWhileUnderTheHeroCap)
 	EXPECT_EQ(Outlay::garrisons({town}, 4, full), (std::vector<Purchase>{Recruit{3, 1, 10}}));
 }
 
-TEST(Outlay, GarrisonsAndHiresMostThreatenedTownFirst)
+TEST(Outlay, GarrisonsFrontlineAndHiresSafestTownFirst)
 {
 	Town safe = townWith(1);
 	safe.tile = {0, 0, 0};
@@ -766,7 +766,7 @@ TEST(Outlay, GarrisonsAndHiresMostThreatenedTownFirst)
 
 	Purse hirePurse;
 	hirePurse.free = gold(2500);
-	EXPECT_EQ(Outlay::hires({safe, front}, 1, hirePurse, {enemy}), (std::vector<Purchase>{Hire{2}}));
+	EXPECT_EQ(Outlay::hires({safe, front}, 1, hirePurse, {enemy}), (std::vector<Purchase>{Hire{1}}));
 
 	Purse garrisonPurse;
 	garrisonPurse.free = gold(1000);
