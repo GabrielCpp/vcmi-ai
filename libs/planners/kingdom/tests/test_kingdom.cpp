@@ -887,3 +887,112 @@ TEST(Kingdom, MovesToSafestProfitableTargetWhenAllAimsIncurDanger)
 	EXPECT_TRUE(pickedSafer);
 	EXPECT_FALSE(pickedCloser);
 }
+
+TEST(Kingdom, ExecutesCarryBeforeReceiverMovesAndReplansReceiver)
+{
+	struct CarryOrderGame : ScriptedGame
+	{
+		Hero courier;
+		Hero leader;
+		std::vector<std::string> log;
+		CarryOrderGame(const std::vector<std::string> & rows, const ScriptedOptions & options, Hero c, Hero l)
+			: ScriptedGame(rows, options)
+			, courier(c)
+			, leader(l)
+		{
+		}
+		std::vector<Hero> heroes() const override
+		{
+			return {courier, leader};
+		}
+		MoveResult carry(ObjectId, ObjectId) override
+		{
+			log.push_back("carry");
+			leader.strength += courier.cargoStrength;
+			courier.cargoStrength = 0;
+			courier.movePoints = 0;
+			return MoveResult::Arrived;
+		}
+		MoveResult moveToward(ObjectId hero, Tile) override
+		{
+			log.push_back("move");
+			if(hero == leader.id)
+				leader.movePoints = 0;
+			return MoveResult::OnTheWay;
+		}
+		std::optional<double> daysTo(ObjectId, Tile) const override
+		{
+			return 0.5;
+		}
+	};
+
+	struct StubSource : AimSource
+	{
+		ObjectId courierId;
+		ObjectId leaderId;
+		std::vector<Aim> propose(const Hero & hero, const Situation &) const override
+		{
+			if(hero.id == courierId && hero.cargoStrength > 0)
+			{
+				Aim aim;
+				aim.kind = AimKind::Carry;
+				aim.hero = courierId;
+				aim.target = leaderId;
+				aim.tile = {3, 1, 0};
+				aim.days = 0.5;
+				aim.worth = 100.0;
+				return {aim};
+			}
+			if(hero.id == leaderId)
+			{
+				Aim aim;
+				aim.kind = AimKind::Explore;
+				aim.hero = leaderId;
+				aim.target = NoObject;
+				aim.tile = {6, 1, 0};
+				aim.days = 0.5;
+				aim.worth = 1000.0;
+				return {aim};
+			}
+			return {};
+		}
+	};
+
+	Hero c;
+	c.id = 101;
+	c.tile = {2, 1, 0};
+	c.strength = 2000;
+	c.cargoStrength = 1500;
+	c.level = 1;
+	c.movePoints = 100;
+
+	Hero l;
+	l.id = 102;
+	l.tile = {3, 1, 0};
+	l.strength = 5000;
+	l.level = 5;
+	l.movePoints = 100;
+
+	ScriptedOptions options;
+	options.sight = 20;
+	CarryOrderGame game({
+		"########",
+		"#..HH..#",
+		"########",
+	}, options, c, l);
+
+	std::vector<std::unique_ptr<AimSource>> sources;
+	auto stub = std::make_unique<StubSource>();
+	stub->courierId = c.id;
+	stub->leaderId = l.id;
+	sources.push_back(std::move(stub));
+
+	Kingdom kingdom(std::make_unique<StrengthForecast>(1.5), Yield{}, std::move(sources));
+	const TurnReport report = kingdom.takeTurn(game);
+
+	ASSERT_GE(game.log.size(), 2u);
+	EXPECT_EQ(game.log[0], "carry");
+	EXPECT_EQ(game.log[1], "move");
+	EXPECT_EQ(game.leader.strength, 6500);
+	EXPECT_GE(report.rounds, 2);
+}

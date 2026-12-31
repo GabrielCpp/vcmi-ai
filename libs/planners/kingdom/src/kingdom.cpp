@@ -67,6 +67,50 @@ bool spend(Game & game, const std::vector<Purchase> & purchases, TurnReport & re
 	return hired;
 }
 
+std::vector<Aim> orderForCarry(std::vector<Aim> posted)
+{
+	std::vector<Aim> ordered;
+	ordered.reserve(posted.size());
+	std::vector<bool> used(posted.size(), false);
+	while(ordered.size() < posted.size())
+	{
+		bool progressed = false;
+		for(size_t i = 0; i < posted.size(); ++i)
+		{
+			if(used[i])
+				continue;
+			bool blocked = false;
+			for(size_t j = 0; j < posted.size(); ++j)
+			{
+				if(!used[j] && posted[j].kind == AimKind::Carry && posted[j].target == posted[i].hero)
+				{
+					blocked = true;
+					break;
+				}
+			}
+			if(!blocked)
+			{
+				used[i] = true;
+				ordered.push_back(posted[i]);
+				progressed = true;
+				break;
+			}
+		}
+		if(!progressed)
+		{
+			for(size_t i = 0; i < posted.size(); ++i)
+			{
+				if(!used[i])
+				{
+					used[i] = true;
+					ordered.push_back(posted[i]);
+				}
+			}
+		}
+	}
+	return ordered;
+}
+
 }
 
 Kingdom::Kingdom(std::unique_ptr<Forecast> forecast, Yield yield, std::vector<std::unique_ptr<AimSource>> sources)
@@ -198,8 +242,12 @@ void Kingdom::march(Game & game, TurnReport & report) const
 		if(posted.empty())
 			break;
 
+		posted = orderForCarry(std::move(posted));
+		std::set<ObjectId> fed;
 		for(const Aim & aim : posted)
 		{
+			if(fed.count(aim.hero))
+				continue;
 			const auto hero = std::find_if(heroes.begin(), heroes.end(), [&](const Hero & h) {
 				return h.id == aim.hero;
 			});
@@ -239,6 +287,8 @@ void Kingdom::march(Game & game, TurnReport & report) const
 				}
 				if(aim.kind == AimKind::Explore || aim.kind == AimKind::Enlist || aim.kind == AimKind::Carry)
 					banned.insert(Ban{aim.hero, aim.target, aim.tile});
+				if(aim.kind == AimKind::Carry)
+					fed.insert(aim.target);
 				break;
 			case MoveResult::OnTheWay:
 				if(aim.kind != AimKind::Carry)
