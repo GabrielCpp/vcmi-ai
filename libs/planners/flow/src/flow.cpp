@@ -304,6 +304,7 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 	if(week != lastWeek_)
 	{
 		visitedThisWeek_.clear();
+		stuckTiles_.clear();
 		blockedTargets_.clear();
 		blockedCarries_.clear();
 		lastWeek_ = week;
@@ -559,7 +560,7 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 		if(blockedForAll)
 			continue;
 		const double fogScale = info.fog ? 1.25 : (info.frontier ? 1.0 : 0.75);
-		const double reward = (static_cast<double>(std::max(0, info.unseen)) * 130.0 + (info.frontier ? 900.0 : 0.0))
+		const double reward = (std::sqrt(static_cast<double>(std::max(0, info.unseen))) * 180.0 + (info.frontier ? 300.0 : 0.0))
 			* fogScale * (0.7 + 0.3 * options_.weights.logisticsWeight);
 		allLookouts.push_back(FlowTarget{TargetKind::Lookout, n, info.tile, -1, -1, -1, 0, 0, false, reward});
 	}
@@ -569,10 +570,59 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 	});
 	std::set<Node> chosenLookoutNodes;
 	const size_t globalLookoutCap = std::min<size_t>(36u, allLookouts.size());
-	for(size_t i = 0; i < globalLookoutCap; ++i)
+	size_t globalAdded = 0;
+	for(size_t i = 0; i < allLookouts.size() && globalAdded < globalLookoutCap; ++i)
 	{
-		targets.push_back(allLookouts[i]);
-		chosenLookoutNodes.insert(allLookouts[i].node);
+		const FlowTarget & lt = allLookouts[i];
+		bool reachableByWay = false;
+		for(size_t hIdx = 0; hIdx < start.heroes.size(); ++hIdx)
+		{
+			if(haltedToday_.count(start.heroes[hIdx].id) > 0)
+				continue;
+			const Node origin = atlas.campNode(static_cast<int>(hIdx));
+			if(origin == NoNode || origin == lt.node)
+				continue;
+			if(atlas.way(origin, lt.node) != nullptr)
+			{
+				reachableByWay = true;
+				break;
+			}
+		}
+		if(!reachableByWay)
+			continue;
+		targets.push_back(lt);
+		chosenLookoutNodes.insert(lt.node);
+		++globalAdded;
+	}
+	size_t farProbes = 0;
+	const size_t maxFarProbes = 48u;
+	for(size_t i = 0; i < allLookouts.size() && globalAdded < globalLookoutCap && farProbes < maxFarProbes; ++i)
+	{
+		if(std::chrono::steady_clock::now() >= deadline)
+			break;
+		const FlowTarget & lt = allLookouts[i];
+		if(chosenLookoutNodes.count(lt.node) > 0)
+			continue;
+		bool reachableByAny = false;
+		for(size_t hIdx = 0; hIdx < start.heroes.size() && farProbes < maxFarProbes; ++hIdx)
+		{
+			if(haltedToday_.count(start.heroes[hIdx].id) > 0)
+				continue;
+			const Node origin = atlas.campNode(static_cast<int>(hIdx));
+			if(origin == NoNode || origin == lt.node)
+				continue;
+			++farProbes;
+			if(atlas.far(origin, lt.node) >= 0)
+			{
+				reachableByAny = true;
+				break;
+			}
+		}
+		if(!reachableByAny)
+			continue;
+		targets.push_back(lt);
+		chosenLookoutNodes.insert(lt.node);
+		++globalAdded;
 	}
 	for(size_t hIdx = 0; hIdx < start.heroes.size(); ++hIdx)
 	{
@@ -595,10 +645,42 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 			if(blockedTargets_.count({hero.id, lt.tile}) > 0)
 				continue;
 			const Way * w = atlas.way(origin, lt.node);
-			const int manhattan = (std::abs(hero.tile.x - lt.tile.x) + std::abs(hero.tile.y - lt.tile.y)) * 100;
-			const int distCost = w ? w->cost : manhattan;
-			const double score = lt.baseReward / (1.0 + static_cast<double>(distCost) / daily);
+			if(!w)
+				continue;
+			const double score = lt.baseReward / (1.0 + static_cast<double>(w->cost) / daily);
 			localScored.emplace_back(score, i);
+		}
+		if(localScored.size() < 8u && std::chrono::steady_clock::now() < deadline)
+		{
+			std::vector<std::pair<double, size_t>> approx;
+			for(size_t i = 0; i < allLookouts.size(); ++i)
+			{
+				const FlowTarget & lt = allLookouts[i];
+				if(chosenLookoutNodes.count(lt.node) > 0 || lt.node == origin)
+					continue;
+				if(blockedTargets_.count({hero.id, lt.tile}) > 0)
+					continue;
+				if(atlas.way(origin, lt.node) != nullptr)
+					continue;
+				const int manhattan = (std::abs(hero.tile.x - lt.tile.x) + std::abs(hero.tile.y - lt.tile.y)) * 100;
+				approx.emplace_back(lt.baseReward / (1.0 + static_cast<double>(manhattan) / daily), i);
+			}
+			std::sort(approx.begin(), approx.end(), [](const auto & a, const auto & b)
+			{
+				return a.first > b.first;
+			});
+			const size_t approxLimit = std::min<size_t>(16u, approx.size());
+			for(size_t i = 0; i < approxLimit; ++i)
+			{
+				if(std::chrono::steady_clock::now() >= deadline)
+					break;
+				const FlowTarget & lt = allLookouts[approx[i].second];
+				const int distCost = atlas.far(origin, lt.node);
+				if(distCost < 0)
+					continue;
+				const double score = lt.baseReward / (1.0 + static_cast<double>(distCost) / daily);
+				localScored.emplace_back(score, approx[i].second);
+			}
 		}
 		std::sort(localScored.begin(), localScored.end(), [](const auto & a, const auto & b)
 		{
