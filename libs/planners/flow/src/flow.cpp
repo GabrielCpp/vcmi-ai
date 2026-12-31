@@ -880,7 +880,9 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 						continue;
 					const double t = static_cast<double>(transferable);
 					const double leadMight = std::max(0.5, start.heroes[static_cast<size_t>(tgt.targetHero)].might);
-					reward = t * 0.35 * leadMight;
+					const double heroMight = std::max(0.5, hero.might);
+					const double concentrationGain = std::clamp(leadMight / heroMight, 1.0, 2.0) * 0.55;
+					reward = t * concentrationGain;
 				}
 				else if(tgt.kind == TargetKind::Station)
 				{
