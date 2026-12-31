@@ -179,4 +179,109 @@ TEST(FlowPlannerTest, GatesCarryOnPositiveTransferableStrength)
 	}
 }
 
+TEST(FlowPlannerTest, AssignsSafeLookoutToWeakSecondaryHero)
+{
+	Start st;
+	st.day = 1;
+	st.ground.size = {20, 10, 1};
+	const size_t n = 20 * 10;
+	st.ground.step.assign(n, 100);
+	st.ground.road.assign(n, 100);
+	st.ground.seen.assign(n, 1);
+	st.ground.sides.assign(n, 0xFF);
+	for(int x = 14; x < 20; ++x)
+		for(int y = 0; y < 10; ++y)
+			st.ground.seen[static_cast<size_t>(y * 20 + x)] = 0;
+
+	HeroSpec lead;
+	lead.id = 1;
+	lead.tile = {2, 5, 0};
+	lead.daily = 1500;
+	lead.might = 1.0;
+	lead.army = Army(5000);
+	st.heroes.push_back(lead);
+
+	HeroSpec scout;
+	scout.id = 2;
+	scout.tile = {10, 5, 0};
+	scout.daily = 1500;
+	scout.might = 1.0;
+	scout.army = Army(100);
+	st.heroes.push_back(scout);
+
+	PlaceSpec richGuarded;
+	richGuarded.id = 10;
+	richGuarded.tile = {4, 5, 0};
+	richGuarded.guard = 1000;
+	richGuarded.gift.once[Res::Gold] = 5000;
+	st.places.push_back(richGuarded);
+
+	Atlas atlas(st);
+	FlowOptions opts;
+	opts.travelCostPerDay = 2500.0;
+	FlowPlanner planner([&]() { return st; }, std::make_shared<RatioOdds>(), opts);
+	const auto orders = planner.planDayWithAtlas(st, atlas);
+
+	bool leadOrdered = false;
+	bool scoutOrdered = false;
+	for(const Order & o : orders)
+	{
+		if(const auto * leg = std::get_if<Leg>(&o))
+		{
+			if(leg->captain == 0)
+				leadOrdered = true;
+			if(leg->captain == 1)
+				scoutOrdered = true;
+		}
+	}
+	EXPECT_TRUE(leadOrdered);
+	EXPECT_TRUE(scoutOrdered);
+}
+
+TEST(FlowPlannerTest, SkipsOwnedEmptyWeeklyDwelling)
+{
+	Start st;
+	st.day = 3;
+	st.ground.size = {16, 16, 1};
+	const size_t n = 16 * 16;
+	st.ground.step.assign(n, 100);
+	st.ground.road.assign(n, 100);
+	st.ground.seen.assign(n, 1);
+	st.ground.sides.assign(n, 0xFF);
+
+	HeroSpec hero;
+	hero.id = 1;
+	hero.tile = {5, 5, 0};
+	hero.daily = 1500;
+	hero.might = 1.0;
+	hero.army = Army(2000);
+	st.heroes.push_back(hero);
+
+	PlaceSpec emptyOwned;
+	emptyOwned.id = 10;
+	emptyOwned.tile = {6, 5, 0};
+	emptyOwned.seen = true;
+	emptyOwned.owner = Owner::Us;
+	emptyOwned.renewal = Renewal::Weekly;
+	Units u;
+	u.available = 0;
+	u.growth = 7;
+	emptyOwned.gift.units.push_back(u);
+	st.places.push_back(emptyOwned);
+
+	Atlas atlas(st);
+	FlowPlanner planner([&]() { return st; }, std::make_shared<RatioOdds>(), {});
+	const auto orders = planner.planDayWithAtlas(st, atlas);
+	for(const Order & o : orders)
+	{
+		if(const auto * leg = std::get_if<Leg>(&o))
+		{
+			if(const PlaceSpec * p = atlas.place(leg->to))
+			{
+				EXPECT_NE(p->id, 10);
+			}
+		}
+	}
+}
+
 }

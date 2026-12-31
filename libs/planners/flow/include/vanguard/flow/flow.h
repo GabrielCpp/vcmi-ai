@@ -38,10 +38,10 @@ struct FlowOptions
 	int maxHeroes = 4;
 	int turnBudgetMs = 2000;
 	double discountRate = 0.08;
-	double riskAversion = 0.35;
+	double riskAversion = 1.0;
 	double travelCostPerDay = 250.0;
-	double caution = 0.56;
-	double strikeBar = 0.70;
+	double caution = 0.68;
+	double strikeBar = 0.72;
 	FlowHeroProfileWeights weights;
 };
 
@@ -82,6 +82,7 @@ private:
 	std::set<Tile> visitedToday_;
 	std::set<std::pair<ObjectId, int>> failedBuildsToday_;
 	std::set<std::pair<ObjectId, Tile>> blockedTargets_;
+	std::set<std::pair<ObjectId, Tile>> visitedPerHero_;
 	std::map<ObjectId, int64_t> lastHeroArmy_;
 };
 

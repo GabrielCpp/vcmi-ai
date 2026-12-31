@@ -82,7 +82,7 @@ double scorePlace(const PlaceSpec & p)
 {
 	int64_t wait = 0;
 	for(const Units & u : p.gift.units)
-		wait += u.available + u.growth;
+		wait += (p.owner == Owner::Us) ? u.available : (u.available + u.growth);
 	const double once = static_cast<double>(p.gift.once[Res::Gold] + 250 * (p.gift.once[Res::Wood] + p.gift.once[Res::Ore]));
 	const double daily = static_cast<double>(p.gift.daily[Res::Gold]) * 12.0;
 	const double growth = static_cast<double>(wait) * 180.0;

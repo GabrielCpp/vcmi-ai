@@ -39,8 +39,25 @@ int64_t giftWaiting(const PlaceSpec & p)
 {
 	int64_t total = 0;
 	for(const Units & u : p.gift.units)
-		total += u.available + u.growth;
+		total += (p.owner == Owner::Us) ? u.available : (u.available + u.growth);
 	return total;
+}
+
+bool placeHasAvailableGift(const PlaceSpec & p)
+{
+	if(p.owner != Owner::Us)
+		return true;
+	if(p.renewal == Renewal::Owned)
+		return false;
+	if(giftWaiting(p) > 0)
+		return true;
+	if(p.gift.army.total() > 0)
+		return true;
+	if(goldValue(p.gift.once) > 0)
+		return true;
+	if(p.gift.experience > 0 || p.gift.might > 1.0)
+		return true;
+	return false;
 }
 
 bool prerequisitesMet(const TownSpec & town, const BuildingSpec & b)
@@ -125,25 +142,91 @@ double buildingDiscountedNpv(const TownSpec & town, const BuildingSpec & b, cons
 {
 	const double r = std::max(0.01, opts.discountRate);
 	const double annuity = (1.0 - std::pow(1.0 + r, -std::max(1, opts.flowHorizon) * 3.0)) / r;
-	const double daily = static_cast<double>(goldValue(b.daily)) * annuity;
-	const double dwelling = (b.growth > 0 && b.level >= 0)
-		? static_cast<double>(b.growth) * (140.0 + 100.0 * static_cast<double>(b.level))
-		: 0.0;
-	const double fort = b.fort > 0 ? 1800.0 * static_cast<double>(b.fort) : 0.0;
-	const double guild = b.guild > 0 ? 1500.0 * static_cast<double>(b.guild) * (0.5 + 0.5 * opts.weights.townPortalValue + 0.5 * opts.weights.earthMagicWeight) : 0.0;
-	double unlock = 0.0;
-	for(const BuildingSpec & other : town.buildings)
+	const auto directValue = [&](const BuildingSpec & spec)
 	{
-		if(other.built)
-			continue;
-		if(std::find(other.needs.begin(), other.needs.end(), b.id) != other.needs.end())
+		const double daily = static_cast<double>(goldValue(spec.daily)) * annuity;
+		const double unitGold = std::max(0.0, static_cast<double>(goldValue(spec.unitCost)));
+		const double weeks = std::max(1.0, annuity / 7.0);
+		const double dwelling = (spec.growth > 0 && spec.level >= 0)
+			? static_cast<double>(spec.growth) * std::max(140.0 + 100.0 * static_cast<double>(spec.level), unitGold * 0.65) * weeks
+			: 0.0;
+		const double fort = spec.fort > 0 ? 1800.0 * static_cast<double>(spec.fort) * std::max(1.0, weeks * 0.5) : 0.0;
+		const double guild = spec.guild > 0 ? 350.0 * (0.5 + 0.5 * opts.weights.townPortalValue + 0.5 * opts.weights.earthMagicWeight) : 0.0;
+		const double cost = static_cast<double>(goldValue(spec.cost));
+		return daily + dwelling + fort + guild - cost;
+	};
+	double unlock = 0.0;
+	std::vector<int> frontier = {b.id};
+	std::set<int> seen = {b.id};
+	double decay = std::pow(1.0 - std::clamp(opts.discountRate, 0.0, 0.5), 1.5);
+	for(int depth = 0; depth < 3 && !frontier.empty(); ++depth)
+	{
+		std::vector<int> next;
+		for(const BuildingSpec & other : town.buildings)
 		{
-			unlock += static_cast<double>(goldValue(other.daily)) * 0.55 * annuity;
-			if(other.growth > 0 && other.level >= 0)
-				unlock += static_cast<double>(other.growth) * 45.0;
+			if(other.built || seen.count(other.id) > 0)
+				continue;
+			bool unlockedByFrontier = false;
+			for(int fid : frontier)
+			{
+				if(std::find(other.needs.begin(), other.needs.end(), fid) != other.needs.end())
+				{
+					unlockedByFrontier = true;
+					break;
+				}
+			}
+			if(unlockedByFrontier)
+			{
+				seen.insert(other.id);
+				unlock += std::max(0.0, directValue(other)) * 0.5 * decay;
+				next.push_back(other.id);
+			}
+		}
+		frontier = std::move(next);
+		decay *= std::pow(1.0 - std::clamp(opts.discountRate, 0.0, 0.5), 1.5);
+	}
+	return directValue(b) + unlock;
+}
+
+bool isPlaceSafe(const PlaceSpec * place, const Meeting & odds, int64_t heroPower, double minProb, bool directCombat, const Start & start)
+{
+	if(!place)
+		return true;
+	if(place->zone && place->guard > 0)
+		return odds.chance(heroPower, place->guard) >= minProb;
+	if(place->seen && place->reach > 0 && place->guard > 0)
+	{
+		const double need = directCombat ? std::min(minProb, 0.25) : minProb;
+		return odds.chance(heroPower, rivalForce(*place, start.rules.rivalry, place->age)) >= need;
+	}
+	return true;
+}
+
+bool isWaySafe(const Atlas & atlas, const Start & start, const Meeting & odds, int64_t heroPower, Node origin, Node dest, double caution, double strikeBar, bool isLead)
+{
+	const auto checkNode = [&](Node node, bool allowDirectCombat)
+	{
+		const PlaceSpec * primary = atlas.place(node);
+		const bool combatTarget = isLead && allowDirectCombat && primary && (primary->kind == "rival" || primary->kind == "town");
+		const double minProb = combatTarget ? strikeBar : caution;
+		if(!isPlaceSafe(primary, odds, heroPower, minProb, combatTarget, start))
+			return false;
+		for(Node other : atlas.colocated(node))
+		{
+			if(!isPlaceSafe(atlas.place(other), odds, heroPower, minProb, combatTarget, start))
+				return false;
+		}
+		return true;
+	};
+	if(const Way * way = atlas.way(origin, dest))
+	{
+		for(const Stop & stop : atlas.stops(*way))
+		{
+			if(!checkNode(stop.guard, false))
+				return false;
 		}
 	}
-	return daily + dwelling + fort + guild + unlock;
+	return checkNode(dest, true);
 }
 
 }
@@ -190,23 +273,6 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 		visitedToday_.clear();
 		failedBuildsToday_.clear();
 		lastDay_ = start.day;
-	}
-
-	for(const HeroSpec & h : start.heroes)
-	{
-		const int64_t armyNow = h.army.total();
-		auto it = lastHeroArmy_.find(h.id);
-		if(it != lastHeroArmy_.end() && armyNow > it->second)
-		{
-			for(auto bt = blockedTargets_.begin(); bt != blockedTargets_.end(); )
-			{
-				if(bt->first == h.id)
-					bt = blockedTargets_.erase(bt);
-				else
-					++bt;
-			}
-		}
-		lastHeroArmy_[h.id] = armyNow;
 	}
 
 	const int leadIdx = findLeadHero(start);
@@ -352,7 +418,7 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 		const PlaceSpec & p = start.places[pi];
 		if(p.spent)
 			continue;
-		if(p.owner == Owner::Us && p.renewal == Renewal::Owned)
+		if(!placeHasAvailableGift(p))
 			continue;
 		if(visitedToday_.count(p.tile) > 0)
 			continue;
@@ -375,7 +441,7 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 	if(targets.size() > maxPlaceTargets)
 		targets.resize(maxPlaceTargets);
 
-	std::vector<FlowTarget> lookoutTargets;
+	std::vector<FlowTarget> allLookouts;
 	for(Node n = 0; n < atlas.size(); ++n)
 	{
 		const NodeInfo & info = atlas.node(n);
@@ -396,15 +462,63 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 			continue;
 		const double reward = (static_cast<double>(std::max(1, info.unseen)) * 130.0 + (info.frontier ? 300.0 : 0.0))
 			* (0.7 + 0.3 * options_.weights.logisticsWeight);
-		lookoutTargets.push_back(FlowTarget{TargetKind::Lookout, n, info.tile, -1, -1, -1, 0, false, reward});
+		allLookouts.push_back(FlowTarget{TargetKind::Lookout, n, info.tile, -1, -1, -1, 0, false, reward});
 	}
-	std::sort(lookoutTargets.begin(), lookoutTargets.end(), [](const FlowTarget & a, const FlowTarget & b)
+	std::sort(allLookouts.begin(), allLookouts.end(), [](const FlowTarget & a, const FlowTarget & b)
 	{
 		return a.baseReward > b.baseReward;
 	});
-	if(lookoutTargets.size() > 36u)
-		lookoutTargets.resize(36u);
-	targets.insert(targets.end(), lookoutTargets.begin(), lookoutTargets.end());
+	std::set<Node> chosenLookoutNodes;
+	const size_t globalLookoutCap = std::min<size_t>(36u, allLookouts.size());
+	for(size_t i = 0; i < globalLookoutCap; ++i)
+	{
+		targets.push_back(allLookouts[i]);
+		chosenLookoutNodes.insert(allLookouts[i].node);
+	}
+	for(size_t hIdx = 0; hIdx < start.heroes.size(); ++hIdx)
+	{
+		const HeroSpec & hero = start.heroes[hIdx];
+		if(haltedToday_.count(hero.id) > 0)
+			continue;
+		const Node origin = atlas.campNode(static_cast<int>(hIdx));
+		if(origin == NoNode)
+			continue;
+		const int64_t heroPower = static_cast<int64_t>(heroForceOf(hero));
+		const bool isLead = (static_cast<int>(hIdx) == leadIdx);
+		const double daily = std::max(500.0, static_cast<double>(hero.daily));
+		std::vector<std::pair<double, size_t>> localScored;
+		localScored.reserve(allLookouts.size());
+		for(size_t i = 0; i < allLookouts.size(); ++i)
+		{
+			const FlowTarget & lt = allLookouts[i];
+			if(chosenLookoutNodes.count(lt.node) > 0 || lt.node == origin)
+				continue;
+			if(blockedTargets_.count({hero.id, lt.tile}) > 0)
+				continue;
+			const Way * w = atlas.way(origin, lt.node);
+			const int manhattan = (std::abs(hero.tile.x - lt.tile.x) + std::abs(hero.tile.y - lt.tile.y)) * 100;
+			const int distCost = w ? w->cost : manhattan;
+			const double score = lt.baseReward / (1.0 + static_cast<double>(distCost) / daily);
+			localScored.emplace_back(score, i);
+		}
+		std::sort(localScored.begin(), localScored.end(), [](const auto & a, const auto & b)
+		{
+			return a.first > b.first;
+		});
+		size_t added = 0;
+		const size_t maxCheck = std::min<size_t>(24u, localScored.size());
+		for(size_t i = 0; i < maxCheck && added < 8u; ++i)
+		{
+			const FlowTarget & lt = allLookouts[localScored[i].second];
+			if(!isWaySafe(atlas, start, *odds_, heroPower, origin, lt.node, options_.caution, options_.strikeBar, isLead))
+				continue;
+			if(chosenLookoutNodes.insert(lt.node).second)
+			{
+				targets.push_back(lt);
+				++added;
+			}
+		}
+	}
 
 	for(size_t seatIdx = 0; seatIdx < start.towns.size(); ++seatIdx)
 	{
@@ -470,6 +584,8 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 				const FlowTarget & tgt = targets[ti];
 				if(blockedTargets_.count({hero.id, tgt.tile}) > 0)
 					continue;
+				if(visitedPerHero_.count({hero.id, tgt.tile}) > 0)
+					continue;
 				if(tgt.node == origin && tgt.kind != TargetKind::Station)
 					continue;
 
@@ -478,6 +594,18 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 					: (atlas.way(origin, tgt.node) ? atlas.way(origin, tgt.node)->cost : atlas.far(origin, tgt.node));
 				if(distCost < 0)
 					continue;
+
+				const bool isLead = (static_cast<int>(hIdx) == leadIdx);
+				const Node hopNode = (tgt.node == origin)
+					? origin
+					: (atlas.way(origin, tgt.node) ? tgt.node : atlas.next(origin, tgt.node));
+				if(hopNode != NoNode && hopNode != origin)
+				{
+					if(blockedTargets_.count({hero.id, atlas.node(hopNode).tile}) > 0)
+						continue;
+					if(!isWaySafe(atlas, start, *odds_, heroPower, origin, hopNode, options_.caution, options_.strikeBar, isLead))
+						continue;
+				}
 
 				const double days = static_cast<double>(distCost) / mp;
 				if(days > static_cast<double>(std::max(1, options_.flowHorizon)) * 2.0)
@@ -506,13 +634,15 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 					const double minProb = tgt.isRival ? options_.strikeBar : options_.caution;
 					if(winChance < minProb)
 						continue;
-					const double riskPenalty = options_.riskAversion * (1.0 - winChance) * static_cast<double>(heroPower) * 0.5;
-					reward = reward * winChance - riskPenalty;
+					const double casualtyCost = odds_->loss(heroPower, tgt.guard) * static_cast<double>(heroPower);
+					reward = reward * winChance - options_.riskAversion * casualtyCost;
 				}
 
 				const double discounted = reward * std::pow(1.0 - std::clamp(options_.discountRate, 0.0, 0.5), days);
 				const double travelCost = options_.travelCostPerDay * std::max(0.25, days);
-				const double netCost = travelCost - discounted;
+				double netCost = travelCost - discounted;
+				if(tgt.kind == TargetKind::Lookout && discounted > 0.0 && netCost >= 0.0)
+					netCost = -discounted / (1.0 + days);
 				if(netCost < 0.0)
 					edges.push_back(FlowEdgeSpec{static_cast<int>(hIdx), static_cast<int>(ti), dayBucket, netCost});
 			}
@@ -657,6 +787,14 @@ TurnReport FlowPlanner::takeTurn(Game & game)
 				else if(stp->result == MoveResult::Arrived)
 				{
 					visitedToday_.insert(stp->aim.tile);
+					for(const PlaceSpec & p : st.places)
+					{
+						if(p.tile == stp->aim.tile && p.renewal == Renewal::PerHero)
+						{
+							visitedPerHero_.insert({stp->aim.hero, stp->aim.tile});
+							break;
+						}
+					}
 					++arrivedCount;
 				}
 			}
