@@ -464,4 +464,93 @@ TEST(FlowPlannerTest, SkipsSeenEmptyNonZonePlace)
 	}
 }
 
+TEST(FlowPlannerTest, SkipsVisitedOwnedWeeklyDwellingInSameWeek)
+{
+	Start st;
+	st.day = 10;
+	st.ground.size = {16, 16, 1};
+	const size_t n = 16 * 16;
+	st.ground.step.assign(n, 100);
+	st.ground.road.assign(n, 100);
+	st.ground.seen.assign(n, 1);
+	st.ground.sides.assign(n, 0xFF);
+
+	HeroSpec hero;
+	hero.id = 1;
+	hero.tile = {5, 5, 0};
+	hero.daily = 1500;
+	hero.might = 1.0;
+	hero.army = Army(2000);
+	st.heroes.push_back(hero);
+
+	PlaceSpec dwelling;
+	dwelling.id = 5472;
+	dwelling.tile = {6, 5, 0};
+	dwelling.seen = true;
+	dwelling.owner = Owner::Us;
+	dwelling.renewal = Renewal::Weekly;
+	Units u;
+	u.available = 9;
+	u.growth = 9;
+	dwelling.gift.units.push_back(u);
+	st.places.push_back(dwelling);
+
+	class DummyGame : public Game
+	{
+	public:
+		Tile mapSize() const override { return {16, 16, 1}; }
+		TileView tile(Tile) const override { return {}; }
+		int day() const override { return 10; }
+		Resources purse() const override { return {}; }
+		Resources salePrices() const override { return {}; }
+		std::vector<Hero> heroes() const override { return {}; }
+		std::vector<Town> towns() const override { return {}; }
+		std::vector<Prize> prizes() const override { return {}; }
+		std::vector<Guard> guards() const override { return {}; }
+		std::vector<Dwelling> dwellings() const override { return {}; }
+		std::optional<double> daysTo(ObjectId, Tile) const override { return 0.5; }
+		MoveResult moveToward(ObjectId, Tile) override { return MoveResult::Arrived; }
+		bool build(ObjectId, int) override { return false; }
+		int recruit(ObjectId, int, int) override { return 0; }
+		int upgrade(ObjectId, ObjectId, int) override { return 0; }
+		bool hire(ObjectId) override { return false; }
+		bool sell(Res, int64_t) override { return false; }
+		bool buy(Res, int64_t) override { return false; }
+		bool takeGarrison(ObjectId, ObjectId) override { return false; }
+		bool leaveGarrison(ObjectId, ObjectId) override { return false; }
+		bool setGarrisoned(ObjectId, ObjectId, bool) override { return false; }
+		bool fitExpedition(ObjectId, ObjectId, int, int, bool) override { return false; }
+		MoveResult carry(ObjectId, ObjectId) override { return MoveResult::Stuck; }
+		bool buySpellbook(ObjectId) override { return false; }
+		bool buyWarMachine(ObjectId, const std::string &) override { return false; }
+		bool buyArtifact(ObjectId, ObjectId, const std::string &) override { return false; }
+		bool cast(ObjectId, const std::string &, Tile) override { return false; }
+	};
+
+	DummyGame game;
+	FlowPlanner planner([&]() { return st; }, std::make_shared<RatioOdds>(), {});
+	const TurnReport r1 = planner.takeTurn(game);
+	bool visitedFirst = false;
+	for(const Event & ev : r1.events)
+	{
+		if(const auto * step = std::get_if<Step>(&ev); step && step->result == MoveResult::Arrived && step->aim.tile == dwelling.tile)
+			visitedFirst = true;
+	}
+	EXPECT_TRUE(visitedFirst);
+
+	st.day = 11;
+	const Atlas atlas(st);
+	const auto ordersNextDay = planner.planDayWithAtlas(st, atlas);
+	for(const Order & o : ordersNextDay)
+	{
+		if(const auto * leg = std::get_if<Leg>(&o))
+		{
+			if(const PlaceSpec * p = atlas.place(leg->to))
+			{
+				EXPECT_NE(p->id, 5472);
+			}
+		}
+	}
+}
+
 }

@@ -647,7 +647,10 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 					: (atlas.way(origin, tgt.node) ? tgt.node : atlas.next(origin, tgt.node));
 				if(hopNode != NoNode && hopNode != origin)
 				{
-					if(blockedTargets_.count({hero.id, atlas.node(hopNode).tile}) > 0)
+					const NodeInfo & hopInfo = atlas.node(hopNode);
+					if(blockedTargets_.count({hero.id, hopInfo.tile}) > 0)
+						continue;
+					if(visitedToday_.count(hopInfo.tile) > 0 && hopInfo.kind == NodeKind::Place && atlas.place(hopNode)->owner == Owner::Other)
 						continue;
 					if(!isWaySafe(atlas, start, *odds_, heroPower, origin, hopNode, options_.caution, options_.strikeBar, isLead))
 						continue;
@@ -842,7 +845,7 @@ TurnReport FlowPlanner::takeTurn(Game & game)
 						{
 							if(p.renewal == Renewal::PerHero)
 								visitedPerHero_.insert({stp->aim.hero, stp->aim.tile});
-							else if(p.renewal == Renewal::Weekly && p.owner != Owner::Us)
+							else if(p.renewal == Renewal::Weekly)
 								visitedThisWeek_.insert(stp->aim.tile);
 							break;
 						}
