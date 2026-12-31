@@ -1662,4 +1662,118 @@ TEST(FlowPlannerTest, KeepsExperiencedHeroAsLeadAndCarryReceiverOverFreshLevelOn
 	EXPECT_TRUE(carriedToMain);
 }
 
+TEST(FlowPlannerTest, TownGarrisonPickupUsesKitAndStuckEnlistDoesNotPoisonTownTile)
+{
+	Start st;
+	st.day = 36;
+	st.ground.size = {10, 10, 1};
+	st.ground.step.assign(100, 100);
+	st.ground.road.assign(100, 100);
+	st.ground.seen.assign(100, 1);
+	st.ground.sides.assign(100, 0xFF);
+
+	TownSpec town;
+	town.id = 4601;
+	town.tile = {5, 5, 0};
+	town.held = true;
+	town.garrison = Army(25000);
+	st.towns.push_back(town);
+
+	HeroSpec fullHero;
+	fullHero.id = 7856;
+	fullHero.tile = {5, 5, 0};
+	fullHero.daily = 1500;
+	fullHero.army = Army(5000);
+	st.heroes.push_back(fullHero);
+
+	HeroSpec helper;
+	helper.id = 7783;
+	helper.tile = {4, 5, 0};
+	helper.daily = 1500;
+	helper.army = Army(2000);
+	st.heroes.push_back(helper);
+
+	Atlas atlas(st);
+	FlowPlanner planner([&]() { return st; }, std::make_shared<RatioOdds>(), {});
+	const auto orders = planner.planDayWithAtlas(st, atlas);
+	bool usedKit = false;
+	bool usedStation = false;
+	for(const Order & o : orders)
+	{
+		if(const auto * k = std::get_if<Kit>(&o))
+		{
+			if(k->captain == 0 && k->seat == 0 && k->fullMobilize)
+				usedKit = true;
+		}
+		if(std::get_if<Station>(&o))
+			usedStation = true;
+	}
+	EXPECT_TRUE(usedKit);
+	EXPECT_FALSE(usedStation);
+
+	class StuckEnlistGame : public Game
+	{
+	public:
+		explicit StuckEnlistGame(const Start & state) : st_(state) {}
+		int kitCalls = 0;
+
+		Tile mapSize() const override { return {10, 10, 1}; }
+		TileView tile(Tile) const override { return {}; }
+		int day() const override { return st_.day; }
+		Resources purse() const override { return st_.purse; }
+		Resources salePrices() const override { return {}; }
+		std::vector<Hero> heroes() const override { return {}; }
+		std::vector<Town> towns() const override { return {}; }
+		std::vector<Prize> prizes() const override { return {}; }
+		std::vector<Guard> guards() const override { return {}; }
+		std::vector<Dwelling> dwellings() const override { return {}; }
+		std::optional<double> daysTo(ObjectId, Tile) const override { return 0.5; }
+		MoveResult moveToward(ObjectId, Tile) override { return MoveResult::OnTheWay; }
+		bool build(ObjectId, int) override { return false; }
+		int recruit(ObjectId, int, int) override { return 0; }
+		int upgrade(ObjectId, ObjectId, int) override { return 0; }
+		bool hire(ObjectId) override { return false; }
+		bool sell(Res, int64_t) override { return false; }
+		bool buy(Res, int64_t) override { return false; }
+		bool takeGarrison(ObjectId, ObjectId) override { return false; }
+		bool leaveGarrison(ObjectId, ObjectId) override { return false; }
+		bool setGarrisoned(ObjectId, ObjectId, bool) override { return false; }
+		bool fitExpedition(ObjectId, ObjectId, int, int, bool) override
+		{
+			++kitCalls;
+			return false;
+		}
+		MoveResult carry(ObjectId, ObjectId) override { return MoveResult::Stuck; }
+		bool buySpellbook(ObjectId) override { return false; }
+		bool buyWarMachine(ObjectId, const std::string &) override { return false; }
+		bool buyArtifact(ObjectId, ObjectId, const std::string &) override { return false; }
+		bool cast(ObjectId, const std::string &, Tile) override { return false; }
+
+	private:
+		const Start & st_;
+	};
+
+	StuckEnlistGame game(st);
+	FlowOptions opts;
+	opts.rounds = 1;
+	FlowPlanner turnPlanner([&]() { return st; }, std::make_shared<RatioOdds>(), opts);
+	turnPlanner.takeTurn(game);
+	EXPECT_EQ(game.kitCalls, 1);
+
+	st.day = 37;
+	st.heroes[0].tile = {2, 2, 0};
+	const Atlas nextAtlas(st);
+	const auto nextOrders = turnPlanner.planDayWithAtlas(st, nextAtlas);
+	bool helperTargetsTown = false;
+	for(const Order & o : nextOrders)
+	{
+		if(const auto * leg = std::get_if<Leg>(&o))
+		{
+			if(leg->captain == 1 && nextAtlas.node(leg->to).tile == town.tile)
+				helperTargetsTown = true;
+		}
+	}
+	EXPECT_TRUE(helperTargetsTown);
+}
+
 }

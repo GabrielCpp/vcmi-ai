@@ -278,6 +278,8 @@ std::string FlowDiagnostics::signature() const
 			oss << "K" << call->seat << ";";
 		else if(const auto * stn = std::get_if<Station>(&o))
 			oss << "S" << stn->captain << ":" << stn->seat << ";";
+		else if(const auto * kit = std::get_if<Kit>(&o))
+			oss << "E" << kit->captain << ":" << kit->seat << ":" << (kit->fullMobilize ? 1 : 0) << ";";
 		else if(const auto * stdy = std::get_if<Study>(&o))
 			oss << "T" << stdy->captain << ":" << stdy->seat << ";";
 		else if(const auto * sell = std::get_if<Sell>(&o))
@@ -1066,7 +1068,7 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 		{
 			if(origin == tgt.node)
 			{
-				orders.emplace_back(Station{a.heroIdx, tgt.seatIdx});
+				orders.emplace_back(Kit{a.heroIdx, tgt.seatIdx, 0, -1, true});
 			}
 			else if(origin != NoNode)
 			{
@@ -1125,6 +1127,11 @@ TurnReport FlowPlanner::takeTurn(Game & game)
 					if(stp->aim.kind == AimKind::Carry)
 					{
 						if(blockedCarries_.insert({stp->aim.hero, stp->aim.target}).second)
+							++blockedCount;
+					}
+					else if(stp->aim.kind == AimKind::Enlist)
+					{
+						if(blockedTargets_.insert({stp->aim.hero, stp->aim.tile}).second)
 							++blockedCount;
 					}
 					else
