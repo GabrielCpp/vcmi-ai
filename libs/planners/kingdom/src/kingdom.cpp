@@ -274,7 +274,7 @@ Kingdom makeKingdom()
 	sources.push_back(std::make_unique<CarrySource>());
 	Yield yield;
 	yield.horizonDays = 28;
-	return Kingdom(std::make_unique<StrengthForecast>(2.0), yield, std::move(sources));
+	return Kingdom(std::make_unique<StrengthForecast>(1.5), yield, std::move(sources));
 }
 
 }
