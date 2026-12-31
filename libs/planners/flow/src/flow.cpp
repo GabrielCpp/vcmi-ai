@@ -297,7 +297,6 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 	{
 		visitedThisWeek_.clear();
 		blockedTargets_.clear();
-		stuckTiles_.clear();
 		lastWeek_ = week;
 	}
 
@@ -855,6 +854,11 @@ TurnReport FlowPlanner::takeTurn(Game & game)
 								visitedPerHero_.insert({stp->aim.hero, stp->aim.tile});
 							else if(p.renewal == Renewal::Weekly)
 								visitedThisWeek_.insert(stp->aim.tile);
+							if(p.guard > 0)
+							{
+								stuckTiles_.clear();
+								blockedTargets_.clear();
+							}
 							break;
 						}
 					}
