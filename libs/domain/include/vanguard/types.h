@@ -100,7 +100,8 @@ enum class PrizeKind
 	Treasure,
 	Artifact,
 	Boost,
-	Town
+	Town,
+	Hero
 };
 
 struct Prize
@@ -132,6 +133,8 @@ struct Hero
 	ObjectId id = NoObject;
 	Tile tile;
 	int64_t strength = 0;
+	int64_t cargoStrength = -1;
+	bool carriesArtifacts = false;
 	int movePoints = 0;
 	Traits traits;
 };

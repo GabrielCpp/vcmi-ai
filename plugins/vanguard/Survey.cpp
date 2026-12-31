@@ -724,6 +724,8 @@ struct Reader
 				out.renewal = sim::Renewal::Owned;
 				out.gift.daily = resourcesOf(dynamic_cast<const CGTownInstance &>(object).dailyIncome());
 				break;
+			case vanguard::PrizeKind::Hero:
+				break;
 			case vanguard::PrizeKind::Treasure:
 				out.kind = "chest";
 				out.gift.once = prize->once;

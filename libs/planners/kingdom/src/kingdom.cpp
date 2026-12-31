@@ -94,6 +94,22 @@ void Kingdom::march(Game & game, TurnReport & report) const
 		std::sort(heroes.begin(), heroes.end(), [](const Hero & a, const Hero & b) {
 			return a.id < b.id;
 		});
+		for(auto it = failedEnlist.begin(); it != failedEnlist.end();)
+		{
+			const auto hero = std::find_if(heroes.begin(), heroes.end(), [&](const Hero & h) {
+				return h.id == it->first.first;
+			});
+			const auto dwelling = std::find_if(dwellings.begin(), dwellings.end(), [&](const Dwelling & d) {
+				return d.id == it->first.second;
+			});
+			if(hero == heroes.end() || dwelling == dwellings.end() || hero->strength != it->second)
+				it = failedEnlist.erase(it);
+			else
+			{
+				banned.insert(Ban{hero->id, dwelling->id, dwelling->tile});
+				++it;
+			}
+		}
 		Purse liquid{game.purse(), {}};
 		const Situation situation{game, land, prizes, guards, towns, dwellings, heroes, liquid.free, *forecast, yield, banned};
 
@@ -142,6 +158,15 @@ void Kingdom::march(Game & game, TurnReport & report) const
 					step.garrisonTaken = game.takeGarrison(aim.hero, aim.target);
 					if(!step.garrisonTaken)
 						banned.insert(Ban{aim.hero, aim.target, aim.tile});
+				}
+				if(aim.kind == AimKind::Enlist)
+				{
+					const std::vector<Hero> afterHeroes = game.heroes();
+					const auto after = std::find_if(afterHeroes.begin(), afterHeroes.end(), [&](const Hero & h) {
+						return h.id == aim.hero;
+					});
+					if(after != afterHeroes.end() && after->strength <= hero->strength)
+						failedEnlist[{aim.hero, aim.target}] = after->strength;
 				}
 				if(aim.kind == AimKind::Explore || aim.kind == AimKind::Enlist || aim.kind == AimKind::Carry)
 					banned.insert(Ban{aim.hero, aim.target, aim.tile});

@@ -82,6 +82,15 @@ TEST(Judgement, PrizeWorthRunsOverTheHorizon)
 	EXPECT_DOUBLE_EQ(yield.prize(boost, 3), 500.0);
 	boost.once[Res::Gold] = 50;
 	EXPECT_DOUBLE_EQ(yield.prize(boost, 3), 50.0);
+
+	Prize neutralTown;
+	neutralTown.kind = PrizeKind::Town;
+	neutralTown.owner = Owner::None;
+	neutralTown.daily[Res::Gold] = 1000;
+	Prize enemyTown = neutralTown;
+	enemyTown.owner = Owner::Other;
+	EXPECT_DOUBLE_EQ(yield.prize(neutralTown, 4), 24000.0);
+	EXPECT_DOUBLE_EQ(yield.prize(enemyTown, 4), 48000.0);
 }
 
 TEST(Judgement, UnseenFarSideIsWorthMoreThanSeenEmptyFarSide)

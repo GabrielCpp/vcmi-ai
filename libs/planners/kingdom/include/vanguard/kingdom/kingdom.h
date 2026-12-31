@@ -3,7 +3,9 @@
 #include "intent.h"
 #include "vanguard/planner.h"
 
+#include <map>
 #include <memory>
+#include <utility>
 #include <vector>
 
 namespace vanguard
@@ -26,6 +28,7 @@ private:
 	std::unique_ptr<Forecast> forecast;
 	Yield yield;
 	std::vector<std::unique_ptr<AimSource>> sources;
+	mutable std::map<std::pair<ObjectId, ObjectId>, int64_t> failedEnlist;
 };
 
 Kingdom makeKingdom();

@@ -95,6 +95,18 @@ bool laden(const CGHeroInstance & hero)
 	return count > 1;
 }
 
+int64_t cargoStrengthOf(const CGHeroInstance & hero)
+{
+	if(!laden(hero))
+		return 0;
+	const SlotID keep = keptSlot(hero);
+	if(!keep.validSlot())
+		return 0;
+	const auto & stack = hero.getStack(keep);
+	const int64_t keptUnit = stack.getCreature()->getAIValue();
+	return std::max<int64_t>(0, static_cast<int64_t>(hero.getArmyStrength()) - keptUnit);
+}
+
 int3 posOf(const vanguard::Tile & at)
 {
 	return int3(at.x, at.y, at.z);
@@ -307,6 +319,8 @@ std::unique_ptr<VcmiGame::Look> VcmiGame::read() const
 		entry.id = hero->id.getNum();
 		entry.tile = tileOf(hero->visitablePos());
 		entry.strength = strengthOf(*hero);
+		entry.cargoStrength = cargoStrengthOf(*hero);
+		entry.carriesArtifacts = hasTransferableArtifacts(*hero);
 		entry.movePoints = hero->movementPointsRemaining();
 		entry.traits = traitsOf(*hero);
 		out->heroes.push_back(entry);
@@ -455,6 +469,17 @@ std::optional<vanguard::Prize> VcmiGame::prizeOf(const CGObjectInstance * object
 		prize.kind = vanguard::PrizeKind::Artifact;
 		prize.once[vanguard::Res::Gold] = item->getArtifactType().toArtifact()->getPrice();
 		prize.ownGuard = foes.strength(*item);
+		return prize;
+	}
+
+	if(object->ID == Obj::HERO)
+	{
+		const auto * enemy = dynamic_cast<const CGHeroInstance *>(object);
+		if(!enemy || owner == player || !owner.isValidPlayer() || enemy->getVisitedTown())
+			return std::nullopt;
+		prize.kind = vanguard::PrizeKind::Hero;
+		prize.ownGuard = foes.force(*enemy);
+		prize.once[vanguard::Res::Gold] = prize.ownGuard / 2;
 		return prize;
 	}
 

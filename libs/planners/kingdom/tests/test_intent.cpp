@@ -816,3 +816,48 @@ TEST(CarrySource, ScalesWorthContinuouslyWithStrengthShare)
 	EXPECT_LT(scoutAims[0].worth, 5.0);
 	EXPECT_GT(courierAims[0].worth, 1000.0);
 }
+
+TEST(CarrySource, SkipsEmptyCargoAndValuesTransferableStrength)
+{
+	ScriptedOptions options;
+	options.tilesPerDay = 4;
+	options.sight = 20;
+	ScriptedGame game({
+		"########",
+		"#H..H..#",
+		"########",
+	}, options);
+	const std::vector<Hero> base = game.heroes();
+	ASSERT_EQ(base.size(), 2u);
+	const Land land = survey(game);
+	const std::vector<Prize> prizes;
+	const std::vector<Guard> guards;
+	const std::vector<Town> towns;
+	const StrengthForecast forecast;
+	const Yield yield;
+	const std::set<Ban> banned;
+
+	std::vector<Hero> empty = base;
+	empty[0].strength = 10000;
+	empty[1].strength = 500;
+	empty[1].cargoStrength = 0;
+	empty[1].carriesArtifacts = false;
+	const Situation emptySit{game, land, prizes, guards, towns, NoDwellings, empty, gold(0), forecast, yield, banned};
+	EXPECT_TRUE(CarrySource().propose(empty[1], emptySit).empty());
+
+	std::vector<Hero> relic = empty;
+	relic[1].carriesArtifacts = true;
+	const Situation relicSit{game, land, prizes, guards, towns, NoDwellings, relic, gold(0), forecast, yield, banned};
+	const auto relicAims = CarrySource().propose(relic[1], relicSit);
+	ASSERT_EQ(relicAims.size(), 1u);
+	EXPECT_GT(relicAims[0].worth, 0.0);
+
+	std::vector<Hero> partial = base;
+	partial[0].strength = 10000;
+	partial[1].strength = 5000;
+	partial[1].cargoStrength = 2000;
+	const Situation partialSit{game, land, prizes, guards, towns, NoDwellings, partial, gold(0), forecast, yield, banned};
+	const auto partialAims = CarrySource().propose(partial[1], partialSit);
+	ASSERT_EQ(partialAims.size(), 1u);
+	EXPECT_NEAR(partialAims[0].worth, 2000.0 * GoldPerStrength * 0.2, 1e-6);
+}

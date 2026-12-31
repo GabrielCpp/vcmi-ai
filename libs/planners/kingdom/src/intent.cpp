@@ -259,7 +259,8 @@ std::vector<Aim> ExploreSource::propose(const Hero & hero, const Situation & sit
 
 std::vector<Aim> CarrySource::propose(const Hero & hero, const Situation & situation) const
 {
-	if(hero.strength <= 0)
+	const int64_t cargo = hero.cargoStrength >= 0 ? hero.cargoStrength : hero.strength;
+	if(cargo <= 0 && !hero.carriesArtifacts)
 		return {};
 	const Hero * leader = nullptr;
 	for(const Hero & h : situation.heroes)
@@ -272,8 +273,10 @@ std::vector<Aim> CarrySource::propose(const Hero & hero, const Situation & situa
 	const auto days = situation.view.daysTo(hero.id, leader->tile);
 	if(!days)
 		return {};
-	const double share = static_cast<double>(hero.strength) / static_cast<double>(std::max<int64_t>(1, leader->strength));
-	double worth = static_cast<double>(hero.strength) * GoldPerStrength * share;
+	const double share = static_cast<double>(cargo) / static_cast<double>(std::max<int64_t>(1, leader->strength));
+	double worth = static_cast<double>(cargo) * GoldPerStrength * share;
+	if(worth <= 0.0 && hero.carriesArtifacts)
+		worth = GoldPerStrength;
 	const std::set<int> reachable = reachableTerritories(*leader, situation);
 	const int from = situation.land.territoryAt(leader->tile);
 	for(const Gate & gate : situation.land.gates)
@@ -282,7 +285,7 @@ std::vector<Aim> CarrySource::propose(const Hero & hero, const Situation & situa
 			continue;
 		if(situation.forecast.meet(leader->strength, gate.strength).win)
 			continue;
-		if(!situation.forecast.meet(leader->strength + hero.strength, gate.strength).win)
+		if(!situation.forecast.meet(leader->strength + cargo, gate.strength).win)
 			continue;
 		worth += situation.yield.behind(gate, from, situation.land, situation.prizes, *days, reachable);
 	}
