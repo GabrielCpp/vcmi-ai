@@ -78,8 +78,10 @@ private:
 	FlowOptions options_;
 	FlowDiagnostics diagnostics_;
 	int lastDay_ = -1;
+	int lastWeek_ = -1;
 	std::set<ObjectId> haltedToday_;
 	std::set<Tile> visitedToday_;
+	std::set<Tile> visitedThisWeek_;
 	std::set<std::pair<ObjectId, int>> failedBuildsToday_;
 	std::set<std::pair<ObjectId, Tile>> blockedTargets_;
 	std::set<std::pair<ObjectId, Tile>> visitedPerHero_;

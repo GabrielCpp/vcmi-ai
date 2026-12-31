@@ -422,4 +422,46 @@ TEST(FlowPlannerTest, DefersLowerNpvDwellingToSaveForIncomeBuilding)
 	}
 }
 
+TEST(FlowPlannerTest, SkipsSeenEmptyNonZonePlace)
+{
+	Start st;
+	st.day = 10;
+	st.ground.size = {16, 16, 1};
+	const size_t n = 16 * 16;
+	st.ground.step.assign(n, 100);
+	st.ground.road.assign(n, 100);
+	st.ground.seen.assign(n, 1);
+	st.ground.sides.assign(n, 0xFF);
+
+	HeroSpec hero;
+	hero.id = 1;
+	hero.tile = {5, 5, 0};
+	hero.daily = 1500;
+	hero.might = 1.0;
+	hero.army = Army(2000);
+	st.heroes.push_back(hero);
+
+	PlaceSpec well;
+	well.id = 99;
+	well.tile = {6, 5, 0};
+	well.seen = true;
+	well.owner = Owner::None;
+	well.renewal = Renewal::Never;
+	st.places.push_back(well);
+
+	Atlas atlas(st);
+	FlowPlanner planner([&]() { return st; }, std::make_shared<RatioOdds>(), {});
+	const auto orders = planner.planDayWithAtlas(st, atlas);
+	for(const Order & o : orders)
+	{
+		if(const auto * leg = std::get_if<Leg>(&o))
+		{
+			if(const PlaceSpec * p = atlas.place(leg->to))
+			{
+				EXPECT_NE(p->id, 99);
+			}
+		}
+	}
+}
+
 }

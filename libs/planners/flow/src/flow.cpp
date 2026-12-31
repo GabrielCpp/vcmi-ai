@@ -46,7 +46,17 @@ int64_t giftWaiting(const PlaceSpec & p)
 bool placeHasAvailableGift(const PlaceSpec & p)
 {
 	if(p.owner != Owner::Us)
-		return true;
+	{
+		if(p.renewal == Renewal::Owned || p.owner == Owner::Other || p.zone || !p.seen)
+			return true;
+		if(giftWaiting(p) > 0 || p.gift.army.total() > 0)
+			return true;
+		if(goldValue(p.gift.once) > 0 || goldValue(p.gift.daily) > 0)
+			return true;
+		if(p.gift.experience > 0 || p.gift.might > 1.0)
+			return true;
+		return false;
+	}
 	if(p.renewal == Renewal::Owned)
 		return false;
 	if(giftWaiting(p) > 0)
@@ -98,7 +108,7 @@ double rawPlaceReward(const PlaceSpec & p, const FlowOptions & opts)
 	const double art = p.gift.might > 1.0 ? 1200.0 * (p.gift.might - 1.0) * opts.weights.artifactWeight : 0.0;
 	const double own = (p.renewal == Renewal::Owned && p.owner != Owner::Us) ? 950.0 : 0.0;
 	const double rival = (p.owner == Owner::Other) ? 2000.0 : 0.0;
-	const double fog = (!p.seen ? 550.0 : (p.zone ? 350.0 : 120.0));
+	const double fog = (!p.seen ? 550.0 : (p.zone ? 350.0 : 0.0));
 	const double necro = (p.guard > 0) ? 0.05 * static_cast<double>(p.guard) * opts.weights.necromancyWeight : 0.0;
 	return once + daily + growth + army + learn + art + own + rival + fog + necro;
 }
@@ -282,6 +292,12 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 		failedBuildsToday_.clear();
 		lastDay_ = start.day;
 	}
+	const int week = std::max(0, (start.day - 1) / 7);
+	if(week != lastWeek_)
+	{
+		visitedThisWeek_.clear();
+		lastWeek_ = week;
+	}
 
 	const int leadIdx = findLeadHero(start);
 
@@ -449,6 +465,8 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 		if(!placeHasAvailableGift(p))
 			continue;
 		if(visitedToday_.count(p.tile) > 0)
+			continue;
+		if(visitedThisWeek_.count(p.tile) > 0)
 			continue;
 		const Node n = atlas.placeNode(static_cast<int>(pi));
 		if(n == NoNode)
@@ -820,9 +838,12 @@ TurnReport FlowPlanner::takeTurn(Game & game)
 					visitedToday_.insert(stp->aim.tile);
 					for(const PlaceSpec & p : st.places)
 					{
-						if(p.tile == stp->aim.tile && p.renewal == Renewal::PerHero)
+						if(p.tile == stp->aim.tile)
 						{
-							visitedPerHero_.insert({stp->aim.hero, stp->aim.tile});
+							if(p.renewal == Renewal::PerHero)
+								visitedPerHero_.insert({stp->aim.hero, stp->aim.tile});
+							else if(p.renewal == Renewal::Weekly && p.owner != Owner::Us)
+								visitedThisWeek_.insert(stp->aim.tile);
 							break;
 						}
 					}
