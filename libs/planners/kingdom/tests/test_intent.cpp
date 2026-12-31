@@ -1116,6 +1116,51 @@ TEST(ExploreSource, CapsInflatedStartingDensity)
 	EXPECT_LT(aims[0].worth, yield.density(land, prizes) * 10.0);
 }
 
+TEST(ExploreSource, ValuesRemainingFogWhenNoEnemyTownVisible)
+{
+	ScriptedOptions options;
+	options.tilesPerDay = 4;
+	options.sight = 2;
+	ScriptedGame game({
+		"##########",
+		"#HT......#",
+		"#........#",
+		"##########",
+	}, options);
+	const std::vector<Hero> heroes = game.heroes();
+	ASSERT_EQ(heroes.size(), 1u);
+	const Land land = survey(game);
+	const std::vector<Prize> prizes = game.prizes();
+	Yield yield;
+	yield.horizonDays = 28;
+	yield.unseenPerTile = 25.0;
+	const std::vector<Guard> guards;
+	Town ours;
+	ours.id = 100;
+	ours.tile = Tile{2, 1, 0};
+	const std::vector<Town> towns{ours};
+	const StrengthForecast forecast;
+	const std::set<Ban> banned;
+	const Situation hiddenSituation{game, land, prizes, guards, towns, NoDwellings, heroes, gold(0), forecast, yield, banned};
+	const auto hiddenAims = ExploreSource().propose(heroes[0], hiddenSituation);
+	ASSERT_FALSE(hiddenAims.empty());
+	const auto expectedDays = game.daysTo(heroes[0].id, hiddenAims[0].tile);
+	ASSERT_TRUE(expectedDays.has_value());
+	EXPECT_DOUBLE_EQ(hiddenAims[0].days, *expectedDays);
+
+	std::vector<Prize> withEnemyTown = prizes;
+	Prize enemyTown;
+	enemyTown.id = 200;
+	enemyTown.kind = PrizeKind::Town;
+	enemyTown.owner = Owner::Other;
+	enemyTown.tile = Tile{8, 1, 0};
+	withEnemyTown.push_back(enemyTown);
+	const Situation visibleSituation{game, land, withEnemyTown, guards, towns, NoDwellings, heroes, gold(0), forecast, yield, banned};
+	const auto visibleAims = ExploreSource().propose(heroes[0], visibleSituation);
+	ASSERT_FALSE(visibleAims.empty());
+	EXPECT_GT(hiddenAims[0].worth, visibleAims[0].worth);
+}
+
 TEST(CollectSource, ValuesEnemyHeroThreateningUnguardedTown)
 {
 	ScriptedOptions options;
