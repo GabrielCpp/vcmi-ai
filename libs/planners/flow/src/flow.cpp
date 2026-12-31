@@ -123,13 +123,13 @@ struct EconomyOrderRef
 
 double buildingDiscountedNpv(const TownSpec & town, const BuildingSpec & b, const FlowOptions & opts)
 {
-	const double annuity = (1.0 - std::pow(1.0 + std::max(0.005, opts.discountRate), -std::max(1, opts.flowHorizon) * 2.0))
-		/ std::max(0.005, opts.discountRate);
+	const double r = std::max(0.01, opts.discountRate);
+	const double annuity = (1.0 - std::pow(1.0 + r, -std::max(1, opts.flowHorizon) * 3.0)) / r;
 	const double daily = static_cast<double>(goldValue(b.daily)) * annuity;
 	const double dwelling = (b.growth > 0 && b.level >= 0)
 		? static_cast<double>(b.growth) * (140.0 + 100.0 * static_cast<double>(b.level))
 		: 0.0;
-	const double fort = b.fort > 0 ? 3200.0 * static_cast<double>(b.fort) : 0.0;
+	const double fort = b.fort > 0 ? 1800.0 * static_cast<double>(b.fort) : 0.0;
 	const double guild = b.guild > 0 ? 1500.0 * static_cast<double>(b.guild) * (0.5 + 0.5 * opts.weights.townPortalValue + 0.5 * opts.weights.earthMagicWeight) : 0.0;
 	double unlock = 0.0;
 	for(const BuildingSpec & other : town.buildings)
@@ -138,7 +138,7 @@ double buildingDiscountedNpv(const TownSpec & town, const BuildingSpec & b, cons
 			continue;
 		if(std::find(other.needs.begin(), other.needs.end(), b.id) != other.needs.end())
 		{
-			unlock += static_cast<double>(goldValue(other.daily)) * 0.45 * annuity;
+			unlock += static_cast<double>(goldValue(other.daily)) * 0.55 * annuity;
 			if(other.growth > 0 && other.level >= 0)
 				unlock += static_cast<double>(other.growth) * 45.0;
 		}
@@ -189,7 +189,6 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 		haltedToday_.clear();
 		visitedToday_.clear();
 		failedBuildsToday_.clear();
-		blockedTargets_.clear();
 		lastDay_ = start.day;
 	}
 
@@ -610,6 +609,9 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 				orders.emplace_back(Leg{a.heroIdx, hop, false});
 		}
 	}
+
+	if(bestFlow.assignments.empty() && !blockedTargets_.empty())
+		blockedTargets_.clear();
 
 	diagnostics_.totalObjective = bestObj;
 	diagnostics_.lastOrders = orders;
