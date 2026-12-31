@@ -317,6 +317,13 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 	int mutexId = 0;
 	bool hasMarket = false;
 	Resources maxUnbuiltCost;
+	const int heldTowns = std::max(1, static_cast<int>(std::count_if(start.towns.begin(), start.towns.end(), [](const TownSpec & t) { return t.held; })));
+	const int heroCount = static_cast<int>(start.heroes.size());
+	const int effectiveHeroCap = (start.rules.heroCap > 0) ? std::min(options_.maxHeroes, start.rules.heroCap) : options_.maxHeroes;
+	const int callGroup = mutexId++;
+	const double hireTownScale = std::sqrt(static_cast<double>(heldTowns));
+	const double hireCrowdDecay = std::pow(0.82, std::max(0, heroCount - heldTowns));
+	const double hireValue = 3200.0 * hireTownScale * hireCrowdDecay * (0.6 + 0.4 * options_.weights.logisticsWeight);
 	double bestGoldBlockedNpv = 0.0;
 	int64_t bestGoldBlockedGold = 0;
 	double bestResBlockedNpv = 0.0;
@@ -483,12 +490,13 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 			econRefs.push_back(EconomyOrderRef{EconomyOrderRef::Kind::Levy, seat, static_cast<int>(lvl), maxBuy});
 		}
 
-		if(!town.tavernEmpty && static_cast<int>(start.heroes.size()) < options_.maxHeroes && start.purse.covers(start.rules.hireCost))
+		if(!town.tavernEmpty && heroCount < effectiveHeroCap && start.purse.covers(start.rules.hireCost))
 		{
 			KnapsackItem item;
 			item.id = static_cast<int>(econItems.size());
+			item.mutexGroup = callGroup;
 			item.cost = start.rules.hireCost;
-			item.value = 3200.0 * (0.6 + 0.4 * options_.weights.logisticsWeight);
+			item.value = hireValue;
 			econItems.push_back(item);
 			econRefs.push_back(EconomyOrderRef{EconomyOrderRef::Kind::Call, seat, 0, 0});
 		}

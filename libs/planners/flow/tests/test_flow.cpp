@@ -1470,4 +1470,52 @@ TEST(FlowPlannerTest, BuysMissingResourceAtMarketWhenGoldCoversBuildAndPurchase)
 	EXPECT_TRUE(raisedCapitol);
 }
 
+TEST(FlowPlannerTest, HiresBeyondFourHeroesWithMultipleHeldTowns)
+{
+	Start st;
+	st.day = 25;
+	st.rules.hireCost[Res::Gold] = 2500;
+	st.rules.heroCap = 8;
+	st.purse[Res::Gold] = 10000;
+	st.ground.size = {10, 10, 1};
+	st.ground.step.assign(100, 100);
+	st.ground.road.assign(100, 100);
+	st.ground.seen.assign(100, 1);
+	st.ground.sides.assign(100, 0xFF);
+
+	for(int i = 0; i < 4; ++i)
+	{
+		HeroSpec h;
+		h.id = 100 + i;
+		h.tile = {i, 0, 0};
+		h.daily = 1500;
+		h.army = Army(2000);
+		st.heroes.push_back(h);
+	}
+	for(int t = 0; t < 2; ++t)
+	{
+		TownSpec town;
+		town.id = t + 1;
+		town.tile = {t * 5, 5, 0};
+		town.held = true;
+		town.builtToday = true;
+		town.tavernEmpty = false;
+		st.towns.push_back(town);
+	}
+
+	FlowOptions opts;
+	opts.rounds = 1;
+	FlowPlanner planner([&]() { return st; }, std::make_shared<RatioOdds>(), opts);
+	const Atlas atlas(st);
+	const auto orders = planner.planDayWithAtlas(st, atlas);
+
+	int callCount = 0;
+	for(const Order & o : orders)
+	{
+		if(std::get_if<Call>(&o))
+			++callCount;
+	}
+	EXPECT_EQ(callCount, 1);
+}
+
 }

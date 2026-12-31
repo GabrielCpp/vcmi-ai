@@ -35,7 +35,7 @@ struct FlowOptions
 	int maxTargets = 48;
 	int maxLagrangianIters = 8;
 	int maxKnapsackNodes = 50000;
-	int maxHeroes = 4;
+	int maxHeroes = 8;
 	int turnBudgetMs = 2000;
 	double discountRate = 0.08;
 	double riskAversion = 1.0;
