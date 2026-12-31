@@ -335,24 +335,46 @@ std::unique_ptr<VcmiGame::Look> VcmiGame::read() const
 	for(const CGTownInstance * town : cb.getTownsInfo())
 		out->towns.push_back(townOf(town));
 
+	std::set<int3> passableGarrisons;
 	const auto addGuard = [&out, this](const CGObjectInstance * object)
 	{
-		const auto * monster = dynamic_cast<const CGCreature *>(object);
-		if(!monster)
+		vanguard::Guard guard;
+		if(const auto * monster = dynamic_cast<const CGCreature *>(object))
+		{
+			guard.id = monster->id.getNum();
+			guard.tile = tileOf(monster->visitablePos());
+			guard.strength = foes.strength(*monster);
+		}
+		else if(object->ID == Obj::GARRISON || object->ID == Obj::GARRISON2)
+		{
+			if(object->getOwner() == player || allied(object->getOwner()))
+				return;
+			const auto * armed = dynamic_cast<const CArmedInstance *>(object);
+			if(!armed || armed->getArmyStrength() <= 0)
+				return;
+			guard.id = object->id.getNum();
+			guard.tile = tileOf(object->visitablePos());
+			guard.strength = static_cast<int64_t>(armed->getArmyStrength());
+		}
+		else
 			return;
 
-		vanguard::Guard guard;
-		guard.id = monster->id.getNum();
-		guard.tile = tileOf(monster->visitablePos());
-		guard.strength = foes.strength(*monster);
 		out->guards.push_back(guard);
-		out->guardAt[monster->visitablePos()] = guard.id;
+		out->guardAt[object->visitablePos()] = guard.id;
 	};
 
 	for(const CGObjectInstance * object : cb.getAllVisitableObjs())
 	{
 		if(object->ID == Obj::MONSTER)
 			addGuard(object);
+		else if(object->ID == Obj::GARRISON || object->ID == Obj::GARRISON2)
+		{
+			const auto * armed = dynamic_cast<const CArmedInstance *>(object);
+			if(object->getOwner() == player || allied(object->getOwner()) || !armed || armed->getArmyStrength() <= 0)
+				passableGarrisons.insert(object->visitablePos());
+			else
+				addGuard(object);
+		}
 		else if(object->ID == Obj::CREATURE_GENERATOR1 || object->ID == Obj::CREATURE_GENERATOR4)
 		{
 			if(auto dwelling = dwellingOf(object))
@@ -375,7 +397,11 @@ std::unique_ptr<VcmiGame::Look> VcmiGame::read() const
 
 				vanguard::TileView & view = out->tiles[out->index(pos)];
 				const bool walkable = !ground->blocked() && !ground->visitable() && ground->isLand() && ground->getTerrain()->isPassable();
-				view.ground = walkable || heroTiles.count(pos) ? vanguard::Ground::Open : vanguard::Ground::Blocked;
+				view.ground = walkable || heroTiles.count(pos) || passableGarrisons.count(pos) ? vanguard::Ground::Open : vanguard::Ground::Blocked;
+
+				auto direct = out->guardAt.find(pos);
+				if(direct != out->guardAt.end())
+					view.guard = direct->second;
 
 				const int3 watcher = cb.guardingCreaturePosition(pos);
 				if(watcher.x < 0)
@@ -690,8 +716,15 @@ const CGTownInstance * VcmiGame::ourTown(vanguard::ObjectId id) const
 bool VcmiGame::monsterAt(const int3 & at) const
 {
 	for(const CGObjectInstance * object : cb.getVisitableObjs(at, false))
+	{
 		if(object->ID == Obj::MONSTER)
 			return true;
+		if((object->ID == Obj::GARRISON || object->ID == Obj::GARRISON2) && object->getOwner() != player && !allied(object->getOwner()))
+		{
+			if(const auto * armed = dynamic_cast<const CArmedInstance *>(object); armed && armed->getArmyStrength() > 0)
+				return true;
+		}
+	}
 	return false;
 }
 
