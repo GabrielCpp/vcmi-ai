@@ -99,8 +99,27 @@ private:
 	std::shared_ptr<Meeting> odds_;
 	UtilityOptions options_;
 	UtilityDiagnostics diagnostics_;
+	int lastDay_ = -1;
 	std::map<int, Node> prevHeroTarget_;
 	std::set<Node> claimedNodesToday_;
+	std::set<ObjectId> haltedToday_;
+	std::set<Tile> visitedToday_;
+	std::set<std::pair<ObjectId, int>> failedBuildsToday_;
+	struct BlockedLeg
+	{
+		ObjectId hero = NoObject;
+		Tile origin;
+		Tile target;
+		bool operator<(const BlockedLeg & other) const
+		{
+			if(hero != other.hero)
+				return hero < other.hero;
+			if(!(origin == other.origin))
+				return std::tie(origin.x, origin.y, origin.z) < std::tie(other.origin.x, other.origin.y, other.origin.z);
+			return std::tie(target.x, target.y, target.z) < std::tie(other.target.x, other.target.y, other.target.z);
+		}
+	};
+	std::set<BlockedLeg> blockedLegs_;
 };
 
 }

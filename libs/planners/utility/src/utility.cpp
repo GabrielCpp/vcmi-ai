@@ -211,6 +211,14 @@ std::vector<Order> UtilityPlanner::planDayWithAtlas(const Start & start, const A
 		}
 	}
 
+	if(start.day != lastDay_)
+	{
+		lastDay_ = start.day;
+		haltedToday_.clear();
+		visitedToday_.clear();
+		failedBuildsToday_.clear();
+	}
+
 	std::vector<UtilityCandidate> econCandidates;
 	const double slope = std::max(0.2, options_.curveSlope);
 	for(size_t s = 0; s < start.towns.size(); ++s)
@@ -224,7 +232,7 @@ std::vector<Order> UtilityPlanner::planDayWithAtlas(const Start & start, const A
 		{
 			for(const BuildingSpec & b : town.buildings)
 			{
-				if(b.built || !prerequisitesMet(town, b) || !purse.covers(b.cost))
+				if(b.built || !prerequisitesMet(town, b) || !purse.covers(b.cost) || failedBuildsToday_.count({town.id, b.id}))
 					continue;
 				double npv = 0.0;
 				if(b.daily[Res::Gold] > 0)
@@ -331,11 +339,12 @@ std::vector<Order> UtilityPlanner::planDayWithAtlas(const Start & start, const A
 			if(builtSeats.count(c.seat))
 				continue;
 			const TownSpec & town = start.towns[c.seat];
-			for(const BuildingSpec & b : town.buildings)
+			for(size_t bIdx = 0; bIdx < town.buildings.size(); ++bIdx)
 			{
+				const BuildingSpec & b = town.buildings[bIdx];
 				if(b.id == c.building && purse.covers(b.cost))
 				{
-					orders.emplace_back(Raise{c.seat, c.building});
+					orders.emplace_back(Raise{c.seat, static_cast<int>(bIdx)});
 					purse -= b.cost;
 					builtSeats.insert(c.seat);
 					diagnostics_.chosenEconomyCandidates.push_back(c);
@@ -395,7 +404,7 @@ std::vector<Order> UtilityPlanner::planDayWithAtlas(const Start & start, const A
 	for(size_t hIdx = 0; hIdx < start.heroes.size(); ++hIdx)
 	{
 		const HeroSpec & hero = start.heroes[hIdx];
-		if(hero.points <= 0)
+		if(hero.points <= 0 || haltedToday_.count(hero.id))
 			continue;
 		const HeroProfile profile = buildHeroProfile(hero, hWeights);
 		const Node origin = atlas.campNode(static_cast<int>(hIdx));
@@ -421,7 +430,9 @@ std::vector<Order> UtilityPlanner::planDayWithAtlas(const Start & start, const A
 		for(size_t pIdx = 0; pIdx < start.places.size(); ++pIdx)
 		{
 			const PlaceSpec & p = start.places[pIdx];
-			if(p.owner == Owner::Us || p.spent)
+			if(p.owner == Owner::Us || p.spent || visitedToday_.count(p.tile))
+				continue;
+			if(blockedLegs_.count({hero.id, hero.tile, p.tile}))
 				continue;
 			const Node target = atlas.placeNode(static_cast<int>(pIdx));
 			if(target == NoNode || target == origin || claimedNodesToday_.count(target))
@@ -575,12 +586,54 @@ TurnReport UtilityPlanner::takeTurn(Game & game)
 			}
 		}
 
-		Herald herald(atlas, game, *odds_, options_.caution, options_.strikeBar, leadIdx, false, leadIdx, false);
+		Herald herald(atlas, game, *odds_, options_.caution, options_.strikeBar, leadIdx, false, leadIdx, true);
 		const TurnReport stepReport = herald.carryOut(orders);
 		total.events.insert(total.events.end(), stepReport.events.begin(), stepReport.events.end());
 		total.rounds += 1;
 		total.roundEnds.push_back(total.events.size());
-		if(!herald.sawMore())
+
+		int arrivedCount = 0;
+		int blockedCount = 0;
+		for(const Event & ev : stepReport.events)
+		{
+			if(const auto * stp = std::get_if<Step>(&ev))
+			{
+				Tile heroOrigin = stp->aim.tile;
+				for(const HeroSpec & h : st.heroes)
+				{
+					if(h.id == stp->aim.hero)
+					{
+						heroOrigin = h.tile;
+						break;
+					}
+				}
+				if(stp->result == MoveResult::Stuck)
+				{
+					if(blockedLegs_.insert({stp->aim.hero, heroOrigin, stp->aim.tile}).second)
+						++blockedCount;
+				}
+				else if(stp->result == MoveResult::Halted)
+				{
+					if(haltedToday_.insert(stp->aim.hero).second)
+						++blockedCount;
+				}
+				else if(stp->result == MoveResult::Arrived)
+				{
+					visitedToday_.insert(stp->aim.tile);
+					++arrivedCount;
+				}
+			}
+			else if(const auto * sp = std::get_if<Spent>(&ev))
+			{
+				if(const auto * b = std::get_if<Build>(&sp->purchase); b && sp->done == 0)
+				{
+					if(failedBuildsToday_.insert({b->town, b->building}).second)
+						++blockedCount;
+				}
+			}
+		}
+
+		if(!herald.sawMore() && arrivedCount == 0 && blockedCount == 0)
 			break;
 	}
 	return total;
