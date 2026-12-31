@@ -284,4 +284,142 @@ TEST(FlowPlannerTest, SkipsOwnedEmptyWeeklyDwelling)
 	}
 }
 
+TEST(FlowPlannerTest, PrefersFogLookoutOverTinyCarryToLargeLead)
+{
+	Start st;
+	st.day = 10;
+	st.ground.size = {20, 10, 1};
+	const size_t n = 20 * 10;
+	st.ground.step.assign(n, 100);
+	st.ground.road.assign(n, 100);
+	st.ground.seen.assign(n, 1);
+	st.ground.sides.assign(n, 0xFF);
+	for(int x = 15; x < 20; ++x)
+		for(int y = 0; y < 10; ++y)
+			st.ground.seen[static_cast<size_t>(y * 20 + x)] = 0;
+
+	HeroSpec lead;
+	lead.id = 1;
+	lead.tile = {8, 5, 0};
+	lead.daily = 1500;
+	lead.might = 1.0;
+	lead.army = Army(50000);
+	st.heroes.push_back(lead);
+
+	HeroSpec scout;
+	scout.id = 2;
+	scout.tile = {10, 5, 0};
+	scout.daily = 1500;
+	scout.might = 1.0;
+	scout.army.troops[0] = Troop{1, 1000};
+	scout.army.troops[1] = Troop{2, 200};
+	st.heroes.push_back(scout);
+
+	Atlas atlas(st);
+	FlowPlanner planner([&]() { return st; }, std::make_shared<RatioOdds>(), {});
+	const auto orders = planner.planDayWithAtlas(st, atlas);
+
+	bool scoutCarried = false;
+	bool scoutExplored = false;
+	for(const Order & o : orders)
+	{
+		if(const auto * carry = std::get_if<Carry>(&o))
+		{
+			if(carry->captain == 1)
+				scoutCarried = true;
+		}
+		if(const auto * leg = std::get_if<Leg>(&o))
+		{
+			if(leg->captain == 1)
+				scoutExplored = true;
+		}
+	}
+	EXPECT_FALSE(scoutCarried);
+	EXPECT_TRUE(scoutExplored);
+}
+
+TEST(FlowPlannerTest, BuildsHighTierDwellingWithSurplusGoldAndFort)
+{
+	Start st;
+	st.day = 28;
+	st.ground.size = {10, 10, 1};
+	const size_t n = 10 * 10;
+	st.ground.step.assign(n, 100);
+	st.ground.road.assign(n, 100);
+	st.ground.seen.assign(n, 1);
+	st.ground.sides.assign(n, 0xFF);
+	st.purse[Res::Gold] = 30000;
+
+	TownSpec town;
+	town.id = 1;
+	town.held = true;
+	town.tile = {5, 5, 0};
+	BuildingSpec castle;
+	castle.id = 1;
+	castle.built = true;
+	castle.fort = 2;
+	town.buildings.push_back(castle);
+	BuildingSpec highDwelling;
+	highDwelling.id = 2;
+	highDwelling.level = 5;
+	highDwelling.growth = 2;
+	highDwelling.cost[Res::Gold] = 10000;
+	highDwelling.unitCost[Res::Gold] = 1500;
+	town.buildings.push_back(highDwelling);
+	st.towns.push_back(town);
+
+	Atlas atlas(st);
+	FlowPlanner planner([&]() { return st; }, std::make_shared<RatioOdds>(), {});
+	const auto orders = planner.planDayWithAtlas(st, atlas);
+	bool builtHighDwelling = false;
+	for(const Order & o : orders)
+	{
+		if(const auto * raise = std::get_if<Raise>(&o))
+		{
+			if(raise->building == 1)
+				builtHighDwelling = true;
+		}
+	}
+	EXPECT_TRUE(builtHighDwelling);
+}
+
+TEST(FlowPlannerTest, DefersLowerNpvDwellingToSaveForIncomeBuilding)
+{
+	Start st;
+	st.day = 6;
+	st.ground.size = {10, 10, 1};
+	const size_t n = 10 * 10;
+	st.ground.step.assign(n, 100);
+	st.ground.road.assign(n, 100);
+	st.ground.seen.assign(n, 1);
+	st.ground.sides.assign(n, 0xFF);
+	st.purse[Res::Gold] = 3000;
+
+	TownSpec town;
+	town.id = 1;
+	town.held = true;
+	town.tile = {5, 5, 0};
+	BuildingSpec cityHall;
+	cityHall.id = 12;
+	cityHall.daily[Res::Gold] = 500;
+	cityHall.cost[Res::Gold] = 5000;
+	town.buildings.push_back(cityHall);
+	BuildingSpec cheapDwelling;
+	cheapDwelling.id = 32;
+	cheapDwelling.level = 1;
+	cheapDwelling.growth = 6;
+	cheapDwelling.cost[Res::Gold] = 1500;
+	cheapDwelling.unitCost[Res::Gold] = 100;
+	town.buildings.push_back(cheapDwelling);
+	st.towns.push_back(town);
+
+	Atlas atlas(st);
+	FlowPlanner planner([&]() { return st; }, std::make_shared<RatioOdds>(), {});
+	const auto orders = planner.planDayWithAtlas(st, atlas);
+	for(const Order & o : orders)
+	{
+		EXPECT_EQ(std::get_if<Raise>(&o), nullptr);
+	}
+}
+
 }

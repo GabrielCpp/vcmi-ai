@@ -142,15 +142,23 @@ double buildingDiscountedNpv(const TownSpec & town, const BuildingSpec & b, cons
 {
 	const double r = std::max(0.01, opts.discountRate);
 	const double annuity = (1.0 - std::pow(1.0 + r, -std::max(1, opts.flowHorizon) * 3.0)) / r;
+	const double stratAnnuity = std::max(annuity, 42.0);
+	int maxFort = 0;
+	for(const BuildingSpec & other : town.buildings)
+	{
+		if(other.built && other.fort > maxFort)
+			maxFort = other.fort;
+	}
+	const double fortMult = 1.0 + 0.5 * static_cast<double>(std::min(2, maxFort));
 	const auto directValue = [&](const BuildingSpec & spec)
 	{
-		const double daily = static_cast<double>(goldValue(spec.daily)) * annuity;
+		const double daily = static_cast<double>(goldValue(spec.daily)) * stratAnnuity;
 		const double unitGold = std::max(0.0, static_cast<double>(goldValue(spec.unitCost)));
-		const double weeks = std::max(1.0, annuity / 7.0);
+		const double weeks = std::max(1.0, stratAnnuity / 7.0);
 		const double dwelling = (spec.growth > 0 && spec.level >= 0)
-			? static_cast<double>(spec.growth) * std::max(140.0 + 100.0 * static_cast<double>(spec.level), unitGold * 0.65) * weeks
+			? static_cast<double>(spec.growth) * fortMult * std::max(140.0 + 100.0 * static_cast<double>(spec.level), unitGold * 0.65) * weeks
 			: 0.0;
-		const double fort = spec.fort > 0 ? 1800.0 * static_cast<double>(spec.fort) * std::max(1.0, weeks * 0.5) : 0.0;
+		const double fort = spec.fort > 0 ? 1800.0 * static_cast<double>(spec.fort) * weeks : 0.0;
 		const double guild = spec.guild > 0 ? 350.0 * (0.5 + 0.5 * opts.weights.townPortalValue + 0.5 * opts.weights.earthMagicWeight) : 0.0;
 		const double cost = static_cast<double>(goldValue(spec.cost));
 		return daily + dwelling + fort + guild - cost;
@@ -293,6 +301,8 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 		{
 			const int buildGroup = mutexId++;
 			double bestSaveNpv = 0.0;
+			int64_t bestSaveGold = 0;
+			std::vector<std::pair<size_t, double>> affordableBuilds;
 			for(size_t bi = 0; bi < town.buildings.size(); ++bi)
 			{
 				const BuildingSpec & b = town.buildings[bi];
@@ -305,13 +315,31 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 					continue;
 				if(!start.purse.covers(b.cost))
 				{
-					if(goldValue(b.daily) > 0 && val > bestSaveNpv)
+					bool onlyGoldMissing = true;
+					for(int r = 0; r < ResCount; ++r)
+					{
+						if(r != static_cast<int>(Res::Gold) && b.cost.amount[r] > start.purse.amount[r])
+						{
+							onlyGoldMissing = false;
+							break;
+						}
+					}
+					if(goldValue(b.daily) > 0 && onlyGoldMissing && val > bestSaveNpv)
 					{
 						bestSaveNpv = val;
-						reserveIncomeGold = std::max(reserveIncomeGold, b.cost[Res::Gold]);
+						bestSaveGold = b.cost[Res::Gold];
 					}
 					continue;
 				}
+				affordableBuilds.emplace_back(bi, val);
+			}
+			reserveIncomeGold = std::max(reserveIncomeGold, bestSaveGold);
+			const double saveFloor = bestSaveNpv * (1.0 - std::clamp(options_.discountRate, 0.0, 0.5));
+			for(const auto & [bi, val] : affordableBuilds)
+			{
+				if(bestSaveNpv > 0.0 && val < saveFloor)
+					continue;
+				const BuildingSpec & b = town.buildings[bi];
 				KnapsackItem item;
 				item.id = static_cast<int>(econItems.size());
 				item.mutexGroup = buildGroup;
@@ -620,7 +648,10 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 					const int64_t transferable = hero.army.total() - hero.army.weakest().strength;
 					if(transferable <= 0)
 						continue;
-					reward = static_cast<double>(transferable) * 1.15;
+					const double t = static_cast<double>(transferable);
+					const double leadForce = std::max(1.0, heroForceOf(start.heroes[static_cast<size_t>(tgt.targetHero)]));
+					const double frac = t / (t + leadForce);
+					reward = t * 0.5 * frac;
 				}
 				else if(tgt.kind == TargetKind::Station)
 				{
@@ -740,7 +771,7 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 		}
 	}
 
-	if(bestFlow.assignments.empty() && !blockedTargets_.empty())
+	if(bestFlow.assignments.empty() && haltedToday_.empty() && visitedToday_.empty() && !blockedTargets_.empty())
 		blockedTargets_.clear();
 
 	diagnostics_.totalObjective = bestObj;
