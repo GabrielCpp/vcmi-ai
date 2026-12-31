@@ -873,6 +873,7 @@ Revision log:
 - R201 reverted (`r79`). Assigning `GatherSource` to courier heroes starved the main hero in early game (`0W 2D 4L / 6` held-out vs `2W 2D 2L / 6`).
 - R202 reverted (`r80`). Persisting `OnTheWay` aims in `Kingdom::committed` without full invalidation regressed matched 12-game result from `5W 3D 4L` (`r76`) to `3W 1D 8L` (`r80`).
 - R203. Bound `townExposed` by one day's march (`libs/planners/kingdom/`). `R188`'s `townExposed` checked `prize.ownGuard > town.garrisonStrength` across the entire map layer with no distance check, locking Vanguard at `H=1` for 30–100 straight days in `207-s0`, `208-s1`, `211-s0`, and `209-s0` once any strong enemy hero existed. `Outlay::hires` now takes `enemyReach` (supplied by `Kingdom::takeTurn` as the max `hero.traits.pace` in tiles/day) and marks a town exposed only when a stronger enemy hero on the same layer is within `enemyReach` Chebyshev tiles.
+- R204 reverted (`r82`). Making `enemyDanger` symmetric (`else if(there < here) aim.worth += (here - there)`) won `3W 0D 3L / 6` on held-out (`s201, s203, s204`) but collapsed `0W 0D 6L / 6` on wave 1 (`3W 0D 9L / 12` vs `R203`'s `4W 2D 6L / 12`; `202-s1` flipped from d105 W to d193 L with `def=0/185`). Restored `R203`.
 
 Lookups resolved:
 
