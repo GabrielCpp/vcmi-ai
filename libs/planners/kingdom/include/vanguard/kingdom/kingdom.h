@@ -29,6 +29,7 @@ private:
 	Yield yield;
 	std::vector<std::unique_ptr<AimSource>> sources;
 	mutable std::map<std::pair<ObjectId, ObjectId>, int64_t> failedEnlist;
+	mutable std::map<ObjectId, Aim> committed;
 };
 
 Kingdom makeKingdom();

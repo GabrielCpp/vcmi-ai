@@ -69,6 +69,49 @@ bool spend(Game & game, const std::vector<Purchase> & purchases, TurnReport & re
 	return hired;
 }
 
+bool touchesUnseen(const View & view, const Tile & tile)
+{
+	const Tile size = view.mapSize();
+	for(int dy = -1; dy <= 1; ++dy)
+		for(int dx = -1; dx <= 1; ++dx)
+		{
+			const Tile n{tile.x + dx, tile.y + dy, tile.z};
+			if(n.x < 0 || n.y < 0 || n.x >= size.x || n.y >= size.y)
+				continue;
+			if(view.tile(n).ground == Ground::Unseen)
+				return true;
+		}
+	return false;
+}
+
+bool targetStillValid(const Aim & aim, const View & view, const std::vector<Prize> & prizes, const std::vector<Guard> & guards, const std::vector<Town> & towns, const std::vector<Dwelling> & dwellings)
+{
+	switch(aim.kind)
+	{
+	case AimKind::Explore:
+		return touchesUnseen(view, aim.tile);
+	case AimKind::Collect:
+		return std::any_of(prizes.begin(), prizes.end(), [&](const Prize & p) {
+			return p.id == aim.target && p.owner != Owner::Us;
+		});
+	case AimKind::Open:
+		return std::any_of(guards.begin(), guards.end(), [&](const Guard & g) {
+			return g.id == aim.target;
+		});
+	case AimKind::Gather:
+		return std::any_of(towns.begin(), towns.end(), [&](const Town & t) {
+			return t.id == aim.target;
+		});
+	case AimKind::Enlist:
+		return std::any_of(dwellings.begin(), dwellings.end(), [&](const Dwelling & d) {
+			return d.id == aim.target;
+		});
+	case AimKind::Carry:
+		return false;
+	}
+	return false;
+}
+
 std::vector<Aim> orderForCarry(std::vector<Aim> posted)
 {
 	std::vector<Aim> ordered;
@@ -185,9 +228,50 @@ void Kingdom::march(Game & game, TurnReport & report) const
 
 		std::vector<Aim> aims;
 		std::vector<Aim> fallback;
+		std::vector<Aim> continuing;
+		std::set<ObjectId> continuingHeroes;
+		for(auto it = committed.begin(); it != committed.end();)
+		{
+			const auto hero = std::find_if(heroes.begin(), heroes.end(), [&](const Hero & h) {
+				return h.id == it->first;
+			});
+			if(hero == heroes.end())
+			{
+				it = committed.erase(it);
+				continue;
+			}
+			if(hero->movePoints <= 0 || excluded.count(hero->id))
+			{
+				++it;
+				continue;
+			}
+			Aim aim = it->second;
+			if(aim.kind == AimKind::Collect)
+			{
+				const auto prize = std::find_if(prizes.begin(), prizes.end(), [&](const Prize & p) {
+					return p.id == aim.target;
+				});
+				if(prize != prizes.end())
+					aim.tile = prize->tile;
+			}
+			const auto days = game.daysTo(hero->id, aim.tile);
+			const double here = enemyDanger(*hero, hero->tile, prizes);
+			const double there = enemyDanger(*hero, aim.tile, prizes);
+			if(!days || !targetStillValid(aim, game, prizes, guards, towns, dwellings) || !permitted(aim, *hero, game, guards, *forecast) || there > here)
+			{
+				it = committed.erase(it);
+				continue;
+			}
+			aim.days = *days;
+			it->second = aim;
+			reserved.insert(std::make_tuple(static_cast<int>(aim.kind), aim.target, aim.tile));
+			continuing.push_back(aim);
+			continuingHeroes.insert(hero->id);
+			++it;
+		}
 		for(const Hero & hero : heroes)
 		{
-			if(hero.movePoints <= 0 || excluded.count(hero.id))
+			if(hero.movePoints <= 0 || excluded.count(hero.id) || continuingHeroes.count(hero.id))
 				continue;
 			const double here = enemyDanger(hero, hero.tile, prizes);
 			for(const auto & source : sources)
@@ -217,6 +301,7 @@ void Kingdom::march(Game & game, TurnReport & report) const
 		}), fallback.end());
 
 		std::vector<Aim> posted = post(rank(std::move(aims)));
+		posted.insert(posted.end(), continuing.begin(), continuing.end());
 		if(!fallback.empty())
 		{
 			std::set<ObjectId> busy;
@@ -267,6 +352,7 @@ void Kingdom::march(Game & game, TurnReport & report) const
 			switch(step.result)
 			{
 			case MoveResult::Arrived:
+				committed.erase(aim.hero);
 				if(aim.kind == AimKind::Gather)
 				{
 					const auto town = std::find_if(towns.begin(), towns.end(), [&](const Town & t) {
@@ -294,14 +380,19 @@ void Kingdom::march(Game & game, TurnReport & report) const
 				break;
 			case MoveResult::OnTheWay:
 				if(aim.kind != AimKind::Carry)
+				{
 					reserved.insert(std::make_tuple(static_cast<int>(aim.kind), aim.target, aim.tile));
+					committed[aim.hero] = aim;
+				}
 				excluded.insert(aim.hero);
 				break;
 			case MoveResult::HeroLost:
+				committed.erase(aim.hero);
 				excluded.insert(aim.hero);
 				break;
 			case MoveResult::Stuck:
 			case MoveResult::Halted:
+				committed.erase(aim.hero);
 				banned.insert(Ban{aim.hero, aim.target, aim.tile});
 				break;
 			}
