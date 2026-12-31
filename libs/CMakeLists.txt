@@ -78,6 +78,7 @@ if(VANGUARD_LIBS_STANDALONE AND DEFINED GTEST_DIR)
 		planners/chooser/tests/test_chooser.cpp
 		planners/marshal/tests/test_marshal.cpp
 		planners/wave/tests/test_wave.cpp
+		planners/wave/tests/test_wave_generality.cpp
 	)
 	target_include_directories(vanguard_core_tests PRIVATE
 		${CMAKE_CURRENT_SOURCE_DIR}/sim/tests

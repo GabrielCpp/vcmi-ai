@@ -7,7 +7,7 @@ Vanguard is an adventure-map AI for VCMI 1.7.5, written in C++20 with CMake.
 | `libs/domain/` | Game-free domain values, `View`/`Commands`/`Game` ports, `Planner`, books, bestiary, regroup, outfit, passage (`vanguard_domain`) |
 | `libs/sim/` | Month simulator engine: atlas, position, rulebook, odds, growth, start, beyond, land, campaign, worth (`vanguard_sim`) |
 | `libs/bridge/` | Simulator to `Game` port bridge and offline replay: herald, stage, trial (`vanguard_bridge`) |
-| `libs/planners/` | Independent planner libraries: `kingdom`, `bred`, `chooser` |
+| `libs/planners/` | Independent planner libraries: `kingdom`, `bred`, `chooser`, `marshal`, `wave` |
 | `tools/sim-cli/` | Offline `vanguard_sim` CLI, one file per subcommand |
 | `plugins/` | VCMI host plugins (`-DEXTRA_AI_DIR=/work/plugins`): `vanguard`, `nullkiller-bench`, `battle-bench`, `vcmi-telemetry` |
 | `arena/` | Python package (`src/arena/`) for running and scoring AI matches, plus `experiments/` and `tests/` |
@@ -65,7 +65,7 @@ See `docs/cli.md` for all `arena` and `vanguard_sim` flags.
 - `vanguard_sim` links `vanguard_domain` only.
 - `vanguard_bridge` links `vanguard_domain` and `vanguard_sim`.
 - `vanguard_planner_kingdom` links `vanguard_domain` only.
-- `vanguard_planner_bred` and `vanguard_planner_chooser` link `vanguard_domain`, `vanguard_sim`, and `vanguard_bridge`, never each other or `kingdom`.
+- `vanguard_planner_bred`, `vanguard_planner_chooser`, `vanguard_planner_marshal`, and `vanguard_planner_wave` link `vanguard_domain`, `vanguard_sim`, and `vanguard_bridge`, never each other or `kingdom`.
 - `Vanguard` plugin never links Nullkiller2 or BattleAI. Those live in `plugins/nullkiller-bench/` (`NullkillerBench`) and `plugins/battle-bench/` (`VanguardBattle`).
 
 The game reaches the domain through `vanguard::View`, `Commands`, and `Game` in `libs/domain/include/vanguard/game.h`.
@@ -82,6 +82,15 @@ Every callback in `plugins/vanguard/` records its query and hands the answer to 
 The VCMI source sits in `/home/gabriel/Documents/workspace/vcmi`, at 1.7.5 plus the patches in `patches/`, committed there as one commit each.
 Never edit that checkout.
 A change VCMI needs becomes a new patch file in `patches/`, named for what it enables, and the user applies it.
+
+## Falsifiable Strategy Tests (load-bearing)
+
+A strategy change may not chase a single-map metric with hardcoded `if` thresholds (`day <= N`, `income < X`, `dist <= Y`, ad-hoc multipliers).
+Before landing any planner rule change, run `make test-generality` and verify all three falsifiable checks:
+
+1. **Beat random selection:** on the offline views, the planner's chosen targets/zones must strictly beat a deterministic uniform-random baseline drawn from the same feasible set. If random selection ties or wins, the strategy is invalid or overfit.
+2. **Parameters must matter (ablation/sensitivity):** varying the strategy's own parameters (for example `caution`, `strikeBar`, `maxZoneDpDepth`, `sweepDepth` in `WaveOptions`, i.e., what the hero seeks) must change the chosen actions or targets. A dead parameter proves hardcoded guards have hijacked the planner.
+3. **Held-out generalization:** do not tune constants on the same single map used to diagnose a failure. Validate on held-out views or maps before keeping a rule.
 
 ## The design record
 
