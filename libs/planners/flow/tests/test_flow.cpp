@@ -1927,4 +1927,74 @@ TEST(FlowPlannerTest, EnlistedTodayStopsSameDaySpinAndAllowsMultipleTownCarriers
 	EXPECT_EQ(kitCountNextDay, 2) << planner.lastDiagnostics().signature();
 }
 
+TEST(FlowPlannerTest, PrefersHighTierUnownedDwellingOverWeakDwellingAndGoldPile)
+{
+	Start st;
+	st.day = 15;
+	st.ground.size = {12, 12, 1};
+	st.ground.step.assign(144, 100);
+	st.ground.road.assign(144, 100);
+	st.ground.seen.assign(144, 1);
+	st.ground.sides.assign(144, 0xFF);
+
+	HeroSpec hero;
+	hero.id = 1;
+	hero.tile = {5, 5, 0};
+	hero.daily = 1500;
+	hero.might = 1.0;
+	hero.army = Army(10000);
+	st.heroes.push_back(hero);
+
+	PlaceSpec weakDwelling;
+	weakDwelling.id = 10;
+	weakDwelling.kind = "dwelling";
+	weakDwelling.tile = {3, 5, 0};
+	weakDwelling.owner = Owner::None;
+	weakDwelling.renewal = Renewal::Weekly;
+	Units weakUnit;
+	weakUnit.available = 14;
+	weakUnit.growth = 14;
+	weakUnit.unitStrength = 80;
+	weakUnit.unitCost[Res::Gold] = 60;
+	weakDwelling.gift.units.push_back(weakUnit);
+	st.places.push_back(weakDwelling);
+
+	PlaceSpec goldPile;
+	goldPile.id = 11;
+	goldPile.kind = "pile";
+	goldPile.tile = {5, 3, 0};
+	goldPile.owner = Owner::None;
+	goldPile.gift.once[Res::Gold] = 1500;
+	st.places.push_back(goldPile);
+
+	PlaceSpec highDwelling;
+	highDwelling.id = 12;
+	highDwelling.kind = "dwelling";
+	highDwelling.tile = {7, 5, 0};
+	highDwelling.owner = Owner::None;
+	highDwelling.renewal = Renewal::Weekly;
+	Units highUnit;
+	highUnit.available = 1;
+	highUnit.growth = 1;
+	highUnit.unitStrength = 8776;
+	highUnit.unitCost[Res::Gold] = 5000;
+	highDwelling.gift.units.push_back(highUnit);
+	st.places.push_back(highDwelling);
+
+	const Atlas atlas(st);
+	FlowPlanner planner(nullptr, std::make_shared<FixedOdds>(0.5));
+	const auto orders = planner.planDayWithAtlas(st, atlas);
+
+	bool choseHighDwelling = false;
+	for(const Order & o : orders)
+	{
+		if(const auto * leg = std::get_if<Leg>(&o))
+		{
+			if(atlas.node(leg->to).tile == highDwelling.tile)
+				choseHighDwelling = true;
+		}
+	}
+	EXPECT_TRUE(choseHighDwelling) << planner.lastDiagnostics().signature();
+}
+
 }

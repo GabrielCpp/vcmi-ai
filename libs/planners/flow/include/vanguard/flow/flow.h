@@ -38,11 +38,11 @@ struct FlowOptions
 	int maxHeroes = 8;
 	int turnBudgetMs = 2000;
 	double discountRate = 0.08;
-	double riskAversion = 1.0;
+	double riskAversion = 2.0;
 	double travelCostPerDay = 250.0;
 	double caution = 0.62;
 	double strikeBar = 0.72;
-	double maxArmyLossRatio = 0.25;
+	double maxArmyLossRatio = 0.12;
 	FlowHeroProfileWeights weights;
 };
 

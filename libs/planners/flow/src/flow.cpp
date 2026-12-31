@@ -107,9 +107,21 @@ double effectiveHeroMp(const HeroSpec & h, const FlowHeroProfileWeights & w)
 double rawPlaceReward(const PlaceSpec & p, const FlowOptions & opts)
 {
 	const double horizonFactor = 1.0 / std::max(0.01, opts.discountRate);
+	const double horizonDays = std::min(horizonFactor, static_cast<double>(opts.flowHorizon) * 2.5);
+	const double weeks = std::max(1.0, horizonDays / 7.0);
 	const double once = static_cast<double>(goldValue(p.gift.once));
-	const double daily = static_cast<double>(goldValue(p.gift.daily)) * std::min(horizonFactor, static_cast<double>(opts.flowHorizon) * 2.5);
-	const double growth = static_cast<double>(giftWaiting(p)) * 180.0;
+	const double daily = static_cast<double>(goldValue(p.gift.daily)) * horizonDays;
+	double growth = 0.0;
+	for(const Units & u : p.gift.units)
+	{
+		const double unitWorth = (u.unitStrength > 0)
+			? static_cast<double>(u.unitStrength) * 0.25
+			: 180.0;
+		const int64_t nowUnits = std::max<int64_t>(0, u.available);
+		const int64_t futureUnits = (p.owner != Owner::Us) ? std::max<int64_t>(0, u.growth) : 0;
+		growth += static_cast<double>(nowUnits) * unitWorth
+			+ static_cast<double>(futureUnits) * unitWorth * weeks;
+	}
 	const double army = static_cast<double>(p.gift.army.total()) * 1.2;
 	const double learn = static_cast<double>(std::max<int64_t>(0, p.gift.experience)) * 0.45 * (0.7 + 0.3 * opts.weights.earthMagicWeight);
 	const double art = p.gift.might > 1.0 ? 1200.0 * (p.gift.might - 1.0) * opts.weights.artifactWeight : 0.0;
