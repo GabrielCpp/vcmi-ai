@@ -189,6 +189,7 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 		haltedToday_.clear();
 		visitedToday_.clear();
 		failedBuildsToday_.clear();
+		blockedTargets_.clear();
 		lastDay_ = start.day;
 	}
 
@@ -222,9 +223,11 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 			continue;
 		const int seat = static_cast<int>(seatIdx);
 
+		int64_t reserveIncomeGold = 0;
 		if(!town.builtToday)
 		{
 			const int buildGroup = mutexId++;
+			double bestSaveNpv = 0.0;
 			for(size_t bi = 0; bi < town.buildings.size(); ++bi)
 			{
 				const BuildingSpec & b = town.buildings[bi];
@@ -232,11 +235,18 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 					continue;
 				if(failedBuildsToday_.count({town.id, b.id}) > 0)
 					continue;
-				if(!start.purse.covers(b.cost))
-					continue;
 				const double val = buildingDiscountedNpv(town, b, options_);
 				if(val <= 0.0)
 					continue;
+				if(!start.purse.covers(b.cost))
+				{
+					if(goldValue(b.daily) > 0 && val > bestSaveNpv)
+					{
+						bestSaveNpv = val;
+						reserveIncomeGold = std::max(reserveIncomeGold, b.cost[Res::Gold]);
+					}
+					continue;
+				}
 				KnapsackItem item;
 				item.id = static_cast<int>(econItems.size());
 				item.mutexGroup = buildGroup;
@@ -247,6 +257,18 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 				econRefs.push_back(EconomyOrderRef{EconomyOrderRef::Kind::Build, seat, static_cast<int>(bi), 0});
 			}
 		}
+
+		const int64_t garrisonWaiting = town.garrison.total();
+		bool heroAtTown = false;
+		for(const HeroSpec & h : start.heroes)
+		{
+			if(h.tile == town.tile)
+			{
+				heroAtTown = true;
+				break;
+			}
+		}
+		const int64_t levyGoldCap = std::max<int64_t>(0, start.purse[Res::Gold] - reserveIncomeGold);
 
 		for(size_t lvl = 0; lvl < town.waiting.size(); ++lvl)
 		{
@@ -268,8 +290,9 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 			int maxBuy = avail;
 			for(int r = 0; r < ResCount; ++r)
 			{
+				const int64_t availRes = (r == static_cast<int>(Res::Gold)) ? levyGoldCap : start.purse.amount[r];
 				if(unitCost.amount[r] > 0)
-					maxBuy = std::min(maxBuy, static_cast<int>(std::max<int64_t>(0, start.purse.amount[r]) / unitCost.amount[r]));
+					maxBuy = std::min(maxBuy, static_cast<int>(std::max<int64_t>(0, availRes) / unitCost.amount[r]));
 			}
 			if(maxBuy <= 0)
 				continue;
@@ -277,7 +300,10 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 			for(int r = 0; r < ResCount; ++r)
 				totalCost.amount[r] = unitCost.amount[r] * maxBuy;
 			const double goldC = std::max(1.0, static_cast<double>(goldValue(totalCost)));
-			const double armyVal = goldC * 1.15;
+			const double garrisonPenalty = (heroAtTown || garrisonWaiting <= 0)
+				? 1.0
+				: 1.0 / (1.0 + static_cast<double>(garrisonWaiting) / 2500.0);
+			const double armyVal = goldC * 1.15 * garrisonPenalty;
 			KnapsackItem item;
 			item.id = static_cast<int>(econItems.size());
 			item.cost = totalCost;
@@ -350,18 +376,50 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 	if(targets.size() > maxPlaceTargets)
 		targets.resize(maxPlaceTargets);
 
-	int lookoutsAdded = 0;
-	for(Node n = 0; n < atlas.size() && lookoutsAdded < 12; ++n)
+	std::vector<FlowTarget> lookoutTargets;
+	for(Node n = 0; n < atlas.size(); ++n)
 	{
 		const NodeInfo & info = atlas.node(n);
 		if(info.kind != NodeKind::Lookout && !info.frontier && info.unseen <= 0)
 			continue;
 		if(visitedToday_.count(info.tile) > 0)
 			continue;
+		bool blockedForAll = !start.heroes.empty();
+		for(const HeroSpec & h : start.heroes)
+		{
+			if(haltedToday_.count(h.id) == 0 && blockedTargets_.count({h.id, info.tile}) == 0)
+			{
+				blockedForAll = false;
+				break;
+			}
+		}
+		if(blockedForAll)
+			continue;
 		const double reward = (static_cast<double>(std::max(1, info.unseen)) * 130.0 + (info.frontier ? 300.0 : 0.0))
 			* (0.7 + 0.3 * options_.weights.logisticsWeight);
-		targets.push_back(FlowTarget{TargetKind::Lookout, n, info.tile, -1, -1, -1, 0, false, reward});
-		++lookoutsAdded;
+		lookoutTargets.push_back(FlowTarget{TargetKind::Lookout, n, info.tile, -1, -1, -1, 0, false, reward});
+	}
+	std::sort(lookoutTargets.begin(), lookoutTargets.end(), [](const FlowTarget & a, const FlowTarget & b)
+	{
+		return a.baseReward > b.baseReward;
+	});
+	if(lookoutTargets.size() > 36u)
+		lookoutTargets.resize(36u);
+	targets.insert(targets.end(), lookoutTargets.begin(), lookoutTargets.end());
+
+	for(size_t seatIdx = 0; seatIdx < start.towns.size(); ++seatIdx)
+	{
+		const TownSpec & town = start.towns[seatIdx];
+		if(!town.held)
+			continue;
+		const int64_t gar = town.garrison.total();
+		if(gar <= 0)
+			continue;
+		const Node seatNode = atlas.seatNode(static_cast<int>(seatIdx));
+		if(seatNode == NoNode)
+			continue;
+		const double reward = static_cast<double>(gar) * 1.15;
+		targets.push_back(FlowTarget{TargetKind::Station, seatNode, town.tile, -1, -1, static_cast<int>(seatIdx), 0, false, reward});
 	}
 
 	if(leadIdx >= 0)
@@ -413,11 +471,12 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 				const FlowTarget & tgt = targets[ti];
 				if(blockedTargets_.count({hero.id, tgt.tile}) > 0)
 					continue;
-				if(tgt.node == origin)
+				if(tgt.node == origin && tgt.kind != TargetKind::Station)
 					continue;
 
-				const Way * direct = atlas.way(origin, tgt.node);
-				const int distCost = direct ? direct->cost : atlas.far(origin, tgt.node);
+				const int distCost = (tgt.node == origin)
+					? 0
+					: (atlas.way(origin, tgt.node) ? atlas.way(origin, tgt.node)->cost : atlas.far(origin, tgt.node));
 				if(distCost < 0)
 					continue;
 
@@ -435,6 +494,12 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 					if(transferable <= 0)
 						continue;
 					reward = static_cast<double>(transferable) * 1.15;
+				}
+				else if(tgt.kind == TargetKind::Station)
+				{
+					if(tgt.seatIdx < 0 || tgt.seatIdx >= static_cast<int>(start.towns.size()))
+						continue;
+					reward = static_cast<double>(start.towns[static_cast<size_t>(tgt.seatIdx)].garrison.total()) * 1.15;
 				}
 				else if(tgt.guard > 0)
 				{
@@ -507,13 +572,38 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 		if(a.targetIdx < 0 || a.targetIdx >= static_cast<int>(targets.size()))
 			continue;
 		const FlowTarget & tgt = targets[static_cast<size_t>(a.targetIdx)];
+		const Node origin = atlas.campNode(a.heroIdx);
 		if(tgt.kind == TargetKind::Carry && tgt.targetHero >= 0)
 		{
-			orders.emplace_back(Carry{a.heroIdx, tgt.targetHero});
+			const Way * direct = (origin != NoNode) ? atlas.way(origin, tgt.node) : nullptr;
+			const HeroSpec & hero = start.heroes[static_cast<size_t>(a.heroIdx)];
+			if(origin == tgt.node || (direct && direct->cost <= hero.daily))
+			{
+				orders.emplace_back(Carry{a.heroIdx, tgt.targetHero});
+			}
+			else if(origin != NoNode)
+			{
+				const Node hop = direct ? tgt.node : atlas.next(origin, tgt.node);
+				if(hop != NoNode && hop != origin)
+					orders.emplace_back(Leg{a.heroIdx, hop, false});
+			}
+		}
+		else if(tgt.kind == TargetKind::Station && tgt.seatIdx >= 0)
+		{
+			if(origin == tgt.node)
+			{
+				orders.emplace_back(Station{a.heroIdx, tgt.seatIdx});
+			}
+			else if(origin != NoNode)
+			{
+				const Way * direct = atlas.way(origin, tgt.node);
+				const Node hop = direct ? tgt.node : atlas.next(origin, tgt.node);
+				if(hop != NoNode && hop != origin)
+					orders.emplace_back(Leg{a.heroIdx, hop, false});
+			}
 		}
 		else
 		{
-			const Node origin = atlas.campNode(a.heroIdx);
 			const Way * direct = (origin != NoNode) ? atlas.way(origin, tgt.node) : nullptr;
 			const Node hop = direct ? tgt.node : (origin != NoNode ? atlas.next(origin, tgt.node) : NoNode);
 			if(hop != NoNode && hop != origin)
