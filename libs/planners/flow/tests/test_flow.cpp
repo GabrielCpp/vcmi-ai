@@ -828,4 +828,48 @@ TEST(FlowPlannerTest, SellsSurplusResourcesAtMarketWhenGoldShortForLevyOrBuild)
 	EXPECT_GE(soldWood * 50 + soldGems * 100, 4900);
 }
 
+TEST(FlowPlannerTest, CarriesLargeReinforcementToStrongLeadHero)
+{
+	Start st;
+	st.day = 25;
+	st.ground.size = {12, 8, 1};
+	const size_t n = 12 * 8;
+	st.ground.step.assign(n, 100);
+	st.ground.road.assign(n, 100);
+	st.ground.seen.assign(n, 1);
+	st.ground.sides.assign(n, 0xFF);
+	st.ground.seen[static_cast<size_t>(4 * 12 + 11)] = 0;
+
+	HeroSpec lead;
+	lead.id = 1;
+	lead.tile = {3, 4, 0};
+	lead.daily = 1500;
+	lead.might = 1.4;
+	lead.army = Army(60000);
+	st.heroes.push_back(lead);
+
+	HeroSpec courier;
+	courier.id = 2;
+	courier.tile = {5, 4, 0};
+	courier.daily = 1500;
+	courier.might = 1.0;
+	courier.army.troops[0] = Troop{1, 10000};
+	courier.army.troops[1] = Troop{2, 200};
+	st.heroes.push_back(courier);
+
+	Atlas atlas(st);
+	FlowPlanner planner([&]() { return st; }, std::make_shared<RatioOdds>(), {});
+	const auto orders = planner.planDayWithAtlas(st, atlas);
+	bool carried = false;
+	for(const Order & o : orders)
+	{
+		if(const auto * c = std::get_if<Carry>(&o))
+		{
+			if(c->captain == 1 && c->with == 0)
+				carried = true;
+		}
+	}
+	EXPECT_TRUE(carried);
+}
+
 }

@@ -705,9 +705,8 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 					if(transferable <= 0)
 						continue;
 					const double t = static_cast<double>(transferable);
-					const double leadForce = std::max(1.0, heroForceOf(start.heroes[static_cast<size_t>(tgt.targetHero)]));
-					const double frac = t / (t + leadForce);
-					reward = t * 0.5 * frac;
+					const double leadMight = std::max(0.5, start.heroes[static_cast<size_t>(tgt.targetHero)].might);
+					reward = t * 0.35 * leadMight;
 				}
 				else if(tgt.kind == TargetKind::Station)
 				{
@@ -721,8 +720,13 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 					const double minProb = tgt.isRival ? options_.strikeBar : options_.caution;
 					if(winChance < minProb)
 						continue;
+					const double leadForce = (leadIdx >= 0)
+						? std::max(1.0, heroForceOf(start.heroes[static_cast<size_t>(leadIdx)]))
+						: std::max(1.0, static_cast<double>(heroPower));
+					const double forceShare = std::clamp(static_cast<double>(heroPower) / leadForce, 0.0, 1.0);
+					const double combatXp = static_cast<double>(tgt.guard) * 0.15 * forceShare;
 					const double casualtyCost = odds_->loss(heroPower, tgt.guard) * static_cast<double>(heroPower);
-					reward = reward * winChance - options_.riskAversion * casualtyCost;
+					reward = (reward + combatXp) * winChance - options_.riskAversion * casualtyCost;
 				}
 
 				const double discounted = reward * std::pow(1.0 - std::clamp(options_.discountRate, 0.0, 0.5), days);
