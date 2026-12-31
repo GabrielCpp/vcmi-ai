@@ -783,3 +783,55 @@ TEST(Kingdom, DoesNotSendTwoHeroesToTheSameTargetAcrossRounds)
 			++chestSteps;
 	EXPECT_EQ(chestSteps, 1);
 }
+
+TEST(Kingdom, EvadesStrongerEnemyHeroInsteadOfWalkingCloser)
+{
+	struct EnemyGame : ScriptedGame
+	{
+		Prize enemy;
+		EnemyGame(const std::vector<std::string> & rows, const ScriptedOptions & options, Prize foe)
+			: ScriptedGame(rows, options)
+			, enemy(foe)
+		{
+		}
+		std::vector<Prize> prizes() const override
+		{
+			auto list = ScriptedGame::prizes();
+			list.push_back(enemy);
+			return list;
+		}
+	};
+
+	ScriptedOptions options;
+	options.heroStrength = 5000;
+	options.tilesPerDay = 2;
+	options.sight = 20;
+	Prize foe;
+	foe.id = 9001;
+	foe.tile = {8, 1, 0};
+	foe.kind = PrizeKind::Hero;
+	foe.owner = Owner::Other;
+	foe.ownGuard = 20000;
+	EnemyGame game({
+		"###############",
+		"#c...H..c..c..#",
+		"###############",
+	}, options, foe);
+	const ObjectId safeChest = game.idAt({1, 1, 0});
+	const ObjectId dangerChest = game.idAt({11, 1, 0});
+
+	Kingdom kingdom = makeKingdom();
+	const std::vector<TurnReport> reports = play(kingdom, game, 1);
+
+	bool pickedSafe = false;
+	bool pickedDanger = false;
+	for(const Step & step : stepsOf(reports))
+	{
+		if(step.aim.target == safeChest)
+			pickedSafe = true;
+		if(step.aim.target == dangerChest)
+			pickedDanger = true;
+	}
+	EXPECT_TRUE(pickedSafe);
+	EXPECT_FALSE(pickedDanger);
+}
