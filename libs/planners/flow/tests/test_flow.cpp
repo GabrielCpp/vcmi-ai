@@ -1406,4 +1406,68 @@ TEST(FlowPlannerTest, PicksReachableLookoutWhenUnreachableLookoutsAreCloser)
 	EXPECT_TRUE(foundExploreLeg);
 }
 
+TEST(FlowPlannerTest, BuysMissingResourceAtMarketWhenGoldCoversBuildAndPurchase)
+{
+	Start st;
+	st.day = 20;
+	st.rules.sale[Res::Wood] = 50;
+	st.rules.sale[Res::Ore] = 50;
+	st.rules.price[Res::Wood] = 500;
+	st.rules.price[Res::Ore] = 500;
+	st.purse[Res::Gold] = 25000;
+	st.purse[Res::Wood] = 10;
+	st.purse[Res::Ore] = 2;
+
+	TownSpec town;
+	town.id = 1;
+	town.tile = {2, 2, 0};
+	town.held = true;
+	town.builtToday = false;
+
+	BuildingSpec market;
+	market.id = 10;
+	market.built = true;
+	market.market = true;
+	town.buildings.push_back(market);
+
+	BuildingSpec capitol;
+	capitol.id = 20;
+	capitol.built = false;
+	capitol.cost[Res::Gold] = 10000;
+	capitol.cost[Res::Ore] = 10;
+	capitol.daily[Res::Gold] = 4000;
+	town.buildings.push_back(capitol);
+
+	st.towns.push_back(town);
+	st.ground.size = {6, 6, 1};
+	st.ground.step.assign(36, 100);
+	st.ground.road.assign(36, 100);
+	st.ground.seen.assign(36, 1);
+	st.ground.sides.assign(36, 0xFF);
+
+	FlowOptions opts;
+	opts.rounds = 1;
+	FlowPlanner planner([&]() { return st; }, std::make_shared<RatioOdds>(), opts);
+	const Atlas atlas(st);
+	const auto orders = planner.planDayWithAtlas(st, atlas);
+
+	int64_t boughtOre = 0;
+	bool raisedCapitol = false;
+	for(const Order & o : orders)
+	{
+		if(const auto * b = std::get_if<Buy>(&o))
+		{
+			if(b->resource == Res::Ore)
+				boughtOre += b->amount;
+		}
+		if(const auto * r = std::get_if<Raise>(&o))
+		{
+			if(r->building == 1)
+				raisedCapitol = true;
+		}
+	}
+	EXPECT_EQ(boughtOre, 8);
+	EXPECT_TRUE(raisedCapitol);
+}
+
 }

@@ -319,6 +319,12 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 	Resources maxUnbuiltCost;
 	double bestGoldBlockedNpv = 0.0;
 	int64_t bestGoldBlockedGold = 0;
+	double bestResBlockedNpv = 0.0;
+	int bestResBlockedSeat = -1;
+	int bestResBlockedIdx = -1;
+	Resources bestResBlockedDeficit;
+	int64_t bestResBlockedGoldCost = 0;
+	int64_t bestResBlockedBuyGold = 0;
 
 	for(size_t seatIdx = 0; seatIdx < start.towns.size(); ++seatIdx)
 	{
@@ -361,18 +367,38 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 				if(!start.purse.covers(b.cost))
 				{
 					bool onlyGoldMissing = true;
+					bool canBuyAllMissing = true;
+					Resources deficit;
+					int64_t buyGold = 0;
 					for(int r = 0; r < ResCount; ++r)
 					{
 						if(r != static_cast<int>(Res::Gold) && b.cost.amount[r] > start.purse.amount[r])
 						{
 							onlyGoldMissing = false;
-							break;
+							const int64_t need = b.cost.amount[r] - start.purse.amount[r];
+							const int64_t unitPrice = start.rules.price.amount[r];
+							if(unitPrice <= 0)
+								canBuyAllMissing = false;
+							else
+							{
+								deficit.amount[r] = need;
+								buyGold += need * unitPrice;
+							}
 						}
 					}
 					if(onlyGoldMissing && val > bestGoldBlockedNpv)
 					{
 						bestGoldBlockedNpv = val;
 						bestGoldBlockedGold = b.cost[Res::Gold];
+					}
+					if(!onlyGoldMissing && canBuyAllMissing && buyGold > 0 && val > bestResBlockedNpv)
+					{
+						bestResBlockedNpv = val;
+						bestResBlockedSeat = seat;
+						bestResBlockedIdx = static_cast<int>(bi);
+						bestResBlockedDeficit = deficit;
+						bestResBlockedGoldCost = b.cost[Res::Gold];
+						bestResBlockedBuyGold = buyGold;
 					}
 					if(goldValue(b.daily) > 0 && onlyGoldMissing && val > bestSaveNpv)
 					{
@@ -920,7 +946,22 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 				}
 			}
 		}
-		const int64_t postKnapGold = std::max<int64_t>(0, start.purse[Res::Gold] - bestKnap.spent[Res::Gold]);
+		int64_t postKnapGold = std::max<int64_t>(0, start.purse[Res::Gold] - bestKnap.spent[Res::Gold]);
+		if(!builtSomething && bestResBlockedIdx >= 0 && bestResBlockedBuyGold > 0)
+		{
+			const int64_t totalNeed = bestResBlockedGoldCost + bestResBlockedBuyGold;
+			if(postKnapGold >= totalNeed)
+			{
+				for(int r = 0; r < ResCount; ++r)
+				{
+					if(r != static_cast<int>(Res::Gold) && bestResBlockedDeficit.amount[r] > 0)
+						orders.emplace_back(Buy{static_cast<Res>(r), bestResBlockedDeficit.amount[r]});
+				}
+				orders.emplace_back(Raise{bestResBlockedSeat, bestResBlockedIdx});
+				postKnapGold -= totalNeed;
+				builtSomething = true;
+			}
+		}
 		const int64_t buildGoldNeed = builtSomething ? 0 : bestGoldBlockedGold;
 		int64_t goldNeed = std::max<int64_t>(0, buildGoldNeed + unboughtLevyGold - postKnapGold);
 		if(goldNeed > 0)
