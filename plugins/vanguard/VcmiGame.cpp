@@ -321,6 +321,10 @@ std::unique_ptr<VcmiGame::Look> VcmiGame::read() const
 		entry.strength = strengthOf(*hero);
 		entry.cargoStrength = cargoStrengthOf(*hero);
 		entry.carriesArtifacts = hasTransferableArtifacts(*hero);
+		entry.keepSlot = keptSlot(*hero).getNum();
+		entry.armySlots = GameConstants::ARMY_SIZE;
+		for(const auto & slot : hero->Slots())
+			entry.stacks.push_back({slot.first.getNum(), slot.second->getCreatureID().getNum(), slot.second->getCount(), static_cast<int64_t>(slot.second->getCreature()->getAIValue())});
 		entry.level = static_cast<int>(hero->level);
 		entry.movePoints = hero->movementPointsRemaining();
 		entry.traits = traitsOf(*hero);

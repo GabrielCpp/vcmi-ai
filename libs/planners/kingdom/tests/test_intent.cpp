@@ -895,6 +895,76 @@ TEST(CarrySource, PrefersHigherLevelHeroOverStrongerCourier)
 	EXPECT_EQ(aims[0].target, heroes[0].id);
 }
 
+TEST(CarrySource, SkipsCarryWhenLeaderSlotsAreFullOfStrongerStacks)
+{
+	ScriptedOptions options;
+	options.tilesPerDay = 4;
+	options.sight = 20;
+	ScriptedGame game({
+		"########",
+		"#H.H...#",
+		"########",
+	}, options);
+	std::vector<Hero> heroes = game.heroes();
+	ASSERT_EQ(heroes.size(), 2u);
+	heroes[0].level = 10;
+	heroes[0].strength = 70000;
+	heroes[0].armySlots = 7;
+	for(int i = 0; i < 7; ++i)
+		heroes[0].stacks.push_back({i, 100 + i, 10, 1000});
+	heroes[1].level = 1;
+	heroes[1].strength = 5000;
+	heroes[1].cargoStrength = 4900;
+	heroes[1].keepSlot = 0;
+	heroes[1].stacks = {{0, 200, 10, 500}};
+	const Land land = survey(game);
+	const std::vector<Prize> prizes;
+	const std::vector<Guard> guards;
+	const std::vector<Town> towns;
+	const StrengthForecast forecast;
+	const Yield yield;
+	const std::set<Ban> banned;
+	const Situation situation{game, land, prizes, guards, towns, NoDwellings, heroes, gold(0), forecast, yield, banned};
+
+	EXPECT_TRUE(CarrySource().propose(heroes[1], situation).empty());
+}
+
+TEST(CarrySource, ValuesCarryByActualNetRegroupGain)
+{
+	ScriptedOptions options;
+	options.tilesPerDay = 4;
+	options.sight = 20;
+	ScriptedGame game({
+		"########",
+		"#H.H...#",
+		"########",
+	}, options);
+	std::vector<Hero> heroes = game.heroes();
+	ASSERT_EQ(heroes.size(), 2u);
+	heroes[0].level = 10;
+	heroes[0].strength = 70000;
+	heroes[0].armySlots = 7;
+	for(int i = 0; i < 7; ++i)
+		heroes[0].stacks.push_back({i, 100 + i, 10, 1000});
+	heroes[1].level = 1;
+	heroes[1].strength = 18000;
+	heroes[1].cargoStrength = 17900;
+	heroes[1].keepSlot = 1;
+	heroes[1].stacks = {{0, 200, 15, 1000}, {1, 201, 6, 500}};
+	const Land land = survey(game);
+	const std::vector<Prize> prizes;
+	const std::vector<Guard> guards;
+	const std::vector<Town> towns;
+	const StrengthForecast forecast;
+	const Yield yield;
+	const std::set<Ban> banned;
+	const Situation situation{game, land, prizes, guards, towns, NoDwellings, heroes, gold(0), forecast, yield, banned};
+
+	const std::vector<Aim> aims = CarrySource().propose(heroes[1], situation);
+	ASSERT_EQ(aims.size(), 1u);
+	EXPECT_NEAR(aims[0].worth, 5000.0 * GoldPerStrength, 1e-6);
+}
+
 TEST(ExploreSource, CapsInflatedStartingDensity)
 {
 	ScriptedOptions options;

@@ -277,7 +277,7 @@ std::vector<Aim> ExploreSource::propose(const Hero & hero, const Situation & sit
 
 std::vector<Aim> CarrySource::propose(const Hero & hero, const Situation & situation) const
 {
-	const int64_t cargo = hero.cargoStrength >= 0 ? hero.cargoStrength : hero.strength;
+	int64_t cargo = hero.cargoStrength >= 0 ? hero.cargoStrength : hero.strength;
 	if(cargo <= 0 && !hero.carriesArtifacts)
 		return {};
 	const Hero * leader = nullptr;
@@ -288,6 +288,31 @@ std::vector<Aim> CarrySource::propose(const Hero & hero, const Situation & situa
 		return {};
 	if(isBanned(hero, leader->id, leader->tile, situation))
 		return {};
+	if(!hero.stacks.empty() && !leader->stacks.empty())
+	{
+		const std::vector<Shift> shifts = regroup(hero.stacks, leader->stacks, leader->armySlots, hero.keepSlot);
+		int64_t netGain = 0;
+		for(const Shift & shift : shifts)
+		{
+			const auto giver = std::find_if(hero.stacks.begin(), hero.stacks.end(), [&](const Stack & s) {
+				return s.slot == shift.from;
+			});
+			if(giver == hero.stacks.end())
+				continue;
+			netGain += shift.count * giver->worth;
+			if(shift.swap)
+			{
+				const auto receiver = std::find_if(leader->stacks.begin(), leader->stacks.end(), [&](const Stack & s) {
+					return s.slot == shift.to;
+				});
+				if(receiver != leader->stacks.end())
+					netGain -= receiver->count * receiver->worth;
+			}
+		}
+		if(netGain <= 0 && !hero.carriesArtifacts)
+			return {};
+		cargo = std::max<int64_t>(0, netGain);
+	}
 	const auto days = situation.view.daysTo(hero.id, leader->tile);
 	if(!days)
 		return {};

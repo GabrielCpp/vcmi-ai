@@ -5,6 +5,8 @@
 #include <cstdint>
 #include <vector>
 
+#include "vanguard/regroup.h"
+
 namespace vanguard
 {
 
@@ -135,6 +137,9 @@ struct Hero
 	int64_t strength = 0;
 	int64_t cargoStrength = -1;
 	bool carriesArtifacts = false;
+	std::vector<Stack> stacks;
+	int keepSlot = NoSlot;
+	int armySlots = 7;
 	int level = 1;
 	int movePoints = 0;
 	Traits traits;
