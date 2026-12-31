@@ -928,4 +928,56 @@ TEST(FlowPlannerTest, PerHeroFeasiblePlaceSelectionDoesNotEvictSafeNearbyTarget)
 	EXPECT_TRUE(tookSafe);
 }
 
+TEST(FlowPlannerTest, PrefersHigherGuardExperienceForLeadHero)
+{
+	Start st;
+	st.day = 20;
+	st.ground.size = {14, 10, 1};
+	const size_t n = 14 * 10;
+	st.ground.step.assign(n, 100);
+	st.ground.road.assign(n, 100);
+	st.ground.seen.assign(n, 1);
+	st.ground.sides.assign(n, 0xFF);
+
+	HeroSpec hero;
+	hero.id = 1;
+	hero.tile = {7, 5, 0};
+	hero.daily = 1500;
+	hero.might = 1.0;
+	hero.army = Army(50000);
+	st.heroes.push_back(hero);
+
+	PlaceSpec lowXp;
+	lowXp.id = 10;
+	lowXp.tile = {4, 5, 0};
+	lowXp.seen = true;
+	lowXp.guard = 5000;
+	lowXp.guardExperience = 100;
+	lowXp.gift.once[Res::Gold] = 500;
+	st.places.push_back(lowXp);
+
+	PlaceSpec highXp;
+	highXp.id = 11;
+	highXp.tile = {10, 5, 0};
+	highXp.seen = true;
+	highXp.guard = 5000;
+	highXp.guardExperience = 3000;
+	highXp.gift.once[Res::Gold] = 500;
+	st.places.push_back(highXp);
+
+	Atlas atlas(st);
+	FlowPlanner planner([&]() { return st; }, std::make_shared<RatioOdds>(), {});
+	const auto orders = planner.planDayWithAtlas(st, atlas);
+	bool tookHighXp = false;
+	for(const Order & o : orders)
+	{
+		if(const auto * leg = std::get_if<Leg>(&o))
+		{
+			if(leg->to != NoNode && atlas.node(leg->to).tile == highXp.tile)
+				tookHighXp = true;
+		}
+	}
+	EXPECT_TRUE(tookHighXp);
+}
+
 }

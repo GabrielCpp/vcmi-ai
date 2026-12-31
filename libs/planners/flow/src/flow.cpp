@@ -132,6 +132,7 @@ struct FlowTarget
 	int targetHero = -1;
 	int seatIdx = -1;
 	int64_t guard = 0;
+	int64_t guardExperience = 0;
 	bool isRival = false;
 	double baseReward = 0.0;
 };
@@ -521,7 +522,7 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 		const double reward = rawPlaceReward(p, options_);
 		if(reward <= 0.0)
 			continue;
-		targets.push_back(FlowTarget{TargetKind::Place, n, p.tile, static_cast<int>(pi), -1, -1, p.guard, p.owner == Owner::Other, reward});
+		targets.push_back(FlowTarget{TargetKind::Place, n, p.tile, static_cast<int>(pi), -1, -1, p.guard, p.guardExperience, p.owner == Owner::Other, reward});
 	}
 
 	std::sort(targets.begin(), targets.end(), [](const FlowTarget & a, const FlowTarget & b)
@@ -557,7 +558,7 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 			continue;
 		const double reward = (static_cast<double>(std::max(1, info.unseen)) * 130.0 + (info.frontier ? 300.0 : 0.0))
 			* (0.7 + 0.3 * options_.weights.logisticsWeight);
-		allLookouts.push_back(FlowTarget{TargetKind::Lookout, n, info.tile, -1, -1, -1, 0, false, reward});
+		allLookouts.push_back(FlowTarget{TargetKind::Lookout, n, info.tile, -1, -1, -1, 0, 0, false, reward});
 	}
 	std::sort(allLookouts.begin(), allLookouts.end(), [](const FlowTarget & a, const FlowTarget & b)
 	{
@@ -627,7 +628,7 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 		if(seatNode == NoNode)
 			continue;
 		const double reward = static_cast<double>(gar) * 1.15;
-		targets.push_back(FlowTarget{TargetKind::Station, seatNode, town.tile, -1, -1, static_cast<int>(seatIdx), 0, false, reward});
+		targets.push_back(FlowTarget{TargetKind::Station, seatNode, town.tile, -1, -1, static_cast<int>(seatIdx), 0, 0, false, reward});
 	}
 
 	if(leadIdx >= 0)
@@ -636,7 +637,7 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 		const Node leadNode = atlas.campNode(leadIdx);
 		if(leadNode != NoNode)
 		{
-			targets.push_back(FlowTarget{TargetKind::Carry, leadNode, lead.tile, -1, leadIdx, -1, 0, false, 0.0});
+			targets.push_back(FlowTarget{TargetKind::Carry, leadNode, lead.tile, -1, leadIdx, -1, 0, 0, false, 0.0});
 		}
 	}
 
@@ -738,7 +739,10 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 						? std::max(1.0, heroForceOf(start.heroes[static_cast<size_t>(leadIdx)]))
 						: std::max(1.0, static_cast<double>(heroPower));
 					const double forceShare = std::clamp(static_cast<double>(heroPower) / leadForce, 0.0, 1.0);
-					const double combatXp = static_cast<double>(tgt.guard) * 0.15 * forceShare;
+					const double xpBase = std::max(
+						static_cast<double>(tgt.guard) * 0.15,
+						static_cast<double>(std::max<int64_t>(0, tgt.guardExperience)) * 1.2);
+					const double combatXp = xpBase * forceShare * (0.7 + 0.3 * options_.weights.earthMagicWeight);
 					const double casualtyCost = odds_->loss(heroPower, tgt.guard) * static_cast<double>(heroPower);
 					reward = (reward + combatXp) * winChance - options_.riskAversion * casualtyCost;
 				}
@@ -958,7 +962,9 @@ TurnReport FlowPlanner::takeTurn(Game & game)
 				}
 				else if(stp->result == MoveResult::Halted)
 				{
-					if(haltedToday_.insert(stp->aim.hero).second)
+					const bool addedHero = haltedToday_.insert(stp->aim.hero).second;
+					const bool addedTarget = blockedTargets_.insert({stp->aim.hero, stp->aim.tile}).second;
+					if(addedHero || addedTarget)
 						++blockedCount;
 				}
 				else if(stp->result == MoveResult::Arrived)
