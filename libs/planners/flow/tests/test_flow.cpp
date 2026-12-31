@@ -980,4 +980,120 @@ TEST(FlowPlannerTest, PrefersHigherGuardExperienceForLeadHero)
 	EXPECT_TRUE(tookHighXp);
 }
 
+TEST(FlowPlannerTest, ActiveTargetInertiaKeepsHeroOnSameDayRoute)
+{
+	Start st;
+	st.day = 1;
+	st.ground.size = {14, 14, 1};
+	const size_t n = 14 * 14;
+	st.ground.step.assign(n, 100);
+	st.ground.road.assign(n, 100);
+	st.ground.seen.assign(n, 1);
+	st.ground.sides.assign(n, 0xFF);
+
+	HeroSpec hero;
+	hero.id = 1;
+	hero.tile = {0, 0, 0};
+	hero.daily = 2000;
+	hero.might = 1.0;
+	hero.army = Army(10000);
+	st.heroes.push_back(hero);
+
+	PlaceSpec placeA;
+	placeA.id = 10;
+	placeA.tile = {6, 0, 0};
+	placeA.seen = true;
+	placeA.gift.once[Res::Gold] = 1000;
+	st.places.push_back(placeA);
+
+	PlaceSpec placeB;
+	placeB.id = 11;
+	placeB.tile = {0, 6, 0};
+	placeB.seen = true;
+	placeB.gift.once[Res::Gold] = 950;
+	st.places.push_back(placeB);
+
+	class InertiaGame : public Game
+	{
+	public:
+		explicit InertiaGame(Start & state) : st_(state) {}
+		std::vector<Tile> moves;
+		int roundCount = 0;
+
+		Tile mapSize() const override { return {16, 16, 1}; }
+		TileView tile(Tile) const override { return {}; }
+		int day() const override { return st_.day; }
+		Resources purse() const override { return st_.purse; }
+		Resources salePrices() const override { return {}; }
+		std::vector<Hero> heroes() const override { return {}; }
+		std::vector<Town> towns() const override { return {}; }
+		std::vector<Prize> prizes() const override { return {}; }
+		std::vector<Guard> guards() const override { return {}; }
+		std::vector<Dwelling> dwellings() const override { return {}; }
+		std::optional<double> daysTo(ObjectId, Tile) const override { return 0.5; }
+		MoveResult moveToward(ObjectId, Tile t) override
+		{
+			moves.push_back(t);
+			++roundCount;
+			if(roundCount == 1)
+			{
+				st_.places[1].gift.once[Res::Gold] = 1100;
+				return MoveResult::OnTheWay;
+			}
+			return MoveResult::Arrived;
+		}
+		bool build(ObjectId, int) override { return false; }
+		int recruit(ObjectId, int, int) override { return 0; }
+		int upgrade(ObjectId, ObjectId, int) override { return 0; }
+		bool hire(ObjectId) override { return false; }
+		bool sell(Res, int64_t) override { return false; }
+		bool buy(Res, int64_t) override { return false; }
+		bool takeGarrison(ObjectId, ObjectId) override { return false; }
+		bool leaveGarrison(ObjectId, ObjectId) override { return false; }
+		bool setGarrisoned(ObjectId, ObjectId, bool) override { return false; }
+		bool fitExpedition(ObjectId, ObjectId, int, int, bool) override { return false; }
+		MoveResult carry(ObjectId, ObjectId) override { return MoveResult::Stuck; }
+		bool buySpellbook(ObjectId) override { return false; }
+		bool buyWarMachine(ObjectId, const std::string &) override { return false; }
+		bool buyArtifact(ObjectId, ObjectId, const std::string &) override { return false; }
+		bool cast(ObjectId, const std::string &, Tile) override { return false; }
+
+	private:
+		Start & st_;
+	};
+
+	InertiaGame game(st);
+	FlowOptions opts;
+	opts.rounds = 1;
+	FlowPlanner planner([&]() { return st; }, std::make_shared<RatioOdds>(), opts);
+	planner.takeTurn(game);
+	ASSERT_EQ(game.moves.size(), 1u);
+	EXPECT_EQ(game.moves[0], placeA.tile);
+
+	const auto sameDayOrders = planner.planDayWithAtlas(st, Atlas(st));
+	bool stayedOnA = false;
+	for(const Order & o : sameDayOrders)
+	{
+		if(const auto * leg = std::get_if<Leg>(&o))
+		{
+			if(leg->to != NoNode && Atlas(st).node(leg->to).tile == placeA.tile)
+				stayedOnA = true;
+		}
+	}
+	EXPECT_TRUE(stayedOnA);
+
+	st.day = 2;
+	const auto day2Orders = planner.planDayWithAtlas(st, Atlas(st));
+	bool choseB = false;
+	for(const Order & o : day2Orders)
+	{
+		if(const auto * leg = std::get_if<Leg>(&o))
+		{
+			if(leg->to != NoNode && Atlas(st).node(leg->to).tile == placeB.tile)
+				choseB = true;
+		}
+	}
+	EXPECT_TRUE(choseB);
+}
+
 }

@@ -88,6 +88,7 @@ private:
 	std::set<std::pair<ObjectId, Tile>> blockedTargets_;
 	std::set<std::pair<ObjectId, Tile>> visitedPerHero_;
 	std::map<ObjectId, int64_t> lastHeroArmy_;
+	std::map<ObjectId, Tile> activeTarget_;
 };
 
 }

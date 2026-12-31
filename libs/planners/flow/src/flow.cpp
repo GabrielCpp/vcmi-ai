@@ -297,6 +297,7 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 		haltedToday_.clear();
 		visitedToday_.clear();
 		failedBuildsToday_.clear();
+		activeTarget_.clear();
 		lastDay_ = start.day;
 	}
 	const int week = std::max(0, (start.day - 1) / 7);
@@ -747,6 +748,9 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 					reward = (reward + combatXp) * winChance - options_.riskAversion * casualtyCost;
 				}
 
+				if(auto it = activeTarget_.find(hero.id); it != activeTarget_.end() && it->second == tgt.tile)
+					reward *= 1.35;
+
 				const double discounted = reward * std::pow(1.0 - std::clamp(options_.discountRate, 0.0, 0.5), days);
 				const double travelCost = options_.travelCostPerDay * std::max(0.25, days);
 				double netCost = travelCost - discounted;
@@ -955,6 +959,7 @@ TurnReport FlowPlanner::takeTurn(Game & game)
 			{
 				if(stp->result == MoveResult::Stuck)
 				{
+					activeTarget_.erase(stp->aim.hero);
 					const bool addedTile = stuckTiles_.insert(stp->aim.tile).second;
 					const bool addedHero = blockedTargets_.insert({stp->aim.hero, stp->aim.tile}).second;
 					if(addedTile || addedHero)
@@ -962,13 +967,23 @@ TurnReport FlowPlanner::takeTurn(Game & game)
 				}
 				else if(stp->result == MoveResult::Halted)
 				{
+					activeTarget_.erase(stp->aim.hero);
 					const bool addedHero = haltedToday_.insert(stp->aim.hero).second;
 					const bool addedTarget = blockedTargets_.insert({stp->aim.hero, stp->aim.tile}).second;
 					if(addedHero || addedTarget)
 						++blockedCount;
 				}
+				else if(stp->result == MoveResult::OnTheWay)
+				{
+					activeTarget_[stp->aim.hero] = stp->aim.tile;
+				}
+				else if(stp->result == MoveResult::HeroLost)
+				{
+					activeTarget_.erase(stp->aim.hero);
+				}
 				else if(stp->result == MoveResult::Arrived)
 				{
+					activeTarget_.erase(stp->aim.hero);
 					visitedToday_.insert(stp->aim.tile);
 					for(const PlaceSpec & p : st.places)
 					{
