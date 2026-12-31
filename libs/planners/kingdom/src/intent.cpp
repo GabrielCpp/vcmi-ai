@@ -255,20 +255,6 @@ std::vector<Aim> ExploreSource::propose(const Hero & hero, const Situation & sit
 {
 	std::vector<Aim> aims;
 	const double perTile = std::min(situation.yield.density(situation.land, situation.prizes), situation.yield.unseenPerTile * 2.0);
-	const bool enemyTownVisible = std::any_of(situation.prizes.begin(), situation.prizes.end(), [](const Prize & p) {
-		return p.kind == PrizeKind::Town && p.owner == Owner::Other;
-	});
-	int totalUnseen = 0;
-	if(!enemyTownVisible && !situation.towns.empty())
-	{
-		const Tile size = situation.view.mapSize();
-		for(int z = 0; z < size.z; ++z)
-			for(int y = 0; y < size.y; ++y)
-				for(int x = 0; x < size.x; ++x)
-					if(situation.view.tile(Tile{x, y, z}).ground == Ground::Unseen)
-						++totalUnseen;
-	}
-	const double hiddenTownWorth = static_cast<double>(situation.yield.horizonDays) * 1000.0 * 2.0;
 	for(int id : reachableTerritories(hero, situation))
 	{
 		const Territory & territory = situation.land.territory(id);
@@ -299,16 +285,13 @@ std::vector<Aim> ExploreSource::propose(const Hero & hero, const Situation & sit
 			if(!days)
 				continue;
 			const int count = unseenAround(situation.view, t);
-			double worth = perTile * count;
-			if(totalUnseen > 0)
-				worth += hiddenTownWorth * (static_cast<double>(count) / static_cast<double>(totalUnseen));
 			Aim aim;
 			aim.kind = AimKind::Explore;
 			aim.hero = hero.id;
 			aim.target = NoObject;
 			aim.tile = t;
 			aim.days = *days + count * StepDays;
-			aim.worth = worth;
+			aim.worth = perTile * count;
 			if(!found || aim.rate() > best.rate() || (aim.rate() == best.rate() && scanBefore(t, best.tile)))
 			{
 				found = true;
