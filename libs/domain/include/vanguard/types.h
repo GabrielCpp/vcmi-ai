@@ -189,6 +189,7 @@ struct Town
 	ObjectId id = NoObject;
 	Tile tile;
 	int64_t garrisonStrength = 0;
+	std::vector<Stack> garrisonStacks;
 	bool canBuildToday = false;
 	bool canHire = false;
 	Resources hireCost;

@@ -1196,3 +1196,44 @@ TEST(CollectSource, ValuesDestroyingEnemyHeroArmy)
 	EXPECT_DOUBLE_EQ(aims[0].worth, static_cast<double>(foe.ownGuard) * GoldPerStrength);
 	EXPECT_GT(aims[0].rate(), 0.0);
 }
+
+TEST(GatherSource, IgnoresGarrisonThatDoesNotImproveFullArmy)
+{
+	ScriptedOptions options;
+	options.tilesPerDay = 4;
+	options.sight = 20;
+	ScriptedGame game({
+		"########",
+		"#H..T..#",
+		"########",
+	}, options);
+	std::vector<Hero> heroes = game.heroes();
+	ASSERT_EQ(heroes.size(), 1u);
+	heroes[0].level = 10;
+	heroes[0].strength = 70000;
+	heroes[0].armySlots = 7;
+	for(int i = 0; i < 7; ++i)
+		heroes[0].stacks.push_back({i, 100 + i, 10, 1000});
+
+	Town town = game.towns().front();
+	town.garrisonStrength = 5000;
+	town.garrisonStacks = {{0, 200, 10, 500}};
+	const std::vector<Town> towns{town};
+
+	const Land land = survey(game);
+	const std::vector<Prize> prizes;
+	const std::vector<Guard> guards;
+	const StrengthForecast forecast;
+	const Yield yield;
+	const std::set<Ban> banned;
+	const Situation situation{game, land, prizes, guards, towns, NoDwellings, heroes, gold(0), forecast, yield, banned};
+
+	EXPECT_TRUE(GatherSource().propose(heroes[0], situation).empty());
+
+	town.garrisonStacks.push_back({1, 201, 15, 1000});
+	const std::vector<Town> betterTowns{town};
+	const Situation betterSituation{game, land, prizes, guards, betterTowns, NoDwellings, heroes, gold(0), forecast, yield, banned};
+	const auto aims = GatherSource().propose(heroes[0], betterSituation);
+	ASSERT_EQ(aims.size(), 1u);
+	EXPECT_NEAR(aims[0].worth, 5000.0 * GoldPerStrength, 1e-6);
+}

@@ -33,6 +33,30 @@ bool isBanned(const Hero & hero, ObjectId target, Tile tile, const Situation & s
 	return situation.banned.count(Ban{hero.id, target, tile}) > 0;
 }
 
+int64_t regroupNetGain(const std::vector<Stack> & giverStacks, const std::vector<Stack> & receiverStacks, int slots, int keepSlot)
+{
+	const std::vector<Shift> shifts = regroup(giverStacks, receiverStacks, slots, keepSlot);
+	int64_t netGain = 0;
+	for(const Shift & shift : shifts)
+	{
+		const auto giver = std::find_if(giverStacks.begin(), giverStacks.end(), [&](const Stack & s) {
+			return s.slot == shift.from;
+		});
+		if(giver == giverStacks.end())
+			continue;
+		netGain += shift.count * giver->worth;
+		if(shift.swap)
+		{
+			const auto receiver = std::find_if(receiverStacks.begin(), receiverStacks.end(), [&](const Stack & s) {
+				return s.slot == shift.to;
+			});
+			if(receiver != receiverStacks.end())
+				netGain -= receiver->count * receiver->worth;
+		}
+	}
+	return netGain;
+}
+
 int unseenAround(const View & view, Tile at)
 {
 	const Tile size = view.mapSize();
@@ -164,7 +188,10 @@ std::vector<Aim> GatherSource::propose(const Hero & hero, const Situation & situ
 		if(!chosen || chosen->id != hero.id)
 			continue;
 		Purse copy{situation.liquid, {}};
-		const int64_t gain = town.garrisonStrength + Outlay::muster(town, hero.id, copy).strength;
+		int64_t garrisonGain = town.garrisonStrength;
+		if(!town.garrisonStacks.empty() && !hero.stacks.empty())
+			garrisonGain = std::max<int64_t>(0, regroupNetGain(town.garrisonStacks, hero.stacks, hero.armySlots, -1));
+		const int64_t gain = garrisonGain + Outlay::muster(town, hero.id, copy).strength;
 		if(gain <= 0)
 			continue;
 		const auto days = situation.view.daysTo(hero.id, town.tile);
@@ -299,25 +326,7 @@ std::vector<Aim> CarrySource::propose(const Hero & hero, const Situation & situa
 		int64_t candidateCargo = hero.cargoStrength >= 0 ? hero.cargoStrength : hero.strength;
 		if(!hero.stacks.empty() && !candidate->stacks.empty())
 		{
-			const std::vector<Shift> shifts = regroup(hero.stacks, candidate->stacks, candidate->armySlots, hero.keepSlot);
-			int64_t netGain = 0;
-			for(const Shift & shift : shifts)
-			{
-				const auto giver = std::find_if(hero.stacks.begin(), hero.stacks.end(), [&](const Stack & s) {
-					return s.slot == shift.from;
-				});
-				if(giver == hero.stacks.end())
-					continue;
-				netGain += shift.count * giver->worth;
-				if(shift.swap)
-				{
-					const auto receiver = std::find_if(candidate->stacks.begin(), candidate->stacks.end(), [&](const Stack & s) {
-						return s.slot == shift.to;
-					});
-					if(receiver != candidate->stacks.end())
-						netGain -= receiver->count * receiver->worth;
-				}
-			}
+			const int64_t netGain = regroupNetGain(hero.stacks, candidate->stacks, candidate->armySlots, hero.keepSlot);
 			if(netGain <= 0 && !hero.carriesArtifacts)
 				continue;
 			candidateCargo = std::max<int64_t>(0, netGain);

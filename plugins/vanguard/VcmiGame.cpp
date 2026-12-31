@@ -594,6 +594,12 @@ vanguard::Town VcmiGame::townOf(const CGTownInstance * town) const
 	out.id = town->id.getNum();
 	out.tile = tileOf(town->visitablePos());
 	out.garrisonStrength = town->getGarrisonHero() ? 0 : static_cast<int64_t>(town->getArmyStrength());
+	if(!town->getGarrisonHero())
+	{
+		for(const auto & slot : town->Slots())
+			if(slot.second && slot.second->getCreature() && slot.second->getCount() > 0)
+				out.garrisonStacks.push_back({slot.first.getNum(), slot.second->getCreatureID().getNum(), slot.second->getCount(), static_cast<int64_t>(slot.second->getCreature()->getAIValue())});
+	}
 
 	bool closed = false;
 	std::vector<BuildingID> wanted;
