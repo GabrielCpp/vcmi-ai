@@ -1127,3 +1127,39 @@ TEST(CollectSource, ValuesEnemyHeroThreateningUnguardedTown)
 	EXPECT_GT(findWorth(9001), 10000.0);
 	EXPECT_GT(findWorth(9001), findWorth(9002));
 }
+
+TEST(CollectSource, ValuesDestroyingEnemyHeroArmy)
+{
+	ScriptedOptions options;
+	options.heroStrength = 50000;
+	options.tilesPerDay = 8;
+	options.sight = 20;
+	ScriptedGame game({
+		"##########",
+		"#H.......#",
+		"#........#",
+		"##########",
+	}, options);
+	const std::vector<Hero> heroes = game.heroes();
+	ASSERT_EQ(heroes.size(), 1u);
+	Land land = survey(game);
+	Prize foe;
+	foe.id = 9101;
+	foe.kind = PrizeKind::Hero;
+	foe.owner = Owner::Other;
+	foe.tile = Tile{heroes[0].tile.x + 4, heroes[0].tile.y, heroes[0].tile.z};
+	foe.ownGuard = 10000;
+	land.placed.push_back(9101);
+	std::sort(land.placed.begin(), land.placed.end());
+	const std::vector<Prize> prizes{foe};
+	const std::vector<Guard> guards;
+	const std::vector<Town> towns;
+	Yield yield;
+	const StrengthForecast forecast(2.0);
+	const std::set<Ban> banned;
+	const Situation situation{game, land, prizes, guards, towns, NoDwellings, heroes, gold(0), forecast, yield, banned};
+	const std::vector<Aim> aims = CollectSource().propose(heroes[0], situation);
+	ASSERT_EQ(aims.size(), 1u);
+	EXPECT_DOUBLE_EQ(aims[0].worth, static_cast<double>(foe.ownGuard) * GoldPerStrength);
+	EXPECT_GT(aims[0].rate(), 0.0);
+}

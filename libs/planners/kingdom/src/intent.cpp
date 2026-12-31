@@ -73,6 +73,7 @@ std::vector<Aim> CollectSource::propose(const Hero & hero, const Situation & sit
 		aim.worth = situation.yield.prize(prize, *days);
 		if(prize.kind == PrizeKind::Hero && prize.owner == Owner::Other)
 		{
+			aim.worth += static_cast<double>(prize.ownGuard) * GoldPerStrength;
 			const double townWorth = static_cast<double>(situation.yield.horizonDays) * 1000.0 * 2.0;
 			double threat = 0.0;
 			for(const Town & town : situation.towns)
