@@ -305,6 +305,7 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 	{
 		visitedThisWeek_.clear();
 		blockedTargets_.clear();
+		blockedCarries_.clear();
 		lastWeek_ = week;
 	}
 
@@ -718,6 +719,8 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 				{
 					if(static_cast<int>(hIdx) == tgt.targetHero)
 						continue;
+					if(blockedCarries_.count({hero.id, start.heroes[static_cast<size_t>(tgt.targetHero)].id}) > 0)
+						continue;
 					const int64_t transferable = hero.army.total() - hero.army.weakest().strength;
 					if(transferable <= 0)
 						continue;
@@ -961,16 +964,26 @@ TurnReport FlowPlanner::takeTurn(Game & game)
 				if(stp->result == MoveResult::Stuck)
 				{
 					activeTarget_.erase(stp->aim.hero);
-					const bool addedTile = stuckTiles_.insert(stp->aim.tile).second;
-					const bool addedHero = blockedTargets_.insert({stp->aim.hero, stp->aim.tile}).second;
-					if(addedTile || addedHero)
-						++blockedCount;
+					if(stp->aim.kind == AimKind::Carry)
+					{
+						if(blockedCarries_.insert({stp->aim.hero, stp->aim.target}).second)
+							++blockedCount;
+					}
+					else
+					{
+						const bool addedTile = stuckTiles_.insert(stp->aim.tile).second;
+						const bool addedHero = blockedTargets_.insert({stp->aim.hero, stp->aim.tile}).second;
+						if(addedTile || addedHero)
+							++blockedCount;
+					}
 				}
 				else if(stp->result == MoveResult::Halted)
 				{
 					activeTarget_.erase(stp->aim.hero);
 					const bool addedHero = haltedToday_.insert(stp->aim.hero).second;
-					const bool addedTarget = blockedTargets_.insert({stp->aim.hero, stp->aim.tile}).second;
+					const bool addedTarget = (stp->aim.kind == AimKind::Carry)
+						? blockedCarries_.insert({stp->aim.hero, stp->aim.target}).second
+						: blockedTargets_.insert({stp->aim.hero, stp->aim.tile}).second;
 					if(addedHero || addedTarget)
 						++blockedCount;
 				}
@@ -998,6 +1011,7 @@ TurnReport FlowPlanner::takeTurn(Game & game)
 							{
 								stuckTiles_.clear();
 								blockedTargets_.clear();
+								blockedCarries_.clear();
 							}
 							break;
 						}

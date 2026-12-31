@@ -1140,4 +1140,117 @@ TEST(FlowPlannerTest, SkipsFullySeenNonFrontierLookoutsAndPrefersFogFrontier)
 	EXPECT_TRUE(choseFrontierOrFog);
 }
 
+TEST(FlowPlannerTest, StuckCarryBlocksPairWithoutPoisoningOriginTile)
+{
+	Start st;
+	st.day = 1;
+	st.ground.size = {10, 10, 1};
+	const size_t n = 10 * 10;
+	st.ground.step.assign(n, 100);
+	st.ground.road.assign(n, 100);
+	st.ground.seen.assign(n, 1);
+	st.ground.sides.assign(n, 0xFF);
+
+	HeroSpec lead;
+	lead.id = 10;
+	lead.tile = {3, 3, 0};
+	lead.daily = 2000;
+	lead.might = 2.0;
+	lead.army = Army(5000);
+	st.heroes.push_back(lead);
+
+	HeroSpec scout;
+	scout.id = 20;
+	scout.tile = {4, 3, 0};
+	scout.daily = 2000;
+	scout.might = 1.0;
+	scout.army.troops[0] = Troop{1, 2000};
+	scout.army.troops[1] = Troop{2, 50};
+	st.heroes.push_back(scout);
+
+	PlaceSpec originPrize;
+	originPrize.id = 99;
+	originPrize.tile = {0, 0, 0};
+	originPrize.seen = true;
+	originPrize.gift.once[Res::Gold] = 500;
+	st.places.push_back(originPrize);
+
+	class StuckCarryGame : public Game
+	{
+	public:
+		explicit StuckCarryGame(const Start & state) : st_(state) {}
+		int carryCalls = 0;
+
+		Tile mapSize() const override { return {10, 10, 1}; }
+		TileView tile(Tile) const override { return {}; }
+		int day() const override { return st_.day; }
+		Resources purse() const override { return st_.purse; }
+		Resources salePrices() const override { return {}; }
+		std::vector<Hero> heroes() const override { return {}; }
+		std::vector<Town> towns() const override { return {}; }
+		std::vector<Prize> prizes() const override { return {}; }
+		std::vector<Guard> guards() const override { return {}; }
+		std::vector<Dwelling> dwellings() const override { return {}; }
+		std::optional<double> daysTo(ObjectId, Tile) const override { return 0.5; }
+		MoveResult moveToward(ObjectId, Tile) override { return MoveResult::OnTheWay; }
+		bool build(ObjectId, int) override { return false; }
+		int recruit(ObjectId, int, int) override { return 0; }
+		int upgrade(ObjectId, ObjectId, int) override { return 0; }
+		bool hire(ObjectId) override { return false; }
+		bool sell(Res, int64_t) override { return false; }
+		bool buy(Res, int64_t) override { return false; }
+		bool takeGarrison(ObjectId, ObjectId) override { return false; }
+		bool leaveGarrison(ObjectId, ObjectId) override { return false; }
+		bool setGarrisoned(ObjectId, ObjectId, bool) override { return false; }
+		bool fitExpedition(ObjectId, ObjectId, int, int, bool) override { return false; }
+		MoveResult carry(ObjectId, ObjectId) override
+		{
+			++carryCalls;
+			return MoveResult::Stuck;
+		}
+		bool buySpellbook(ObjectId) override { return false; }
+		bool buyWarMachine(ObjectId, const std::string &) override { return false; }
+		bool buyArtifact(ObjectId, ObjectId, const std::string &) override { return false; }
+		bool cast(ObjectId, const std::string &, Tile) override { return false; }
+
+	private:
+		const Start & st_;
+	};
+
+	StuckCarryGame game(st);
+	FlowOptions opts;
+	opts.rounds = 1;
+	FlowPlanner planner([&]() { return st; }, std::make_shared<RatioOdds>(), opts);
+	planner.takeTurn(game);
+	ASSERT_EQ(game.carryCalls, 1);
+
+	st.day = 2;
+	const auto day2Orders = planner.planDayWithAtlas(st, Atlas(st));
+	bool retriedCarry = false;
+	bool keptOriginPrize = false;
+	const Atlas atlas(st);
+	for(const Order & o : day2Orders)
+	{
+		if(std::holds_alternative<Carry>(o))
+			retriedCarry = true;
+		if(const auto * leg = std::get_if<Leg>(&o))
+		{
+			if(leg->to != NoNode && atlas.node(leg->to).tile == Tile{0, 0, 0})
+				keptOriginPrize = true;
+		}
+	}
+	EXPECT_FALSE(retriedCarry);
+	EXPECT_TRUE(keptOriginPrize);
+
+	st.day = 8;
+	const auto week2Orders = planner.planDayWithAtlas(st, atlas);
+	bool carryAvailableWeek2 = false;
+	for(const Order & o : week2Orders)
+	{
+		if(std::holds_alternative<Carry>(o))
+			carryAvailableWeek2 = true;
+	}
+	EXPECT_TRUE(carryAvailableWeek2);
+}
+
 }
