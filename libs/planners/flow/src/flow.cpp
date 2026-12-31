@@ -306,6 +306,7 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 		haltedToday_.clear();
 		visitedToday_.clear();
 		failedBuildsToday_.clear();
+		enlistedToday_.clear();
 		activeTarget_.clear();
 		lastDay_ = start.day;
 	}
@@ -785,7 +786,13 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 		const Node leadNode = atlas.campNode(leadIdx);
 		if(leadNode != NoNode)
 		{
-			targets.push_back(FlowTarget{TargetKind::Carry, leadNode, lead.tile, -1, leadIdx, -1, 0, 0, false, 0.0});
+			int heldTowns = 0;
+			for(const TownSpec & town : start.towns)
+				if(town.held)
+					++heldTowns;
+			const int carrySlots = std::clamp(heldTowns, 1, 3);
+			for(int c = 0; c < carrySlots; ++c)
+				targets.push_back(FlowTarget{TargetKind::Carry, leadNode, lead.tile, -1, leadIdx, -1, 0, 0, false, 0.0});
 		}
 	}
 
@@ -827,6 +834,8 @@ std::vector<Order> FlowPlanner::planDayWithAtlas(const Start & start, const Atla
 			{
 				const FlowTarget & tgt = targets[ti];
 				if(blockedTargets_.count({hero.id, tgt.tile}) > 0)
+					continue;
+				if(tgt.kind == TargetKind::Station && enlistedToday_.count({hero.id, tgt.tile}) > 0)
 					continue;
 				if(visitedPerHero_.count({hero.id, tgt.tile}) > 0)
 					continue;
@@ -1131,7 +1140,7 @@ TurnReport FlowPlanner::takeTurn(Game & game)
 					}
 					else if(stp->aim.kind == AimKind::Enlist)
 					{
-						if(blockedTargets_.insert({stp->aim.hero, stp->aim.tile}).second)
+						if(enlistedToday_.insert({stp->aim.hero, stp->aim.tile}).second)
 							++blockedCount;
 					}
 					else
@@ -1164,6 +1173,8 @@ TurnReport FlowPlanner::takeTurn(Game & game)
 				{
 					activeTarget_.erase(stp->aim.hero);
 					visitedToday_.insert(stp->aim.tile);
+					if(stp->aim.kind == AimKind::Enlist)
+						enlistedToday_.insert({stp->aim.hero, stp->aim.tile});
 					for(const PlaceSpec & p : st.places)
 					{
 						if(p.tile == stp->aim.tile)

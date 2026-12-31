@@ -1776,4 +1776,155 @@ TEST(FlowPlannerTest, TownGarrisonPickupUsesKitAndStuckEnlistDoesNotPoisonTownTi
 	EXPECT_TRUE(helperTargetsTown);
 }
 
+TEST(FlowPlannerTest, EnlistedTodayStopsSameDaySpinAndAllowsMultipleTownCarriers)
+{
+	Start st;
+	st.day = 25;
+	st.ground.size = {12, 12, 1};
+	st.ground.step.assign(144, 100);
+	st.ground.road.assign(144, 100);
+	st.ground.seen.assign(144, 1);
+	st.ground.sides.assign(144, 0xFF);
+
+	TownSpec town1;
+	town1.id = 101;
+	town1.tile = {2, 2, 0};
+	town1.held = true;
+	town1.garrison = Army(20000);
+	st.towns.push_back(town1);
+
+	TownSpec town2;
+	town2.id = 102;
+	town2.tile = {8, 2, 0};
+	town2.held = true;
+	town2.garrison = Army(20000);
+	st.towns.push_back(town2);
+
+	HeroSpec lead;
+	lead.id = 1;
+	lead.tile = {5, 6, 0};
+	lead.daily = 1500;
+	lead.level = 6;
+	lead.might = 1.5;
+	lead.army = Army(12000);
+	st.heroes.push_back(lead);
+
+	PlaceSpec leadPrize;
+	leadPrize.id = 201;
+	leadPrize.tile = {5, 7, 0};
+	leadPrize.owner = Owner::None;
+	leadPrize.gift.once[Res::Gold] = 100000;
+	st.places.push_back(leadPrize);
+
+	HeroSpec c1;
+	c1.id = 2;
+	c1.tile = {2, 2, 0};
+	c1.daily = 1500;
+	c1.might = 1.0;
+	c1.army.troops[0] = Troop{1, 10000};
+	c1.army.troops[1] = Troop{2, 200};
+	st.heroes.push_back(c1);
+
+	HeroSpec c2;
+	c2.id = 3;
+	c2.tile = {8, 2, 0};
+	c2.daily = 1500;
+	c2.might = 1.0;
+	c2.army.troops[0] = Troop{1, 10000};
+	c2.army.troops[1] = Troop{2, 200};
+	st.heroes.push_back(c2);
+
+	class EnlistOnceGame : public Game
+	{
+	public:
+		explicit EnlistOnceGame(const Start & state) : st_(state) {}
+		int kitCalls = 0;
+
+		Tile mapSize() const override { return {12, 12, 1}; }
+		TileView tile(Tile) const override { return {}; }
+		int day() const override { return st_.day; }
+		Resources purse() const override { return st_.purse; }
+		Resources salePrices() const override { return {}; }
+		std::vector<Hero> heroes() const override { return {}; }
+		std::vector<Town> towns() const override { return {}; }
+		std::vector<Prize> prizes() const override { return {}; }
+		std::vector<Guard> guards() const override { return {}; }
+		std::vector<Dwelling> dwellings() const override { return {}; }
+		std::optional<double> daysTo(ObjectId, Tile) const override { return 0.5; }
+		MoveResult moveToward(ObjectId, Tile) override { return MoveResult::OnTheWay; }
+		bool build(ObjectId, int) override { return false; }
+		int recruit(ObjectId, int, int) override { return 0; }
+		int upgrade(ObjectId, ObjectId, int) override { return 0; }
+		bool hire(ObjectId) override { return false; }
+		bool sell(Res, int64_t) override { return false; }
+		bool buy(Res, int64_t) override { return false; }
+		bool takeGarrison(ObjectId, ObjectId) override { return false; }
+		bool leaveGarrison(ObjectId, ObjectId) override { return false; }
+		bool setGarrisoned(ObjectId, ObjectId, bool) override { return false; }
+		bool fitExpedition(ObjectId, ObjectId, int, int, bool) override
+		{
+			++kitCalls;
+			return true;
+		}
+		MoveResult carry(ObjectId, ObjectId) override { return MoveResult::OnTheWay; }
+		bool buySpellbook(ObjectId) override { return false; }
+		bool buyWarMachine(ObjectId, const std::string &) override { return false; }
+		bool buyArtifact(ObjectId, ObjectId, const std::string &) override { return false; }
+		bool cast(ObjectId, const std::string &, Tile) override { return false; }
+
+	private:
+		const Start & st_;
+	};
+
+	EnlistOnceGame game(st);
+	FlowOptions opts;
+	opts.rounds = 1;
+	FlowPlanner planner([&]() { return st; }, std::make_shared<RatioOdds>(), opts);
+	planner.takeTurn(game);
+	EXPECT_EQ(game.kitCalls, 2) << planner.lastDiagnostics().signature();
+
+	const Atlas sameDayAtlas(st);
+	const auto sameDayOrders = planner.planDayWithAtlas(st, sameDayAtlas);
+	int kitCountSameDay = 0;
+	for(const Order & o : sameDayOrders)
+	{
+		if(std::get_if<Kit>(&o))
+			++kitCountSameDay;
+	}
+	EXPECT_EQ(kitCountSameDay, 0) << planner.lastDiagnostics().signature();
+
+	st.towns[0].garrison = Army();
+	st.towns[1].garrison = Army();
+	const Atlas carryAtlas(st);
+	const auto carryOrders = planner.planDayWithAtlas(st, carryAtlas);
+	int carryTargets = 0;
+	for(const Order & o : carryOrders)
+	{
+		if(const auto * leg = std::get_if<Leg>(&o))
+		{
+			if(carryAtlas.node(leg->to).tile == lead.tile && (leg->captain == 1 || leg->captain == 2))
+				++carryTargets;
+		}
+		else if(const auto * carry = std::get_if<Carry>(&o))
+		{
+			if(carry->with == 0 && (carry->captain == 1 || carry->captain == 2))
+				++carryTargets;
+		}
+	}
+	EXPECT_EQ(carryTargets, 2) << planner.lastDiagnostics().signature();
+
+	st.day = 26;
+	st.towns[0].garrison = Army(20000);
+	st.towns[1].garrison = Army(20000);
+	const Atlas nextDayAtlas(st);
+	const auto nextDayOrders = planner.planDayWithAtlas(st, nextDayAtlas);
+	int kitCountNextDay = 0;
+	for(const Order & o : nextDayOrders)
+	{
+		if(std::get_if<Kit>(&o))
+			++kitCountNextDay;
+	}
+	EXPECT_EQ(kitCountNextDay, 2) << planner.lastDiagnostics().signature();
+}
+
 }

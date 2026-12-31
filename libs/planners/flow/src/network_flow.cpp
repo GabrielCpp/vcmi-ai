@@ -100,11 +100,12 @@ NetworkFlowSolution solveLogisticsMinCostFlow(
 		dist[static_cast<size_t>(src)] = 0.0;
 		pq.emplace(0.0, src);
 
+		const double eps = 1e-9;
 		while(!pq.empty())
 		{
 			const auto [d, u] = pq.top();
 			pq.pop();
-			if(d > dist[static_cast<size_t>(u)] + 1e-12)
+			if(d > dist[static_cast<size_t>(u)] + eps)
 				continue;
 			const auto & adj = graph[static_cast<size_t>(u)];
 			for(size_t ei = 0; ei < adj.size(); ++ei)
@@ -113,7 +114,7 @@ NetworkFlowSolution solveLogisticsMinCostFlow(
 				if(e.cap <= 0)
 					continue;
 				const double nd = d + e.cost + potential[static_cast<size_t>(u)] - potential[static_cast<size_t>(e.to)];
-				if(nd + 1e-12 < dist[static_cast<size_t>(e.to)])
+				if(nd + eps < dist[static_cast<size_t>(e.to)])
 				{
 					dist[static_cast<size_t>(e.to)] = nd;
 					prevNode[static_cast<size_t>(e.to)] = u;
@@ -133,7 +134,7 @@ NetworkFlowSolution solveLogisticsMinCostFlow(
 		}
 
 		const double pathCost = potential[static_cast<size_t>(sink)] - potential[static_cast<size_t>(src)];
-		if(pathCost >= -1e-12)
+		if(pathCost >= -eps)
 			break;
 
 		int cur = sink;

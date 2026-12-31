@@ -86,6 +86,7 @@ private:
 	std::set<Tile> stuckTiles_;
 	std::set<std::pair<ObjectId, int>> failedBuildsToday_;
 	std::set<std::pair<ObjectId, Tile>> blockedTargets_;
+	std::set<std::pair<ObjectId, Tile>> enlistedToday_;
 	std::set<std::pair<ObjectId, ObjectId>> blockedCarries_;
 	std::set<std::pair<ObjectId, Tile>> visitedPerHero_;
 	std::map<ObjectId, int64_t> lastHeroArmy_;
