@@ -49,6 +49,7 @@
 #include "vanguard/rhea/rhea.h"
 #include "vanguard/htn/htn.h"
 #include "vanguard/flow/flow.h"
+#include "vanguard/mcts/mcts.h"
 #include "vanguard/sim/loan.h"
 #include "vanguard/sim/sightings.h"
 #include "vanguard/sim/start.h"
@@ -258,6 +259,29 @@ void VanguardAI::choosePlanner()
 			opts.strikeBar = std::clamp(*strike, 0.50, 1.0);
 		planner = std::make_unique<vanguard::sim::FlowPlanner>(makeScout(), std::make_shared<vanguard::sim::RatioOdds>(), opts);
 		logAi->info("Vanguard %s: flow planner, %d rounds, horizon %d, budget %d ms", playerID.toString(), opts.rounds, opts.flowHorizon, opts.turnBudgetMs);
+		return;
+	}
+	if(choice == "mcts")
+	{
+		vanguard::sim::MctsOptions opts;
+		if(const auto r = config.integer("rounds"))
+			opts.rounds = std::clamp(*r, 1, 16);
+		if(const auto it = config.integer("mcts_iterations"))
+			opts.maxIterations = std::clamp(*it, 16, 4000);
+		if(const auto d = config.integer("rollout_depth"))
+			opts.rolloutDepth = std::clamp(*d, 1, 12);
+		if(const auto b = config.integer("turn_ms"))
+			opts.turnBudgetMs = std::clamp(*b, 100, 12000);
+		if(const auto c = config.real("exploration_c"))
+			opts.explorationC = std::max(0.05, *c);
+		if(const auto caution = config.real("caution"))
+			opts.caution = std::clamp(*caution, 0.35, 0.99);
+		if(const auto strike = config.real("strike"))
+			opts.strikeBar = std::clamp(*strike, 0.50, 1.0);
+		if(const auto seed = config.integer("seed"))
+			opts.seed = static_cast<uint64_t>(*seed);
+		planner = std::make_unique<vanguard::sim::MctsPlanner>(makeScout(), std::make_shared<vanguard::sim::RatioOdds>(), opts);
+		logAi->info("Vanguard %s: mcts planner, %d rounds, iters %d, depth %d, budget %d ms", playerID.toString(), opts.rounds, opts.maxIterations, opts.rolloutDepth, opts.turnBudgetMs);
 		return;
 	}
 	if(choice == "rhea")
