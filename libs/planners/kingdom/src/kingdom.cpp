@@ -37,7 +37,9 @@ double enemyDanger(const Hero & hero, const Tile & tile, const std::vector<Prize
 		const double ratio = static_cast<double>(prize.ownGuard) / static_cast<double>(hero.strength);
 		const double risk = std::min(1.0, ratio * ratio);
 		const int dist = std::max(std::abs(tile.x - prize.tile.x), std::abs(tile.y - prize.tile.y));
-		danger = std::max(danger, heroValue * risk / (1.0 + static_cast<double>(dist)));
+		const double pace = hero.traits.pace > 0.0 ? hero.traits.pace : 1.0;
+		const double distDays = static_cast<double>(dist) / pace;
+		danger = std::max(danger, heroValue * risk / (1.0 + distDays));
 	}
 	return danger;
 }
