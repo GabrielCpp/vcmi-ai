@@ -1,6 +1,7 @@
 #include "vanguard/kingdom/kingdom.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 
 namespace vanguard
@@ -20,7 +21,7 @@ bool permitted(const Aim & aim, const Hero & hero, const Game & game, const std:
 	return true;
 }
 
-double enemyDanger(const Hero & hero, const Tile & tile, const std::vector<Prize> & prizes)
+double enemyDanger(const Hero & hero, const Tile & tile, const std::vector<Prize> & prizes, ObjectId ignoreHeroId = NoObject)
 {
 	double danger = 0.0;
 	const double heroValue = static_cast<double>(hero.strength) * GoldPerStrength;
@@ -29,6 +30,8 @@ double enemyDanger(const Hero & hero, const Tile & tile, const std::vector<Prize
 	for(const Prize & prize : prizes)
 	{
 		if(prize.kind != PrizeKind::Hero || prize.owner != Owner::Other)
+			continue;
+		if(prize.id == ignoreHeroId)
 			continue;
 		if(prize.tile.z != tile.z)
 			continue;
@@ -39,7 +42,8 @@ double enemyDanger(const Hero & hero, const Tile & tile, const std::vector<Prize
 		const int dist = std::max(std::abs(tile.x - prize.tile.x), std::abs(tile.y - prize.tile.y));
 		const double pace = hero.traits.pace > 0.0 ? hero.traits.pace : 1.0;
 		const double distDays = static_cast<double>(dist) / pace;
-		danger = std::max(danger, heroValue * risk / (1.0 + distDays));
+		const double reach = std::exp(-std::max(0.0, distDays - 1.0) * 2.0);
+		danger = std::max(danger, heroValue * risk * reach);
 	}
 	return danger;
 }
@@ -188,7 +192,6 @@ void Kingdom::march(Game & game, TurnReport & report) const
 		const Situation situation{game, land, prizes, guards, towns, dwellings, heroes, liquid.free, *forecast, yield, banned};
 
 		std::vector<Aim> aims;
-		std::vector<Aim> fallback;
 		for(const Hero & hero : heroes)
 		{
 			if(hero.movePoints <= 0 || excluded.count(hero.id))
@@ -199,12 +202,10 @@ void Kingdom::march(Game & game, TurnReport & report) const
 				std::vector<Aim> proposed = source->propose(hero, situation);
 				for(Aim & aim : proposed)
 				{
-					const bool profitable = aim.rate() > 0.0;
-					const double there = enemyDanger(hero, aim.tile, prizes);
+					const ObjectId ignore = aim.kind == AimKind::Collect ? aim.target : NoObject;
+					const double there = enemyDanger(hero, aim.tile, prizes, ignore);
 					if(there > here)
-						aim.losses += (there - here);
-					if(profitable && aim.rate() <= 0.0)
-						fallback.push_back(aim);
+						aim.losses += there;
 				}
 				aims.insert(aims.end(), proposed.begin(), proposed.end());
 			}
@@ -216,35 +217,8 @@ void Kingdom::march(Game & game, TurnReport & report) const
 		aims.erase(std::remove_if(aims.begin(), aims.end(), [&](const Aim & a) {
 			return !unreserved(a);
 		}), aims.end());
-		fallback.erase(std::remove_if(fallback.begin(), fallback.end(), [&](const Aim & a) {
-			return !unreserved(a);
-		}), fallback.end());
 
 		std::vector<Aim> posted = post(rank(std::move(aims)));
-		if(!fallback.empty())
-		{
-			std::set<ObjectId> busy;
-			std::set<std::tuple<int, ObjectId, Tile>> claimed;
-			for(const Aim & aim : posted)
-			{
-				busy.insert(aim.hero);
-				claimed.insert(std::make_tuple(static_cast<int>(aim.kind), aim.target, aim.tile));
-			}
-			std::sort(fallback.begin(), fallback.end(), [](const Aim & a, const Aim & b) {
-				if(a.rate() != b.rate())
-					return a.rate() > b.rate();
-				return std::tie(a.target, a.tile, a.hero, a.kind) < std::tie(b.target, b.tile, b.hero, b.kind);
-			});
-			for(const Aim & aim : fallback)
-			{
-				const auto key = std::make_tuple(static_cast<int>(aim.kind), aim.target, aim.tile);
-				if(busy.count(aim.hero) || claimed.count(key))
-					continue;
-				busy.insert(aim.hero);
-				claimed.insert(key);
-				posted.push_back(aim);
-			}
-		}
 		if(posted.empty())
 			break;
 

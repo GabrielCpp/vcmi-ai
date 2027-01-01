@@ -835,7 +835,7 @@ TEST(Kingdom, EvadesStrongerEnemyHeroInsteadOfWalkingCloser)
 	EXPECT_FALSE(pickedDanger);
 }
 
-TEST(Kingdom, MovesToSafestProfitableTargetWhenAllAimsIncurDanger)
+TEST(Kingdom, DoesNotMoveCloserToStrongerEnemyWhenAllAimsIncurDanger)
 {
 	struct EnemyGame : ScriptedGame
 	{
@@ -859,17 +859,17 @@ TEST(Kingdom, MovesToSafestProfitableTargetWhenAllAimsIncurDanger)
 	options.sight = 20;
 	Prize foe;
 	foe.id = 9002;
-	foe.tile = {12, 1, 0};
+	foe.tile = {8, 1, 0};
 	foe.kind = PrizeKind::Hero;
 	foe.owner = Owner::Other;
 	foe.ownGuard = 20000;
 	EnemyGame game({
 		"###############",
-		"#H..c..c......#",
+		"#...H..c..c...#",
 		"###############",
 	}, options, foe);
-	const ObjectId saferChest = game.idAt({4, 1, 0});
-	const ObjectId closerChest = game.idAt({7, 1, 0});
+	const ObjectId saferChest = game.idAt({7, 1, 0});
+	const ObjectId closerChest = game.idAt({10, 1, 0});
 
 	Kingdom kingdom = makeKingdom();
 	const std::vector<TurnReport> reports = play(kingdom, game, 1);
@@ -883,8 +883,58 @@ TEST(Kingdom, MovesToSafestProfitableTargetWhenAllAimsIncurDanger)
 		if(step.aim.target == closerChest)
 			pickedCloser = true;
 	}
-	EXPECT_TRUE(pickedSafer);
+	EXPECT_FALSE(pickedSafer);
 	EXPECT_FALSE(pickedCloser);
+}
+
+TEST(Kingdom, DoesNotDoubleCountTargetEnemyDangerWhenAttacking)
+{
+	struct EnemyGame : ScriptedGame
+	{
+		Prize enemy;
+		EnemyGame(const std::vector<std::string> & rows, const ScriptedOptions & options, Prize foe)
+			: ScriptedGame(rows, options)
+			, enemy(foe)
+		{
+		}
+		std::vector<Prize> prizes() const override
+		{
+			auto list = ScriptedGame::prizes();
+			list.push_back(enemy);
+			return list;
+		}
+	};
+
+	ScriptedOptions options;
+	options.heroStrength = 10000;
+	options.tilesPerDay = 4;
+	options.sight = 20;
+	Prize foe;
+	foe.id = 9003;
+	foe.tile = {4, 1, 0};
+	foe.kind = PrizeKind::Hero;
+	foe.owner = Owner::Other;
+	foe.ownGuard = 6000;
+	foe.once[Res::Gold] = 1000;
+	EnemyGame game({
+		"##########",
+		"#H.......#",
+		"##########",
+	}, options, foe);
+
+	Kingdom kingdom = makeKingdom();
+	const std::vector<TurnReport> reports = play(kingdom, game, 1);
+
+	bool attacked = false;
+	for(const Step & step : stepsOf(reports))
+	{
+		if(step.aim.kind == AimKind::Collect && step.aim.target == foe.id)
+		{
+			attacked = true;
+			EXPECT_NEAR(step.aim.losses, 0.2 * 10000.0 * GoldPerStrength, 1e-6);
+		}
+	}
+	EXPECT_TRUE(attacked);
 }
 
 TEST(Kingdom, ExecutesCarryBeforeReceiverMovesAndReplansReceiver)
