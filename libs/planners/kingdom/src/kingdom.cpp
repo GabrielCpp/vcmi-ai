@@ -21,12 +21,18 @@ bool permitted(const Aim & aim, const Hero & hero, const Game & game, const std:
 	return true;
 }
 
-double enemyDanger(const Hero & hero, const Tile & tile, const std::vector<Prize> & prizes, ObjectId ignoreHeroId = NoObject)
+struct Danger
 {
-	double danger = 0.0;
+	double risk = 0.0;
+	double loss = 0.0;
+};
+
+Danger enemyDanger(const Hero & hero, const Tile & tile, const std::vector<Prize> & prizes, ObjectId ignoreHeroId = NoObject)
+{
+	Danger danger;
 	const double heroValue = static_cast<double>(hero.strength) * GoldPerStrength;
 	if(heroValue <= 0.0)
-		return 0.0;
+		return danger;
 	for(const Prize & prize : prizes)
 	{
 		if(prize.kind != PrizeKind::Hero || prize.owner != Owner::Other)
@@ -43,7 +49,13 @@ double enemyDanger(const Hero & hero, const Tile & tile, const std::vector<Prize
 		const double pace = hero.traits.pace > 0.0 ? hero.traits.pace : 1.0;
 		const double distDays = static_cast<double>(dist) / pace;
 		const double reach = std::exp(-std::max(0.0, distDays - 1.0) * 2.0);
-		danger = std::max(danger, heroValue * risk * reach);
+		const double pLose = risk * reach;
+		const double loss = heroValue * pLose;
+		if(loss > danger.loss)
+		{
+			danger.loss = loss;
+			danger.risk = pLose;
+		}
 	}
 	return danger;
 }
@@ -196,16 +208,19 @@ void Kingdom::march(Game & game, TurnReport & report) const
 		{
 			if(hero.movePoints <= 0 || excluded.count(hero.id))
 				continue;
-			const double here = enemyDanger(hero, hero.tile, prizes);
+			const Danger here = enemyDanger(hero, hero.tile, prizes);
 			for(const auto & source : sources)
 			{
 				std::vector<Aim> proposed = source->propose(hero, situation);
 				for(Aim & aim : proposed)
 				{
 					const ObjectId ignore = aim.kind == AimKind::Collect ? aim.target : NoObject;
-					const double there = enemyDanger(hero, aim.tile, prizes, ignore);
-					if(there > here)
-						aim.losses += there;
+					const Danger there = enemyDanger(hero, aim.tile, prizes, ignore);
+					if(there.loss > here.loss)
+					{
+						aim.worth *= (1.0 - there.risk);
+						aim.losses += there.loss;
+					}
 				}
 				aims.insert(aims.end(), proposed.begin(), proposed.end());
 			}
