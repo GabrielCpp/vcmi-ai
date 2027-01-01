@@ -16,6 +16,7 @@ public:
 
 	void load();
 	int64_t strength(const CCreatureSet & army) const;
+	int64_t strength(const std::vector<vanguard::Troop> & held) const;
 	int64_t force(const CGHeroInstance & hero) const;
 	double defeat(int64_t ours, const std::vector<vanguard::Troop> & theirs);
 

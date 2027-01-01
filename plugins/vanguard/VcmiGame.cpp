@@ -220,10 +220,8 @@ bool isBoost(const CGObjectInstance * object)
 		if(info.visitType != Rewardable::EEventType::EVENT_FIRST_VISIT)
 			continue;
 		const Rewardable::Reward & reward = info.reward;
-		if(!reward.guards.empty())
-			return false;
 		const bool primary = std::any_of(reward.primary.begin(), reward.primary.end(), [](si32 points) { return points > 0; });
-		const bool resources = object->ID == Obj::PANDORAS_BOX && std::any_of(reward.resources.begin(), reward.resources.end(), [](si32 amount) { return amount > 0; });
+		const bool resources = (object->ID == Obj::PANDORAS_BOX || !reward.guards.empty()) && std::any_of(reward.resources.begin(), reward.resources.end(), [](si32 amount) { return amount > 0; });
 		lasting = lasting || primary || resources || reward.heroExperience > 0 || reward.heroLevel > 0 || !reward.secondary.empty() || !reward.spells.empty() || !reward.grantedArtifacts.empty() || !reward.creatures.empty();
 	}
 	return lasting;
@@ -549,17 +547,42 @@ std::optional<vanguard::Prize> VcmiGame::prizeOf(const CGObjectInstance * object
 
 	if(isBoost(object))
 	{
+		const auto * rewardable = dynamic_cast<const CRewardableObject *>(object);
+		if(rewardable && rewardable->wasVisited(player))
+			return std::nullopt;
 		prize.kind = vanguard::PrizeKind::Boost;
-		if(const auto * rewardable = dynamic_cast<const CRewardableObject *>(object))
+		if(rewardable)
 		{
 			int primary = 0;
 			int64_t xp = 0;
 			int64_t goldBonus = 0;
+			int64_t maxGuard = 0;
+			int guardedEntries = 0;
+			vanguard::Resources guardedRes;
 			for(const auto & info : rewardable->configuration.info)
 			{
 				if(info.visitType != Rewardable::EEventType::EVENT_FIRST_VISIT)
 					continue;
 				const Rewardable::Reward & reward = info.reward;
+				if(!reward.guards.empty())
+				{
+					std::vector<vanguard::Troop> held;
+					held.reserve(reward.guards.size());
+					for(const auto & stack : reward.guards)
+						if(stack.getCreature() && stack.getCount() > 0)
+							held.push_back(vanguard::Troop{stack.getCreature()->getId().getNum(), stack.getCount()});
+					maxGuard = std::max(maxGuard, foes.strength(held));
+					++guardedEntries;
+					for(int i = 0; i < vanguard::ResCount && i < static_cast<int>(reward.resources.size()); ++i)
+						if(reward.resources[i] > 0)
+							guardedRes.amount[i] += reward.resources[i];
+				}
+				else if(object->ID == Obj::PANDORAS_BOX)
+				{
+					for(int i = 0; i < vanguard::ResCount && i < static_cast<int>(reward.resources.size()); ++i)
+						if(reward.resources[i] > 0)
+							prize.once.amount[i] = std::max<int64_t>(prize.once.amount[i], reward.resources[i]);
+				}
 				for(si32 points : reward.primary)
 					if(points > 0)
 						primary += points;
@@ -567,18 +590,21 @@ std::optional<vanguard::Prize> VcmiGame::prizeOf(const CGObjectInstance * object
 					xp += reward.heroExperience;
 				if(reward.heroLevel > 0)
 					xp += static_cast<int64_t>(reward.heroLevel) * 1000;
-				if(object->ID == Obj::PANDORAS_BOX)
-				{
-					for(int i = 0; i < vanguard::ResCount && i < static_cast<int>(reward.resources.size()); ++i)
-						if(reward.resources[i] > 0)
-							prize.once.amount[i] = std::max<int64_t>(prize.once.amount[i], reward.resources[i]);
-				}
 				for(const auto & artId : reward.grantedArtifacts)
 					if(artId.hasValue())
 						goldBonus += artId.toArtifact()->getPrice();
 				for(const auto & stack : reward.creatures)
 					if(stack.getCreature() && stack.getCount() > 0)
 						goldBonus += static_cast<int64_t>(stack.getCount()) * static_cast<int64_t>(stack.getCreature()->getAIValue());
+			}
+			if(guardedEntries > 0)
+			{
+				primary /= guardedEntries;
+				xp /= guardedEntries;
+				goldBonus /= guardedEntries;
+				for(int i = 0; i < vanguard::ResCount; ++i)
+					prize.once.amount[i] += guardedRes.amount[i] / guardedEntries;
+				prize.ownGuard = maxGuard;
 			}
 			prize.primaryPoints = primary;
 			prize.experience = xp;

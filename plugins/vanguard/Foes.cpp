@@ -51,7 +51,11 @@ void Foes::load()
 
 int64_t Foes::strength(const CCreatureSet & army) const
 {
-	const std::vector<vanguard::Troop> held = troops(army);
+	return strength(troops(army));
+}
+
+int64_t Foes::strength(const std::vector<vanguard::Troop> & held) const
+{
 	std::lock_guard lock(mx);
 	return bestiary.worth(held);
 }
