@@ -942,6 +942,61 @@ TEST(Kingdom, DoesNotMarchIntoLethalEnemyForHighValueTarget)
 	EXPECT_FALSE(pickedTarget);
 }
 
+TEST(Kingdom, DoesNotEndTurnInEnemyReachOnWayToFarTarget)
+{
+	struct HighValueEnemyGame : ScriptedGame
+	{
+		Prize enemy;
+		Prize target;
+		HighValueEnemyGame(const std::vector<std::string> & rows, const ScriptedOptions & opts, Prize foe, Prize tgt)
+			: ScriptedGame(rows, opts)
+			, enemy(foe)
+			, target(tgt)
+		{
+		}
+		std::vector<Prize> prizes() const override
+		{
+			auto list = ScriptedGame::prizes();
+			list.push_back(enemy);
+			list.push_back(target);
+			return list;
+		}
+	};
+
+	ScriptedOptions options;
+	options.heroStrength = 10000;
+	options.tilesPerDay = 4;
+	options.sight = 25;
+	Prize foe;
+	foe.id = 9006;
+	foe.tile = {7, 2, 0};
+	foe.kind = PrizeKind::Hero;
+	foe.owner = Owner::Other;
+	foe.ownGuard = 20000;
+	Prize farTarget;
+	farTarget.id = 9007;
+	farTarget.tile = {17, 1, 0};
+	farTarget.kind = PrizeKind::Pile;
+	farTarget.once[Res::Gold] = 50000;
+	HighValueEnemyGame game({
+		"####################",
+		"#H.................#",
+		"#..................#",
+		"####################",
+	}, options, foe, farTarget);
+
+	Kingdom kingdom = makeKingdom();
+	const std::vector<TurnReport> reports = play(kingdom, game, 1);
+
+	bool pickedTarget = false;
+	for(const Step & step : stepsOf(reports))
+	{
+		if(step.aim.target == farTarget.id)
+			pickedTarget = true;
+	}
+	EXPECT_FALSE(pickedTarget);
+}
+
 TEST(Kingdom, DoesNotDoubleCountTargetEnemyDangerWhenAttacking)
 {
 	struct EnemyGame : ScriptedGame

@@ -27,6 +27,18 @@ struct Danger
 	double loss = 0.0;
 };
 
+Tile stepTile(const Tile & from, const Tile & to, double days)
+{
+	if(days <= 1.0 || from.z != to.z)
+		return to;
+	const double frac = 1.0 / days;
+	return Tile{
+		static_cast<int>(std::lround(from.x + (to.x - from.x) * frac)),
+		static_cast<int>(std::lround(from.y + (to.y - from.y) * frac)),
+		from.z
+	};
+}
+
 Danger enemyDanger(const Hero & hero, const Tile & tile, const std::vector<Prize> & prizes, ObjectId ignoreHeroId = NoObject)
 {
 	Danger danger;
@@ -215,7 +227,10 @@ void Kingdom::march(Game & game, TurnReport & report) const
 				for(Aim & aim : proposed)
 				{
 					const ObjectId ignore = aim.kind == AimKind::Collect ? aim.target : NoObject;
-					const Danger there = enemyDanger(hero, aim.tile, prizes, ignore);
+					const Danger atEnd = enemyDanger(hero, aim.tile, prizes, ignore);
+					const Tile turnEnd = stepTile(hero.tile, aim.tile, aim.days);
+					const Danger onWay = turnEnd == aim.tile ? atEnd : enemyDanger(hero, turnEnd, prizes, ignore);
+					const Danger there = onWay.loss > atEnd.loss ? onWay : atEnd;
 					if(there.loss > here.loss)
 					{
 						aim.worth *= (1.0 - there.risk);
