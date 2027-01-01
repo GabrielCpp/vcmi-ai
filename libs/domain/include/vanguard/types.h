@@ -116,6 +116,8 @@ struct Prize
 	Resources daily;
 	int64_t ownGuard = 0;
 	int fortLevel = 0;
+	int primaryPoints = 0;
+	int64_t experience = 0;
 };
 
 struct Guard

@@ -55,11 +55,12 @@ double Yield::prize(const Prize & prize, double daysAway) const
 {
 	if(prize.owner == Owner::Us)
 		return 0.0;
-	if(prize.kind == PrizeKind::Boost && prize.once == Resources{} && prize.daily == Resources{})
+	if(prize.kind == PrizeKind::Boost && prize.once == Resources{} && prize.daily == Resources{} && prize.primaryPoints == 0 && prize.experience == 0)
 		return 500.0;
 	const double daysPaying = std::max(0.0, static_cast<double>(horizonDays) - daysAway);
 	const double denial = (prize.kind == PrizeKind::Town && prize.owner == Owner::Other) ? 2.0 : 1.0;
-	return static_cast<double>(goldValue(prize.once)) + static_cast<double>(goldValue(prize.daily)) * daysPaying * denial;
+	const double xpValue = static_cast<double>(prize.experience) * 1.5;
+	return static_cast<double>(goldValue(prize.once)) + static_cast<double>(goldValue(prize.daily)) * daysPaying * denial + xpValue;
 }
 
 double Yield::density(const Land & land, const std::vector<Prize> & prizes) const

@@ -112,6 +112,8 @@ std::vector<Aim> CollectSource::propose(const Hero & hero, const Situation & sit
 		aim.tile = prize.tile;
 		aim.days = *days;
 		aim.worth = situation.yield.prize(prize, *days);
+		if(prize.primaryPoints > 0)
+			aim.worth += 500.0 + static_cast<double>(prize.primaryPoints) * 0.05 * static_cast<double>(hero.strength) * GoldPerStrength;
 		if(prize.kind == PrizeKind::Hero && prize.owner == Owner::Other)
 			aim.worth += enemyHeroWorth(prize, situation);
 		aim.losses = fight.lossShare * static_cast<double>(hero.strength) * GoldPerStrength;

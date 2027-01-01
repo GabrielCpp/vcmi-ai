@@ -550,6 +550,40 @@ std::optional<vanguard::Prize> VcmiGame::prizeOf(const CGObjectInstance * object
 	if(isBoost(object))
 	{
 		prize.kind = vanguard::PrizeKind::Boost;
+		if(const auto * rewardable = dynamic_cast<const CRewardableObject *>(object))
+		{
+			int primary = 0;
+			int64_t xp = 0;
+			int64_t goldBonus = 0;
+			for(const auto & info : rewardable->configuration.info)
+			{
+				if(info.visitType != Rewardable::EEventType::EVENT_FIRST_VISIT)
+					continue;
+				const Rewardable::Reward & reward = info.reward;
+				for(si32 points : reward.primary)
+					if(points > 0)
+						primary += points;
+				if(reward.heroExperience > 0)
+					xp += reward.heroExperience;
+				if(reward.heroLevel > 0)
+					xp += static_cast<int64_t>(reward.heroLevel) * 1000;
+				if(object->ID == Obj::PANDORAS_BOX)
+				{
+					for(int i = 0; i < vanguard::ResCount && i < static_cast<int>(reward.resources.size()); ++i)
+						if(reward.resources[i] > 0)
+							prize.once.amount[i] = std::max<int64_t>(prize.once.amount[i], reward.resources[i]);
+				}
+				for(const auto & artId : reward.grantedArtifacts)
+					if(artId.hasValue())
+						goldBonus += artId.toArtifact()->getPrice();
+				for(const auto & stack : reward.creatures)
+					if(stack.getCreature() && stack.getCount() > 0)
+						goldBonus += static_cast<int64_t>(stack.getCount()) * static_cast<int64_t>(stack.getCreature()->getAIValue());
+			}
+			prize.primaryPoints = primary;
+			prize.experience = xp;
+			prize.once[vanguard::Res::Gold] += goldBonus;
+		}
 		return prize;
 	}
 

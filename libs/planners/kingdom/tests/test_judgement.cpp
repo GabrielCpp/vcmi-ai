@@ -122,6 +122,16 @@ TEST(Judgement, PrizeWorthRunsOverTheHorizon)
 	boost.once[Res::Gold] = 50;
 	EXPECT_DOUBLE_EQ(yield.prize(boost, 3), 50.0);
 
+	Prize xpBoost;
+	xpBoost.kind = PrizeKind::Boost;
+	xpBoost.experience = 1000;
+	EXPECT_DOUBLE_EQ(yield.prize(xpBoost, 3), 1500.0);
+
+	Prize statBoost;
+	statBoost.kind = PrizeKind::Boost;
+	statBoost.primaryPoints = 2;
+	EXPECT_DOUBLE_EQ(yield.prize(statBoost, 3), 0.0);
+
 	Prize neutralTown;
 	neutralTown.kind = PrizeKind::Town;
 	neutralTown.owner = Owner::None;
