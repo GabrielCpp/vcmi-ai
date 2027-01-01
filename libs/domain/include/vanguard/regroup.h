@@ -14,6 +14,8 @@ struct Stack
 	int kind = 0;
 	int64_t count = 0;
 	int64_t worth = 0;
+	bool flying = false;
+	bool shooter = false;
 };
 
 struct Shift

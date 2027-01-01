@@ -25,6 +25,32 @@ Outcome StrengthForecast::meet(int64_t ours, int64_t theirs) const
 	return {win, 1.0 - std::sqrt(1.0 - ratio * ratio)};
 }
 
+int64_t siegeStrength(const Hero & hero, int fortLevel)
+{
+	if(fortLevel <= 0 || hero.stacks.empty() || hero.strength <= 0)
+		return hero.strength;
+	double total = 0.0;
+	double effective = 0.0;
+	for(const Stack & stack : hero.stacks)
+	{
+		if(stack.count <= 0 || stack.worth <= 0)
+			continue;
+		const double power = static_cast<double>(stack.count) * static_cast<double>(stack.worth);
+		total += power;
+		double adj = power;
+		if(!stack.flying)
+		{
+			adj /= static_cast<double>(fortLevel);
+			if(!stack.shooter)
+				adj /= static_cast<double>(fortLevel);
+		}
+		effective += adj;
+	}
+	if(total <= 0.0)
+		return hero.strength;
+	return static_cast<int64_t>(static_cast<double>(hero.strength) * (effective / total));
+}
+
 double Yield::prize(const Prize & prize, double daysAway) const
 {
 	if(prize.owner == Owner::Us)

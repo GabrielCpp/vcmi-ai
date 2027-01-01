@@ -31,6 +31,8 @@ private:
 	double margin;
 };
 
+int64_t siegeStrength(const Hero & hero, int fortLevel);
+
 struct Yield
 {
 	int horizonDays = 28;

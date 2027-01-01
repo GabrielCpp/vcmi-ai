@@ -102,7 +102,7 @@ std::vector<Aim> CollectSource::propose(const Hero & hero, const Situation & sit
 		const auto days = situation.view.daysTo(hero.id, prize.tile);
 		if(!days)
 			continue;
-		const Outcome fight = situation.forecast.meet(hero.strength, prize.ownGuard);
+		const Outcome fight = situation.forecast.meet(siegeStrength(hero, prize.fortLevel), prize.ownGuard);
 		if(!fight.win)
 			continue;
 		Aim aim;

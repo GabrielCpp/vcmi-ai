@@ -324,7 +324,14 @@ std::unique_ptr<VcmiGame::Look> VcmiGame::read() const
 		entry.keepSlot = keptSlot(*hero).getNum();
 		entry.armySlots = GameConstants::ARMY_SIZE;
 		for(const auto & slot : hero->Slots())
-			entry.stacks.push_back({slot.first.getNum(), slot.second->getCreatureID().getNum(), slot.second->getCount(), static_cast<int64_t>(slot.second->getCreature()->getAIValue())});
+			entry.stacks.push_back({
+				slot.first.getNum(),
+				slot.second->getCreatureID().getNum(),
+				slot.second->getCount(),
+				static_cast<int64_t>(slot.second->getCreature()->getAIValue()),
+				slot.second->hasBonusOfType(BonusType::FLYING),
+				slot.second->hasBonusOfType(BonusType::SHOOTER)
+			});
 		entry.level = static_cast<int>(hero->level);
 		entry.movePoints = hero->movementPointsRemaining();
 		entry.traits = traitsOf(*hero);
@@ -522,27 +529,11 @@ std::optional<vanguard::Prize> VcmiGame::prizeOf(const CGObjectInstance * object
 
 		prize.kind = vanguard::PrizeKind::Town;
 		prize.daily[vanguard::Res::Gold] = TownDailyGold;
+		prize.fortLevel = static_cast<int>(town->fortLevel());
 		const CGHeroInstance * inside = town->getGarrisonHero();
 		prize.ownGuard = inside ? foes.force(*inside) : foes.strength(*town->getUpperArmy());
 		if(town->getVisitingHero())
 			prize.ownGuard += foes.force(*town->getVisitingHero());
-		if(prize.ownGuard > 0)
-		{
-			switch(town->fortLevel())
-			{
-			case CGTownInstance::FORT:
-				prize.ownGuard = static_cast<int64_t>(prize.ownGuard * 1.10) + 500;
-				break;
-			case CGTownInstance::CITADEL:
-				prize.ownGuard = static_cast<int64_t>(prize.ownGuard * 1.20) + 1500;
-				break;
-			case CGTownInstance::CASTLE:
-				prize.ownGuard = static_cast<int64_t>(prize.ownGuard * 1.35) + 3000;
-				break;
-			default:
-				break;
-			}
-		}
 		return prize;
 	}
 

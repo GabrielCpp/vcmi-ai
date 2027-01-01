@@ -53,6 +53,45 @@ TEST(Forecast, NothingToFightIsAFreeWin)
 	EXPECT_DOUBLE_EQ(helpless.lossShare, 1.0);
 }
 
+TEST(Forecast, SiegeStrengthMatchesVcmiFortFormula)
+{
+	Hero melee;
+	melee.strength = 9000;
+	melee.stacks = {{0, 1, 90, 100, false, false}};
+	EXPECT_EQ(siegeStrength(melee, 0), 9000);
+	EXPECT_EQ(siegeStrength(melee, 1), 9000);
+	EXPECT_EQ(siegeStrength(melee, 2), 2250);
+	EXPECT_EQ(siegeStrength(melee, 3), 1000);
+
+	Hero shooter;
+	shooter.strength = 9000;
+	shooter.stacks = {{0, 2, 90, 100, false, true}};
+	EXPECT_EQ(siegeStrength(shooter, 3), 3000);
+
+	Hero flyer;
+	flyer.strength = 9000;
+	flyer.stacks = {{0, 3, 90, 100, true, false}};
+	EXPECT_EQ(siegeStrength(flyer, 3), 9000);
+
+	Hero mixed;
+	mixed.strength = 18000;
+	mixed.stacks = {
+		{0, 1, 90, 100, false, false},
+		{1, 2, 90, 100, false, true},
+		{2, 3, 90, 100, true, false},
+	};
+	EXPECT_EQ(siegeStrength(mixed, 3), static_cast<int64_t>(18000.0 * (1000.0 + 3000.0 + 9000.0) / 27000.0));
+
+	Hero noStacks;
+	noStacks.strength = 9000;
+	EXPECT_EQ(siegeStrength(noStacks, 3), 9000);
+
+	const StrengthForecast forecast;
+	EXPECT_FALSE(forecast.meet(siegeStrength(melee, 3), 2000).win);
+	EXPECT_TRUE(forecast.meet(siegeStrength(flyer, 3), 2000).win);
+	EXPECT_TRUE(forecast.meet(siegeStrength(melee, 3), 0).win);
+}
+
 TEST(Judgement, GoldValuePricesEachResource)
 {
 	Resources r;

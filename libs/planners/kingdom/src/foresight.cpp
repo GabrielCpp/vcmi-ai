@@ -64,7 +64,7 @@ private:
 	void chart() const;
 	std::optional<size_t> reach(Tile to) const;
 	void reveal(Tile center);
-	bool fight(int64_t theirs);
+	bool fight(int64_t theirs, int fortLevel = 0);
 	void fell(ObjectId guard);
 	bool visit();
 	bool enter();
@@ -286,9 +286,9 @@ void Sketch::reveal(Tile center)
 		}
 }
 
-bool Sketch::fight(int64_t theirs)
+bool Sketch::fight(int64_t theirs, int fortLevel)
 {
-	const Outcome outcome = fights.meet(hero.strength, theirs);
+	const Outcome outcome = fights.meet(siegeStrength(hero, fortLevel), theirs);
 	if(!outcome.win)
 	{
 		alive = false;
@@ -328,7 +328,7 @@ bool Sketch::visit()
 	});
 	if(prize == prizeList.end())
 		return true;
-	if(!fight(prize->ownGuard))
+	if(!fight(prize->ownGuard, prize->fortLevel))
 		return false;
 	purseNow += prize->once;
 	if(prize->kind != PrizeKind::Mine && prize->kind != PrizeKind::Town)
