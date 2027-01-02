@@ -131,6 +131,31 @@ std::optional<double> Stage::daysTo(ObjectId hero, Tile to) const
 	return 1.0 + static_cast<double>(cost - walker.points) / std::max(1, walker.daily);
 }
 
+std::optional<Tile> Stage::turnEndTile(ObjectId hero, Tile to) const
+{
+	const int captain = captainOf(hero);
+	const Node node = nodeFor(to);
+	if(captain < 0 || node == NoNode)
+		return std::nullopt;
+	const Captain & walker = position.captains[captain];
+	Node at = walker.at;
+	int left = walker.points;
+	for(int hops = 0; at != node && hops < atlas.size(); ++hops)
+	{
+		const Node hop = atlas.next(at, node);
+		const Way * way = hop == NoNode ? nullptr : atlas.way(at, hop);
+		if(!way)
+			return std::nullopt;
+		const int price = rulebook.cost(walker, *way);
+		const int need = (at == walker.at && walker.to == hop) ? std::max(0, price - walker.gone) : price;
+		if(left < need)
+			return atlas.node(at).tile;
+		left -= need;
+		at = hop;
+	}
+	return at == node ? std::optional<Tile>(atlas.node(at).tile) : std::nullopt;
+}
+
 MoveResult Stage::moveToward(ObjectId hero, Tile to)
 {
 	const int captain = captainOf(hero);

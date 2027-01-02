@@ -997,6 +997,71 @@ TEST(Kingdom, DoesNotEndTurnInEnemyReachOnWayToFarTarget)
 	EXPECT_FALSE(pickedTarget);
 }
 
+TEST(Kingdom, DoesNotEndTurnInEnemyReachAlongDetouredPath)
+{
+	struct DetourEnemyGame : ScriptedGame
+	{
+		Prize enemy;
+		Prize target;
+		DetourEnemyGame(const std::vector<std::string> & rows, const ScriptedOptions & opts, Prize foe, Prize tgt)
+			: ScriptedGame(rows, opts)
+			, enemy(foe)
+			, target(tgt)
+		{
+		}
+		std::vector<Prize> prizes() const override
+		{
+			auto list = ScriptedGame::prizes();
+			list.push_back(enemy);
+			list.push_back(target);
+			return list;
+		}
+	};
+
+	ScriptedOptions options;
+	options.heroStrength = 10000;
+	options.tilesPerDay = 4;
+	options.sight = 25;
+	Prize foe;
+	foe.id = 9008;
+	foe.tile = {1, 8, 0};
+	foe.kind = PrizeKind::Hero;
+	foe.owner = Owner::Other;
+	foe.ownGuard = 20000;
+	Prize farTarget;
+	farTarget.id = 9009;
+	farTarget.tile = {12, 1, 0};
+	farTarget.kind = PrizeKind::Pile;
+	farTarget.once[Res::Gold] = 50000;
+	DetourEnemyGame game({
+		"##############",
+		"#H#..........#",
+		"#.#..........#",
+		"#.#..........#",
+		"#.#..........#",
+		"#.#..........#",
+		"#.#..........#",
+		"#............#",
+		"#............#",
+		"##############",
+	}, options, foe, farTarget);
+
+	const std::vector<Hero> heroes = game.heroes();
+	ASSERT_EQ(heroes.size(), 1u);
+	EXPECT_EQ(game.turnEndTile(heroes[0].id, farTarget.tile), (Tile{1, 5, 0}));
+
+	Kingdom kingdom = makeKingdom();
+	const std::vector<TurnReport> reports = play(kingdom, game, 1);
+
+	bool pickedTarget = false;
+	for(const Step & step : stepsOf(reports))
+	{
+		if(step.aim.target == farTarget.id)
+			pickedTarget = true;
+	}
+	EXPECT_FALSE(pickedTarget);
+}
+
 TEST(Kingdom, DoesNotDoubleCountTargetEnemyDangerWhenAttacking)
 {
 	struct EnemyGame : ScriptedGame

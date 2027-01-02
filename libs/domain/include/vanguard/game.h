@@ -25,6 +25,7 @@ public:
 	virtual std::vector<Guard> guards() const = 0;
 	virtual std::vector<Dwelling> dwellings() const = 0;
 	virtual std::optional<double> daysTo(ObjectId hero, Tile to) const = 0;
+	virtual std::optional<Tile> turnEndTile(ObjectId, Tile) const { return std::nullopt; }
 };
 
 class Commands

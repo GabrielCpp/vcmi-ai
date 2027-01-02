@@ -25,6 +25,7 @@ public:
 	std::vector<Guard> guards() const override;
 	std::vector<Dwelling> dwellings() const override;
 	std::optional<double> daysTo(ObjectId hero, Tile to) const override;
+	std::optional<Tile> turnEndTile(ObjectId hero, Tile to) const override;
 
 	MoveResult moveToward(ObjectId hero, Tile to) override;
 	bool build(ObjectId town, int building) override;

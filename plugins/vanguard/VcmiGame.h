@@ -15,6 +15,7 @@ class ResourceSet;
 class CGHeroInstance;
 class CGObjectInstance;
 class CGTownInstance;
+struct CGPathNode;
 struct CPathsInfo;
 VCMI_LIB_NAMESPACE_END
 
@@ -46,6 +47,7 @@ public:
 	std::vector<vanguard::Guard> guards() const override;
 	std::vector<vanguard::Dwelling> dwellings() const override;
 	std::optional<double> daysTo(vanguard::ObjectId hero, vanguard::Tile to) const override;
+	std::optional<vanguard::Tile> turnEndTile(vanguard::ObjectId hero, vanguard::Tile to) const override;
 	std::optional<vanguard::Prize> prizeOf(const CGObjectInstance * object) const;
 	std::optional<vanguard::Dwelling> dwellingOf(const CGObjectInstance * object) const;
 	bool allied(PlayerColor owner) const;
@@ -87,6 +89,7 @@ private:
 	std::unique_ptr<Look> read() const;
 	vanguard::Town townOf(const CGTownInstance * town) const;
 	std::shared_ptr<CPathsInfo> pathsOf(const CGHeroInstance * hero) const;
+	const CGPathNode * pathNode(vanguard::ObjectId hero, vanguard::Tile to) const;
 	const CGHeroInstance * ourHero(vanguard::ObjectId id) const;
 	const CGTownInstance * ourTown(vanguard::ObjectId id) const;
 	const CGTownInstance * marketTown() const;

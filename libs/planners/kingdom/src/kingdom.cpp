@@ -228,7 +228,7 @@ void Kingdom::march(Game & game, TurnReport & report) const
 				{
 					const ObjectId ignore = aim.kind == AimKind::Collect ? aim.target : NoObject;
 					const Danger atEnd = enemyDanger(hero, aim.tile, prizes, ignore);
-					const Tile turnEnd = stepTile(hero.tile, aim.tile, aim.days);
+					const Tile turnEnd = game.turnEndTile(hero.id, aim.tile).value_or(stepTile(hero.tile, aim.tile, aim.days));
 					const Danger onWay = turnEnd == aim.tile ? atEnd : enemyDanger(hero, turnEnd, prizes, ignore);
 					const Danger there = onWay.loss > atEnd.loss ? onWay : atEnd;
 					if(there.loss > here.loss)

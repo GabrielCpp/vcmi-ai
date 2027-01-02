@@ -338,6 +338,22 @@ std::optional<double> ScriptedGame::daysTo(ObjectId id, Tile to) const
 	return (found->steps - hero->movePoints + options.tilesPerDay - 1) / options.tilesPerDay;
 }
 
+std::optional<Tile> ScriptedGame::turnEndTile(ObjectId id, Tile to) const
+{
+	const auto hero = std::find_if(heroList.begin(), heroList.end(), [&](const Hero & h) {
+		return h.id == id;
+	});
+	if(hero == heroList.end())
+		return std::nullopt;
+	const auto found = route(*hero, to);
+	if(!found)
+		return std::nullopt;
+	if(found->path.empty() || hero->movePoints <= 0)
+		return hero->tile;
+	const size_t steps = std::min(static_cast<size_t>(hero->movePoints), found->path.size());
+	return found->path[steps - 1];
+}
+
 void ScriptedGame::visit(Tile at)
 {
 	for(auto it = prizeList.begin(); it != prizeList.end(); ++it)

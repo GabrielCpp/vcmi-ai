@@ -34,6 +34,7 @@ public:
 	std::vector<Guard> guards() const override;
 	std::vector<Dwelling> dwellings() const override;
 	std::optional<double> daysTo(ObjectId hero, Tile to) const override;
+	std::optional<Tile> turnEndTile(ObjectId hero, Tile to) const override;
 
 	MoveResult moveToward(ObjectId hero, Tile to) override;
 	bool build(ObjectId town, int building) override;
@@ -271,6 +272,21 @@ std::optional<double> Sketch::daysTo(ObjectId id, Tile to) const
 	if(!end)
 		return std::nullopt;
 	return static_cast<double>(dist[*end]) / hero.traits.pace;
+}
+
+std::optional<Tile> Sketch::turnEndTile(ObjectId id, Tile to) const
+{
+	if(id != hero.id || !alive)
+		return std::nullopt;
+	const std::optional<size_t> end = reach(to);
+	if(!end)
+		return std::nullopt;
+	const int budget = static_cast<int>(std::floor(stepsLeft));
+	const size_t start = index(hero.tile);
+	size_t cur = *end;
+	while(cur != start && dist[cur] > budget)
+		cur = static_cast<size_t>(parent[cur]);
+	return at(cur);
 }
 
 void Sketch::reveal(Tile center)

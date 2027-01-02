@@ -930,12 +930,12 @@ std::vector<vanguard::Dwelling> VcmiGame::dwellings() const
 	return look().dwellings;
 }
 
-std::optional<double> VcmiGame::daysTo(vanguard::ObjectId hero, vanguard::Tile to) const
+const CGPathNode * VcmiGame::pathNode(vanguard::ObjectId hero, vanguard::Tile to) const
 {
 	Look & now = look();
 	const int3 target = posOf(to);
 	if(!now.holds(target))
-		return std::nullopt;
+		return nullptr;
 
 	std::shared_ptr<CPathsInfo> & paths = now.paths[hero];
 	if(!paths)
@@ -944,23 +944,43 @@ std::optional<double> VcmiGame::daysTo(vanguard::ObjectId hero, vanguard::Tile t
 		if(!walker)
 		{
 			now.paths.erase(hero);
-			return std::nullopt;
+			return nullptr;
 		}
 		paths = pathsOf(walker);
 	}
 
 	const CGPathNode * node = paths->getPathInfo(target);
 	if(!node || !node->reachable())
-		return std::nullopt;
+		return nullptr;
 
 	const vanguard::ObjectId watcher = now.tiles[now.index(target)].guard;
 	if(watcher != vanguard::NoObject)
 	{
 		const auto own = now.guardAt.find(target);
 		if(own == now.guardAt.end() || own->second != watcher)
-			return std::nullopt;
+			return nullptr;
 	}
+	return node;
+}
+
+std::optional<double> VcmiGame::daysTo(vanguard::ObjectId hero, vanguard::Tile to) const
+{
+	const CGPathNode * node = pathNode(hero, to);
+	if(!node)
+		return std::nullopt;
 	return static_cast<double>(node->getCost());
+}
+
+std::optional<vanguard::Tile> VcmiGame::turnEndTile(vanguard::ObjectId hero, vanguard::Tile to) const
+{
+	const CGPathNode * node = pathNode(hero, to);
+	if(!node)
+		return std::nullopt;
+	while(node && node->turns > 0)
+		node = node->theNodeBefore;
+	if(!node)
+		return std::nullopt;
+	return tileOf(node->coord);
 }
 
 bool VcmiGame::heldByFriend(const CGHeroInstance & walker, const int3 & target) const
